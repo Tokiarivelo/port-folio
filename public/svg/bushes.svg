@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 150">
+  <!-- Buisson 1 - Petit et rond -->
+  <g transform="translate(50, 0)">
+    <ellipse cx="25" cy="120" rx="25" ry="20" fill="#388E3C"/>
+    <ellipse cx="40" cy="110" rx="20" ry="15" fill="#388E3C"/>
+    <ellipse cx="15" cy="105" rx="15" ry="12" fill="#388E3C"/>
+  </g>
+  
+  <!-- Buisson 2 - Avec fleurs -->
+  <g transform="translate(150, 0)">
+    <ellipse cx="30" cy="125" rx="30" ry="25" fill="#388E3C"/>
+    <ellipse cx="50" cy="115" rx="20" ry="18" fill="#388E3C"/>
+    <ellipse cx="15" cy="110" rx="18" ry="15" fill="#388E3C"/>
+    <!-- Fleurs -->
+    <circle cx="20" cy="105" r="3" fill="#E91E63"/>
+    <circle cx="40" cy="100" r="3" fill="#E91E63"/>
+    <circle cx="55" cy="115" r="3" fill="#E91E63"/>
+    <circle cx="30" cy="115" r="3" fill="#E91E63"/>
+    <circle cx="10" cy="120" r="3" fill="#E91E63"/>
+  </g>
+  
+  <!-- Buisson 3 - Plus grand et détaillé -->
+  <g transform="translate(250, 0)">
+    <ellipse cx="40" cy="130" rx="40" ry="30" fill="#2E7D32"/>
+    <ellipse cx="65" cy="120" rx="25" ry="20" fill="#2E7D32"/>
+    <ellipse cx="20" cy="115" rx="25" ry="18" fill="#2E7D32"/>
+    <ellipse cx="45" cy="105" rx="30" ry="25" fill="#2E7D32"/>
+  </g>
+  
+  <!-- Buissons bas et larges pour premier plan -->
+  <g transform="translate(350, 0)">
+    <ellipse cx="50" cy="135" rx="50" ry="15" fill="#388E3C"/>
+    <ellipse cx="80" cy="130" rx="30" ry="10" fill="#388E3C"/>
+    <ellipse cx="20" cy="130" rx="30" ry="12" fill="#388E3C"/>
+  </g>
+  
+  <!-- Buisson avec baies -->
+  <g transform="translate(500, 0)">
+    <ellipse cx="35" cy="130" rx="35" ry="25" fill="#33691E"/>
+    <ellipse cx="55" cy="120" rx="25" ry="20" fill="#33691E"/>
+    <ellipse cx="20" cy="118" rx="20" ry="18" fill="#33691E"/>
+    <!-- Baies -->
+    <circle cx="25" cy="115" r="2" fill="#1A237E"/>
+    <circle cx="40" cy="110" r="2" fill="#1A237E"/>
+    <circle cx="50" cy="125" r="2" fill="#1A237E"/>
+    <circle cx="30" cy="125" r="2" fill="#1A237E"/>
+    <circle cx="45" cy="115" r="2" fill="#1A237E"/>
+    <circle cx="60" cy="115" r="2" fill="#1A237E"/>
+    <circle cx="15" cy="125" r="2" fill="#1A237E"/>
+  </g>
+  
+  <!-- Buisson géométrique taillé -->
+  <g transform="translate(600, 0)">
+    <rect x="10" y="100" width="40" height="40" rx="5" ry="5" fill="#2E7D32"/>
+    <rect x="20" y="80" width="20" height="20" rx="3" ry="3" fill="#2E7D32"/>
+  </g>
+  
+  <!-- Haie basse -->
+  <g transform="translate(680, 0)">
+    <rect x="0" y="120" width="100" height="20" rx="10" ry="10" fill="#388E3C"/>
+    <rect x="5" y="110" width="90" height="15" rx="7" ry="7" fill="#388E3C"/>
+  </g>
+</svg>

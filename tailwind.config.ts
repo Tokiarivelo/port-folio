@@ -8,6 +8,13 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      animation: {
+        'scroll-x': 'scrollX 15s linear infinite',
+      },
+      scrollX: {
+        '0%': { transform: 'translateX(0)' },
+        '100%': { transform: 'translateX(-100%)' },
+      },
       gridTemplateColumns: {
         '13': 'repeat(13, minmax(0, 1fr))',
       },

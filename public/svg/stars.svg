@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">
+  <!-- Petites étoiles -->
+  <circle cx="50" cy="50" r="1" fill="white"/>
+  <circle cx="120" cy="80" r="1.2" fill="white"/>
+  <circle cx="200" cy="30" r="1" fill="white"/>
+  <circle cx="280" cy="70" r="1.5" fill="white"/>
+  <circle cx="350" cy="40" r="1" fill="white"/>
+  <circle cx="400" cy="90" r="1.2" fill="white"/>
+  <circle cx="480" cy="60" r="1" fill="white"/>
+  <circle cx="520" cy="20" r="1.3" fill="white"/>
+  <circle cx="600" cy="80" r="1" fill="white"/>
+  <circle cx="650" cy="50" r="1.2" fill="white"/>
+  <circle cx="720" cy="30" r="1" fill="white"/>
+  <circle cx="770" cy="70" r="1.4" fill="white"/>
+  
+  <!-- Moyennes étoiles -->
+  <circle cx="100" cy="150" r="2" fill="white"/>
+  <circle cx="170" cy="120" r="1.8" fill="white"/>
+  <circle cx="250" cy="180" r="2.2" fill="white"/>
+  <circle cx="320" cy="130" r="1.9" fill="white"/>
+  <circle cx="380" cy="170" r="2" fill="white"/>
+  <circle cx="450" cy="140" r="2.1" fill="white"/>
+  <circle cx="520" cy="160" r="1.8" fill="white"/>
+  <circle cx="580" cy="120" r="2" fill="white"/>
+  <circle cx="650" cy="180" r="1.9" fill="white"/>
+  <circle cx="700" cy="130" r="2.2" fill="white"/>
+  
+  <!-- Grandes étoiles (scintillantes) -->
+  <g>
+    <circle cx="150" cy="250" r="2.5" fill="white"/>
+    <path d="M150,245 L150,255 M145,250 L155,250" stroke="white" stroke-width="0.5" opacity="0.7"/>
+  </g>
+  <g>
+    <circle cx="300" cy="220" r="2.8" fill="white"/>
+    <path d="M300,215 L300,225 M295,220 L305,220" stroke="white" stroke-width="0.5" opacity="0.7"/>
+  </g>
+  <g>
+    <circle cx="450" cy="280" r="3" fill="white"/>
+    <path d="M450,274 L450,286 M444,280 L456,280" stroke="white" stroke-width="0.6" opacity="0.8"/>
+  </g>
+  <g>
+    <circle cx="600" cy="230" r="2.7" fill="white"/>
+    <path d="M600,225 L600,235 M595,230 L605,230" stroke="white" stroke-width="0.5" opacity="0.7"/>
+  </g>
+  <g>
+    <circle cx="730" cy="260" r="3.2" fill="white"/>
+    <path d="M730,254 L730,266 M724,260 L736,260" stroke="white" stroke-width="0.6" opacity="0.8"/>
+  </g>
+  
+  <!-- Constellation simple -->
+  <circle cx="200" cy="350" r="2" fill="white"/>
+  <circle cx="230" cy="320" r="2.2" fill="white"/>
+  <circle cx="260" cy="340" r="1.8" fill="white"/>
+  <circle cx="290" cy="310" r="2.5" fill="white"/>
+  <circle cx="320" cy="350" r="2" fill="white"/>
+  <path d="M200,350 L230,320 L260,340 L290,310 L320,350" stroke="white" stroke-width="0.3" opacity="0.4"/>
+  
+  <!-- Étoile filante -->
+  <path d="M500,350 L550,300" stroke="white" stroke-width="1" opacity="0.9"/>
+  <path d="M550,300 L555,295" stroke="white" stroke-width="0.7" opacity="0.7"/>
+  <path d="M555,295 L560,290" stroke="white" stroke-width="0.4" opacity="0.5"/>
+</svg>

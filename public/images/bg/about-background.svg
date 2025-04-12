@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <!-- About section - Nature avec couleurs vert/turquoise inspirées de Prevint -->
+  <defs>
+    <linearGradient id="aboutGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F260" />
+      <stop offset="100%" stop-color="#0575E6" />
+    </linearGradient>
+  </defs>
+  
+  <rect width="1200" height="800" fill="url(#aboutGradient)" opacity="0.8" />
+  
+  <!-- Éléments de nature -->
+  <!-- Arbres stylisés -->
+  <g opacity="0.4">
+    <!-- Arbre 1 -->
+    <rect x="100" y="500" width="20" height="100" fill="#00802b" />
+    <polygon points="60,500 160,500 110,350" fill="#00b33c" />
+    <polygon points="70,450 150,450 110,320" fill="#00cc44" />
+    <polygon points="80,400 140,400 110,300" fill="#00e64d" />
+    
+    <!-- Arbre 2 -->
+    <rect x="900" y="550" width="15" height="80" fill="#00802b" />
+    <polygon points="870,550 945,550 907.5,420" fill="#00b33c" />
+    <polygon points="880,510 935,510 907.5,400" fill="#00cc44" />
+    
+    <!-- Arbre 3 -->
+    <rect x="1050" y="500" width="18" height="90" fill="#00802b" />
+    <polygon points="1020,500 1100,500 1060,370" fill="#00b33c" />
+    <polygon points="1030,450 1090,450 1060,340" fill="#00cc44" />
+    <polygon points="1040,400 1080,400 1060,320" fill="#00e64d" />
+  </g>
+  
+  <!-- Feuilles flottantes -->
+  <g fill="#ffffff" opacity="0.2">
+    <path d="M300,200 C310,180 330,190 330,200 C340,190 350,200 340,210 C350,220 340,230 330,220 C320,230 310,220 320,210 C310,200 300,210 300,200 Z" />
+    <path d="M800,300 C810,280 830,290 830,300 C840,290 850,300 840,310 C850,320 840,330 830,320 C820,330 810,320 820,310 C810,300 800,310 800,300 Z" />
+    <path d="M500,600 C510,580 530,590 530,600 C540,590 550,600 540,610 C550,620 540,630 530,620 C520,630 510,620 520,610 C510,600 500,610 500,600 Z" />
+  </g>
+  
+  <!-- Ondulations d'eau -->
+  <path d="M0,650 C100,630 200,650 300,630 C400,650 500,630 600,650 C700,630 800,650 900,630 C1000,650 1100,630 1200,650 L1200,800 L0,800 Z" fill="#0575E6" opacity="0.3" />
+  <path d="M0,680 C100,660 200,680 300,660 C400,680 500,660 600,680 C700,660 800,680 900,660 C1000,680 1100,660 1200,680 L1200,800 L0,800 Z" fill="#0575E6" opacity="0.2" />
+  
+  <!-- Fleurs stylisées -->
+  <g opacity="0.6">
+    <circle cx="200" cy="200" r="8" fill="#FF9EAA" />
+    <circle cx="200" cy="192" r="4" fill="#FFD700" />
+    <circle cx="208" cy="200" r="4" fill="#FFD700" />
+    <circle cx="200" cy="208" r="4" fill="#FFD700" />
+    <circle cx="192" cy="200" r="4" fill="#FFD700" />
+    
+    <circle cx="600" cy="300" r="6" fill="#FF9EAA" />
+    <circle cx="600" cy="294" r="3" fill="#FFD700" />
+    <circle cx="606" cy="300" r="3" fill="#FFD700" />
+    <circle cx="600" cy="306" r="3" fill="#FFD700" />
+    <circle cx="594" cy="300" r="3" fill="#FFD700" />
+    
+    <circle cx="900" cy="400" r="7" fill="#FF9EAA" />
+    <circle cx="900" cy="393" r="3.5" fill="#FFD700" />
+    <circle cx="907" cy="400" r="3.5" fill="#FFD700" />
+    <circle cx="900" cy="407" r="3.5" fill="#FFD700" />
+    <circle cx="893" cy="400" r="3.5" fill="#FFD700" />
+  </g>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="none">
+    <!-- Ciel -->
+    <rect width="1200" height="600" fill="#87CEEB" />
+
+    <!-- Montagnes lointaines -->
+    <path
+        d="M0 350 L100 290 L200 320 L300 280 L400 310 L500 250 L600 290 L700 270 L800 300 L900 260 L1000 320 L1100 290 L1200 340 L1200 600 L0 600 Z"
+        fill="#8B8B8C" />
+
+    <!-- Montagnes plus proches -->
+    <path
+        d="M0 400 L50 350 L150 390 L250 340 L350 400 L450 350 L550 420 L650 370 L750 410 L850 350 L950 400 L1050 340 L1150 390 L1200 370 L1200 600 L0 600 Z"
+        fill="#696969" />
+
+    <!-- Points de raccordement pour le côté gauche -->
+    <path d="M0 340 L0 350 L100 290" fill="#8B8B8C" />
+    <path d="M0 370 L0 400 L50 350" fill="#696969" />
+</svg>

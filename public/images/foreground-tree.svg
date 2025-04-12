@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400">
+  <!-- Tronc -->
+  <rect x="85" y="180" width="30" height="220" fill="#8B4513"/>
+  
+  <!-- Feuillage -->
+  <path d="M100 10 L150 130 L50 130 Z" fill="#228B22"/>
+  <path d="M100 70 L160 180 L40 180 Z" fill="#006400"/>
+</svg>

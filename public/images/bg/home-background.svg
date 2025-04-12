@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+  <!-- Home section - Technologie avec couleurs bleu/violet inspirées de Prevint -->
+  <defs>
+    <linearGradient id="homeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4158D0" />
+      <stop offset="50%" stop-color="#C850C0" />
+      <stop offset="100%" stop-color="#FFCC70" />
+    </linearGradient>
+  </defs>
+  
+  <rect width="1200" height="800" fill="url(#homeGradient)" opacity="0.8" />
+  
+  <!-- Éléments technologiques -->
+  <!-- Circuit imprimé -->
+  <g stroke="#ffffff" stroke-width="1.5" opacity="0.3" fill="none">
+    <path d="M100 100 L200 100 L200 200 L300 200 L300 300 L400 300 L400 400" />
+    <path d="M100 200 L150 200 L150 300 L250 300 L250 400" />
+    <path d="M800 500 L900 500 L900 600 L1000 600 L1000 700" />
+    <path d="M800 600 L850 600 L850 700" />
+    <circle cx="200" cy="100" r="5" fill="#ffffff" />
+    <circle cx="200" cy="200" r="5" fill="#ffffff" />
+    <circle cx="300" cy="200" r="5" fill="#ffffff" />
+    <circle cx="300" cy="300" r="5" fill="#ffffff" />
+    <circle cx="400" cy="300" r="5" fill="#ffffff" />
+    <circle cx="400" cy="400" r="5" fill="#ffffff" />
+    <circle cx="150" cy="300" r="5" fill="#ffffff" />
+    <circle cx="250" cy="400" r="5" fill="#ffffff" />
+    <circle cx="900" cy="500" r="5" fill="#ffffff" />
+    <circle cx="900" cy="600" r="5" fill="#ffffff" />
+    <circle cx="1000" cy="600" r="5" fill="#ffffff" />
+    <circle cx="1000" cy="700" r="5" fill="#ffffff" />
+    <circle cx="850" cy="700" r="5" fill="#ffffff" />
+  </g>
+  
+  <!-- Code binaire -->
+  <g fill="#ffffff" opacity="0.2" font-family="monospace" font-size="12">
+    <text x="50" y="450">1010101</text>
+    <text x="50" y="470">0101010</text>
+    <text x="50" y="490">1100110</text>
+    <text x="50" y="510">0011001</text>
+    
+    <text x="950" y="100">1010101</text>
+    <text x="950" y="120">0101010</text>
+    <text x="950" y="140">1100110</text>
+    <text x="950" y="160">0011001</text>
+  </g>
+  
+  <!-- Icônes technologiques stylisées -->
+  <!-- Puce électronique -->
+  <rect x="700" cy="250" width="80" height="80" stroke="#ffffff" stroke-width="2" fill="none" opacity="0.5" />
+  <line x1="700" y1="270" x2="680" y2="270" stroke="#ffffff" stroke-width="2" opacity="0.5" />
+  <line x1="700" y1="290" x2="680" y2="290" stroke="#ffffff" stroke-width="2" opacity="0.5" />
+  <line x1="700" y1="310" x2="680" y2="310" stroke="#ffffff" stroke-width="2" opacity="0.5" />
+  <line x1="780" y1="270" x2="800" y2="270" stroke="#ffffff" stroke-width="2" opacity="0.5" />
+  <line x1="780" y1="290" x2="800" y2="290" stroke="#ffffff" stroke-width="2" opacity="0.5" />
+  <line x1="780" y1="310" x2="800" y2="310" stroke="#ffffff" stroke-width="2" opacity="0.5" />
+  
+  <!-- Points et petits éléments décoratifs -->
+  <g fill="#ffffff" opacity="0.5">
+    <circle cx="100" cy="300" r="3" />
+    <circle cx="150" cy="280" r="2" />
+    <circle cx="180" cy="350" r="4" />
+    <circle cx="900" cy="150" r="3" />
+    <circle cx="950" cy="180" r="2" />
+    <circle cx="980" cy="120" r="4" />
+    <circle cx="1100" cy="300" r="3" />
+    <circle cx="400" cy="700" r="5" />
+    <circle cx="650" cy="650" r="3" />
+  </g>
+</svg>

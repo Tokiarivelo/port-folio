@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300">
+  <!-- Sol de base -->
+  <rect x="0" y="150" width="1200" height="150" fill="#8B7355" />
+  
+  <!-- Route -->
+  <path d="M0 220 L1200 220" stroke="#555555" stroke-width="30" />
+  <path d="M100 220 L200 220" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="30 20" />
+  <path d="M300 220 L400 220" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="30 20" />
+  <path d="M500 220 L600 220" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="30 20" />
+  <path d="M700 220 L800 220" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="30 20" />
+  <path d="M900 220 L1000 220" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="30 20" />
+  <path d="M1100 220 L1200 220" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="30 20" />
+  
+  <!-- Verdure et buissons -->
+  <!-- Herbe -->
+  <rect x="0" y="150" width="1200" height="50" fill="#556B2F" />
+  
+  <!-- Buissons -->
+  <circle cx="100" cy="160" r="15" fill="#2E8B57" />
+  <circle cx="85" cy="155" r="12" fill="#2E8B57" />
+  <circle cx="115" cy="155" r="10" fill="#2E8B57" />
+  
+  <circle cx="300" cy="165" r="18" fill="#2E8B57" />
+  <circle cx="280" cy="160" r="15" fill="#2E8B57" />
+  <circle cx="320" cy="160" r="14" fill="#2E8B57" />
+  
+  <circle cx="500" cy="165" r="12" fill="#2E8B57" />
+  <circle cx="520" cy="160" r="14" fill="#2E8B57" />
+  
+  <circle cx="700" cy="160" r="17" fill="#2E8B57" />
+  <circle cx="680" cy="155" r="13" fill="#2E8B57" />
+  <circle cx="720" cy="162" r="15" fill="#2E8B57" />
+  
+  <circle cx="900" cy="170" r="20" fill="#2E8B57" />
+  <circle cx="880" cy="165" r="16" fill="#2E8B57" />
+  <circle cx="920" cy="165" r="18" fill="#2E8B57" />
+  
+  <circle cx="1100" cy="160" r="15" fill="#2E8B57" />
+  <circle cx="1120" cy="155" r="12" fill="#2E8B57" />
+  
+  <!-- Fleurs -->
+  <circle cx="150" cy="170" r="3" fill="#FF69B4" />
+  <circle cx="400" cy="175" r="3" fill="#FFFF00" />
+  <circle cx="600" cy="172" r="3" fill="#FF69B4" />
+  <circle cx="800" cy="170" r="3" fill="#FFFF00" />
+  <circle cx="1000" cy="175" r="3" fill="#FF69B4" />
+  
+  <!-- Petites touffes d'herbe -->
+  <line x1="50" y1="190" x2="50" y2="175" stroke="#7CFC00" stroke-width="1" />
+  <line x1="52" y1="190" x2="52" y2="173" stroke="#7CFC00" stroke-width="1" />
+  <line x1="54" y1="190" x2="54" y2="177" stroke="#7CFC00" stroke-width="1" />
+  
+  <line x1="250" y1="190" x2="250" y2="175" stroke="#7CFC00" stroke-width="1" />
+  <line x1="252" y1="190" x2="252" y2="173" stroke="#7CFC00" stroke-width="1" />
+  <line x1="254" y1="190" x2="254" y2="177" stroke="#7CFC00" stroke-width="1" />
+  
+  <line x1="450" y1="190" x2="450" y2="175" stroke="#7CFC00" stroke-width="1" />
+  <line x1="452" y1="190" x2="452" y2="173" stroke="#7CFC00" stroke-width="1" />
+  <line x1="454" y1="190" x2="454" y2="177" stroke="#7CFC00" stroke-width="1" />
+  
+  <line x1="650" y1="190" x2="650" y2="175" stroke="#7CFC00" stroke-width="1" />
+  <line x1="652" y1="190" x2="652" y2="173" stroke="#7CFC00" stroke-width="1" />
+  <line x1="654" y1="190" x2="654" y2="177" stroke="#7CFC00" stroke-width="1" />
+  
+  <line x1="850" y1="190" x2="850" y2="175" stroke="#7CFC00" stroke-width="1" />
+  <line x1="852" y1="190" x2="852" y2="173" stroke="#7CFC00" stroke-width="1" />
+  <line x1="854" y1="190" x2="854" y2="177" stroke="#7CFC00" stroke-width="1" />
+  
+  <line x1="1050" y1="190" x2="1050" y2="175" stroke="#7CFC00" stroke-width="1" />
+  <line x1="1052" y1="190" x2="1052" y2="173" stroke="#7CFC00" stroke-width="1" />
+  <line x1="1054" y1="190" x2="1054" y2="177" stroke="#7CFC00" stroke-width="1" />
+</svg>
