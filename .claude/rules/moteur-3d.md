@@ -1,0 +1,27 @@
+---
+paths:
+  - "app/engine/**"
+---
+
+# Moteur 3D
+
+- **Aucun import de Vue ou de Nuxt** dans `app/engine/`.
+- **Une vue = `{ object, update?, dispose }`** (`views/view.ts`). Tout ce qui est créé est libéré dans `dispose` : géométries, matériaux, textures, cibles de rendu.
+- **Le temps est une entrée.** `update(time)` dessine l'instant demandé, sans mémoire de l'image précédente. C'est ce qui permet de figer, rejouer, sauter et comparer des images. Exception : le lissage du regard.
+- **Hasard à graine seulement** : `stream(WORLD_SEED, 'nom')`. `Math.random` est interdit (ESLint). Un flux par usage, pour qu'en ajouter un ne déplace pas les autres.
+- **Zéro allocation par image** : pas de `new`, de tableau ni de fermeture dans `update`.
+- **Le mouvement répétitif vit dans le shader** (herbe, lucioles, vagues), pas dans une boucle JavaScript.
+- Un objet répété = un `InstancedMesh`. Une vraie lumière se justifie : aujourd'hui, deux (la lune, la graine).
+- `compileAsync` avant la première image ; la boucle s'arrête quand l'onglet est caché.
+- Un réglage qui dépend de la machine va dans `TIER_SETTINGS`, jamais dans un `if` isolé.
+- Le gouverneur ne fait que baisser, et ne contredit jamais le choix du visiteur.
+
+## Pièges déjà rencontrés
+
+- `dFdx`/`dFdy` pour un relief : visible en blocs de 2 × 2 pixels. Utiliser une pente exacte (`wtSlope`).
+- Cubemap lue trop floue : les six faces se voient en bandes verticales. Pour un fondu d'horizon, calculer (`wtHorizon`).
+- Mélange additif : le rendu direct additionne en sRGB, le post-traitement en linéaire. Passer par `ADDITIVE_OUTPUT_GLSL`.
+- `IcosahedronGeometry` a des sommets dédoublés : souder avec `mergeVertices` avant de calculer les normales.
+- `PCFSoftShadowMap` est abandonné depuis r182 : `PCFShadowMap` ou `VSMShadowMap`.
+- `EffectComposer.dispose()` ne libère pas ses passes, et libérer `cible.texture` ne libère pas la cible. Vérifier que `__world.stats().textures` revient au même nombre après plusieurs changements de palier.
+- Un brin plus fin qu'un pixel clignote : largeur minimale selon la distance.

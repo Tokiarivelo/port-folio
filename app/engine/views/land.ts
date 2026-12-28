@@ -1,0 +1,172 @@
+/** L'île, ses rochers, et trois plans de collines boisées qui pâlissent dans le ciel (parallaxe) : trois appels de dessin. */
+import {
+  BufferAttribute, BufferGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion,
+  ShaderMaterial, Vector3, type Material,
+} from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { DITHER_GLSL, HORIZON_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
+import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
+import { fbm, noise2 } from '../noise';
+import { stream, uniform } from '../prng';
+import type { View } from './view';
+
+const RINGS = 56;
+const SPOKES = 144;
+const ROCKS = 46;
+const HILL_STEPS = 2600;
+/** Distance, hauteur, part de ciel dans la couleur. */
+const HILLS = [[190, 17, 0.42], [330, 44, 0.68], [620, 118, 0.86]] as const;
+
+function islandGeometry(): BufferGeometry {
+  const position = new Float32Array((RINGS + 1) * SPOKES * 3);
+  const index: number[] = [];
+  for (let ring = 0; ring <= RINGS; ring += 1) {
+    for (let spoke = 0; spoke < SPOKES; spoke += 1) {
+      const angle = (spoke / SPOKES) * Math.PI * 2;
+      const r = (ring / RINGS) * shoreRadius(angle) * 1.35;
+      const x = Math.cos(angle) * r;
+      const z = Math.sin(angle) * r;
+      const at = ring * SPOKES + spoke;
+      position.set([x, groundHeight(x, z), z], at * 3);
+      if (ring < RINGS) {
+        const next = ring * SPOKES + ((spoke + 1) % SPOKES);
+        index.push(at, next, at + SPOKES, next, next + SPOKES, at + SPOKES);
+      }
+    }
+  }
+  const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Terre, mousse, rive mouillée : un seul matériau éclairé, varié à trois tailles pour qu'aucune surface ne soit unie. */
+function groundMaterial(moss: number): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+vec4 wtAt = vec4(transformed, 1.0); vec3 wtUp = normal;
+#ifdef USE_INSTANCING
+wtAt = instanceMatrix * wtAt; wtUp = normalize(mat3(instanceMatrix) * normal);
+#endif
+vAt = (modelMatrix * wtAt).xyz; vUp = wtUp; vFoot = transformed.y;`);
+    shader.fragmentShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;\n${NOISE_GLSL}\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', `
+vec2 wtP = vAt.xz + vAt.y * 0.7;
+float wtPixel = length(fwidth(wtP)); // chaque taille de grain s'efface avant d'être plus fine qu'un pixel
+float wtNear = 1.0 - smoothstep(0.03, 0.16, wtPixel);
+float wtLarge = wtFbm(wtP * 0.45), wtFine = mix(0.47, wtFbm(wtP * 5.5), wtNear), wtGrain = mix(0.5, wtNoise(wtP * 38.0), 1.0 - smoothstep(0.004, 0.018, wtPixel));
+vec3 wtSoil = mix(vec3(0.030, 0.023, 0.018), vec3(0.082, 0.062, 0.046), wtFine);
+vec3 wtRock = mix(vec3(0.075, 0.080, 0.088), vec3(0.190, 0.195, 0.200), wtFine);
+vec3 wtMoss = mix(vec3(0.014, 0.036, 0.016), vec3(0.052, 0.098, 0.030), wtFine) * (0.7 + 0.6 * wtGrain);
+float wtGreen = smoothstep(${moss.toFixed(2)}, ${(moss + 0.28).toFixed(2)}, vUp.y * 0.62 + wtLarge * 0.62) * smoothstep(0.08, 0.5, vAt.y);
+float wtWet = 1.0 - smoothstep(0.04, 0.34 + 0.2 * wtLarge, vAt.y);
+diffuseColor.rgb = mix(${moss > 0.6 ? 'wtRock' : 'wtSoil'}, wtMoss, wtGreen) * (1.0 - 0.5 * wtWet)${moss > 0.6 ? ' * mix(0.35, 1.0, smoothstep(-0.35, 0.25, vFoot))' : ''};`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - 0.12 * wtFine, 0.62, wtWet);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+vec2 wtTilt = wtSlope(wtP * 1.6).xy * 0.16 + wtSlope(wtP * 5.5 + 7.0).xy * 0.17 * wtNear;
+wtTilt *= 1.0 - 0.8 * wtWet; // la rive mouillée est lissée par l'eau : sans ça, la lune y dessine des stries
+normal = normalize((viewMatrix * vec4(normalize(normalize(vUp) - vec3(wtTilt.x, 0.0, wtTilt.y)), 0.0)).xyz);`);
+  };
+  material.customProgramCacheKey = () => `wt-sol-${moss}`;
+  return material;
+}
+
+function rocks(): InstancedMesh {
+  // Sommets soudés, sinon chaque facette garde sa propre normale et le rocher fait « low poly ».
+  const facets = new IcosahedronGeometry(1, 5);
+  facets.deleteAttribute('normal');
+  facets.deleteAttribute('uv');
+  const geometry = mergeVertices(facets);
+  facets.dispose();
+  const position = geometry.getAttribute('position') as BufferAttribute;
+  const point = new Vector3();
+  for (let i = 0; i < position.count; i += 1) {
+    point.fromBufferAttribute(position, i);
+    // Trois plans de bruit croisés : aucune direction ne domine, donc pas de côtes de melon.
+    const bump = 0.5 + 0.35 * (fbm(point.x * 1.5 + 9, point.y * 1.5 + 9, 31, 3) + fbm(point.y * 1.5 + 30, point.z * 1.5 + 9, 32, 3) + fbm(point.z * 1.5 + 9, point.x * 1.5 + 50, 33, 3));
+    position.setXYZ(i, point.x * bump, point.y * bump * 0.72, point.z * bump);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new InstancedMesh(geometry, groundMaterial(0.68), ROCKS);
+  const rng = stream(WORLD_SEED, 'rochers');
+  const matrix = new Matrix4();
+  const turn = new Quaternion();
+  const up = new Vector3(0, 1, 0);
+  for (let i = 0; i < ROCKS; i += 1) {
+    const angle = rng() * Math.PI * 2;
+    const r = shoreRadius(angle) * uniform(rng, 0.8, 1.1);
+    const size = 0.18 + 0.95 * rng() ** 2.6;
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+    point.set(x, groundHeight(x, z) + size * 0.12, z);
+    matrix.compose(point, turn.setFromAxisAngle(up, rng() * 6.28), new Vector3(size, size * uniform(rng, 0.7, 1.15), size * uniform(rng, 0.75, 1.2)));
+    mesh.setMatrixAt(i, matrix);
+  }
+  return mesh;
+}
+
+function hills(): Mesh<BufferGeometry, ShaderMaterial> {
+  const position: number[] = [];
+  const look: number[] = []; // hauteur relative, part de ciel
+  const index: number[] = [];
+  HILLS.forEach(([distance, height, haze], layer) => {
+    for (let i = 0; i <= HILL_STEPS; i += 1) {
+      const angle = (i / HILL_STEPS) * Math.PI * 2;
+      const cx = Math.cos(angle) * 3.1;
+      const cz = Math.sin(angle) * 3.1;
+      const mass = fbm(cx + layer * 11 + 20, cz + 20, WORLD_SEED + layer, 5);
+      // Des cimes serrées et inégales : une lisière, pas une scie.
+      const trees = (0.35 + 0.65 * noise2(i * 0.21, layer * 7, 9)) * (0.4 + 0.6 * noise2(i * 0.83, layer * 7, 5)) * (layer === 2 ? 2 : 3.4);
+      const top = height * Math.max(0.12, mass * 2 - 0.55) + trees;
+      const base = position.length / 3;
+      position.push(Math.cos(angle) * distance, -2, Math.sin(angle) * distance, Math.cos(angle) * distance, top, Math.sin(angle) * distance);
+      look.push(0, haze, top / height, haze);
+      if (i < HILL_STEPS) index.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    }
+  });
+  const geometry = new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
+    .setAttribute('look', new BufferAttribute(new Float32Array(look), 2));
+  geometry.setIndex(index);
+  return new Mesh(geometry, new ShaderMaterial({
+    side: 2,
+    uniforms: { uMoon: { value: MOON_DIR } },
+    vertexShader: 'attribute vec2 look; varying vec2 vLook; varying vec3 vAt; void main() { vLook = look; vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `${NOISE_GLSL}${DITHER_GLSL}
+uniform vec3 uMoon; varying vec2 vLook; varying vec3 vAt;
+${HORIZON_GLSL}
+void main() {
+  vec3 d = normalize(vAt);
+  vec3 air = wtHorizon(d, 0.05);
+  float angle = atan(d.z, d.x);
+  // Coordonnées en mètres dans les deux sens : un bruit étiré dessinerait des rayures verticales.
+  vec2 at = vec2(angle * length(vAt.xz), vAt.y);
+  float wood = wtFbm(at * 0.30);
+  vec3 land = vec3(0.0035, 0.0070, 0.0085) * (0.5 + wood);
+  // La brume monte du lac : le pied des collines se dissout, la crête reste nette.
+  float mist = exp(-max(vAt.y, 0.0) / (3.0 + 26.0 * vLook.y * vLook.y)) * (0.55 + 0.4 * wtFbm(at * vec2(0.012, 0.05)));
+  gl_FragColor = vec4(wtDither(mix(land, air, clamp(vLook.y + mist * (1.0 - vLook.y), 0.0, 0.97))), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  }));
+}
+
+export function createLand(): View {
+  const island = new Mesh(islandGeometry(), groundMaterial(0.5));
+  const stones = rocks();
+  const range = hills();
+  range.frustumCulled = false;
+  return {
+    object: new Group().add(island, stones, range),
+    dispose: () => {
+      for (const part of [island, stones, range] as Mesh<BufferGeometry, Material>[]) {
+        part.geometry.dispose();
+        part.material.dispose();
+      }
+      stones.dispose();
+    },
+  };
+}
+

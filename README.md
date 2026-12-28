@@ -1,5 +1,38 @@
-## Next.js App Router Course - Starter
+# The World Tree
 
-This is the starter template for the Next.js App Router Course. It contains the starting code for the dashboard application.
+Un portfolio qu'on explore comme un lieu : un lac la nuit, une île, une graine qui deviendra un arbre dont chaque fleur raconte un projet. Le contenu reste complet et rapide sans la 3D.
 
-For more information, see the [course curriculum](https://nextjs.org/learn) on the Next.js Website.
+## Démarrer
+
+```bash
+pnpm install
+pnpm dev          # http://localhost:3000
+```
+
+Node 24.15 ou plus récent est recommandé par Nuxt 4.7.
+
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| `pnpm build` | Génère le site dans `.output/public`, à déposer sur n'importe quel hébergeur statique |
+| `pnpm preview` | Le sert sur http://127.0.0.1:4173 |
+| `pnpm check` | Types, lint, tests, génération, budget de poids |
+| `pnpm look` | Images de contrôle : trois qualités, téléphone, sans WebGL, mouvement réduit |
+| `pnpm visit` | Parcours d'un visiteur dans un vrai navigateur |
+| `pnpm captures` | Refait les captures des projets publics |
+
+`?qualite=performance|balanced|high` force une qualité, `?t=12` fige le décor.
+
+## Où trouver quoi
+
+| Dossier | Contenu |
+|---|---|
+| `app/data/portfolio.ts` | Tous les textes. C'est le fichier à modifier pour mettre à jour le portfolio |
+| `app/pages`, `app/components` | Les pages |
+| `app/engine` | Le décor 3D, sans dépendance à Vue |
+| `docs/phases` | Le plan, phase par phase |
+| `docs/decisions.md` | Les choix et leurs raisons |
+| `docs/cahier-des-charges.md` | La vision d'origine |
+| `references` | Images d'inspiration, jamais publiées |
+| `.claude` | Règles et méthodes pour travailler avec Claude Code |

@@ -1,38 +1,42 @@
 {
+  "name": "the-world-tree",
+  "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "description": "THE WORLD TREE — portfolio immersif 3D (Nuxt, génération statique, sans backend)",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "build": "next build",
-    "dev": "NEXT_DEBUG=true next dev --turbopack",
-    "start": "next start"
+    "dev": "nuxt dev",
+    "build": "nuxt generate",
+    "preview": "node scripts/serve.mjs .output/public 4173",
+    "prepare": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check": "node scripts/check.mjs",
+    "look": "node scripts/look.mjs",
+    "visit": "node scripts/visit.mjs",
+    "captures": "node scripts/capture-projects.mjs"
   },
   "dependencies": {
-    "@gsap/react": "^2.1.2",
-    "@heroicons/react": "^2.2.0",
-    "@tailwindcss/forms": "^0.5.10",
-    "@types/lodash": "^4.17.16",
-    "autoprefixer": "10.4.20",
-    "bcrypt": "^5.1.1",
-    "clsx": "^2.1.1",
-    "framer-motion": "^12.5.0",
-    "gsap": "^3.12.7",
-    "lodash": "^4.17.21",
-    "next": "15.5.8",
-    "next-auth": "5.0.0-beta.25",
-    "postcss": "8.5.1",
-    "postgres": "^3.4.5",
-    "react": "latest",
-    "react-dom": "latest",
-    "tailwindcss": "3.4.17",
-    "typescript": "5.7.3",
-    "use-debounce": "^10.0.4",
-    "zod": "^3.24.1",
-    "zustand": "^5.0.3"
+    "@fontsource-variable/alegreya": "^6.0.1",
+    "@fontsource/alegreya-sans": "^6.0.1",
+    "nuxt": "^4.7.1",
+    "three": "^0.188.0",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
-    "@types/bcrypt": "^5.0.2",
-    "@types/node": "22.10.7",
-    "@types/react": "19.0.7",
-    "@types/react-dom": "19.0.3"
-  },
-  "packageManager": "pnpm@10.7.0+sha512.6b865ad4b62a1d9842b61d674a393903b871d9244954f652b8842c2b553c72176b278f64c463e52d40fff8aba385c235c8c9ecf5cc7de4fd78b8bb6d49633ab6"
+    "@nuxt/eslint": "^1.17.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "eslint": "^10.17.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.5"
+  }
 }

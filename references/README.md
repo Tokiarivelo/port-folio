@@ -1,0 +1,13 @@
+# Images d'inspiration
+
+Droits inconnus : **jamais publiées, jamais versionnées, jamais copiées** dans un modèle ou une texture. On y lit une forme, une lumière, une palette.
+
+| Dossier | Images clés | Ce qu'on en retient |
+|---|---|---|
+| `arbre/` | `fleurs-lumineuses-bassin`, `lac-reflet-petales-or` | Tronc torsadé, couronne trouée, lumière au cœur, reflet dans l'eau |
+| `fleurs/` | `cloche-fougeres-cyan`, `lotus-or-eau`, `violette-translucide` | Pétales traversés par la lumière, cœur seul très lumineux |
+| `graine/` | `graine-gravee-or` | Gravures d'or, éclat contenu |
+| `environnement/` | `lac-nuit-guirlandes-lucioles`, `ruines-arche-foret-brume` | Plans de profondeur, brume basse, chaud rare |
+| `interface/` | `almanach-panneaux-jeu` | Panneaux de l'almanach |
+
+`_doublons/` : cinq copies identiques à l'octet près (vérifié par md5). Elles peuvent être supprimées. `manifeste.csv` garde les noms d'origine.

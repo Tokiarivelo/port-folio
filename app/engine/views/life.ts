@@ -1,0 +1,242 @@
+/** Ce qui bouge au-dessus de l'île : herbe, lucioles, brume, et la graine qui attend. Tout le mouvement est dans les shaders. */
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry,
+  PointLight, Points, ShaderMaterial, SphereGeometry, Vector3, type Material,
+} from 'three';
+import { ADDITIVE_OUTPUT_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
+import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
+import { stream, uniform } from '../prng';
+import { NOT_MIRRORED, type View } from './view';
+
+const OUTPUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+const SEED_HEIGHT = 1.5;
+const GLOW_POWER = 95;
+export const SEED_AT = new Vector3(0, groundHeight(0, 0) + SEED_HEIGHT * 0.42, 0);
+
+type Time = { value: number };
+type Part = { geometry: BufferGeometry; material: Material };
+
+const disposeAll = (parts: readonly Part[]): void => {
+  for (const { geometry, material } of parts) {
+    geometry.dispose();
+    material.dispose();
+  }
+};
+
+/** Un brin = 7 sommets, un seul appel de dessin pour toute l'herbe. */
+export function createGrass(count: number): View {
+  const time: Time = { value: 0 };
+  const blade: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i < 3; i += 1) blade.push(-1 + i * 0.28, i / 3, 0, 1 - i * 0.28, i / 3, 0);
+  blade.push(0, 1, 0);
+  for (let i = 0; i < 2; i += 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  index.push(4, 5, 6);
+  const geometry = new InstancedBufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(blade), 3));
+  geometry.setIndex(index);
+
+  const rng = stream(WORLD_SEED, 'herbe');
+  const root = new Float32Array(count * 3);
+  const look = new Float32Array(count * 4); // angle, hauteur, teinte, penchant
+  let kept = 0;
+  for (let tries = 0; kept < count && tries < count * 6; tries += 1) {
+    const angle = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * shoreRadius(angle);
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+    const y = groundHeight(x, z);
+    if (y < 0.16 || r < 0.75) continue;
+    // Des touffes, pas un gazon : la densité suit un bruit lent.
+    const tuft = 0.5 + 0.5 * Math.sin(x * 1.7 + 1.3 * Math.sin(z * 1.1)) * Math.cos(z * 1.9 + Math.sin(x * 0.7));
+    if (rng() > 0.38 + tuft) continue;
+    root.set([x, y - 0.02, z], kept * 3);
+    look.set([rng() * 6.28, uniform(rng, 0.16, 0.44) * (0.5 + 1.1 * tuft), rng(), uniform(rng, 0.1, 0.55)], kept * 4);
+    kept += 1;
+  }
+  geometry.instanceCount = kept;
+  geometry.setAttribute('root', new InstancedBufferAttribute(root, 3));
+  geometry.setAttribute('look', new InstancedBufferAttribute(look, 4));
+
+  const material = new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { uTime: time, uMoon: { value: MOON_DIR }, uGlow: { value: SEED_AT } },
+    vertexShader: `uniform float uTime; uniform vec3 uGlow; attribute vec3 root; attribute vec4 look; varying vec3 vAt; varying vec3 vLook;
+void main() {
+  float up = position.y, bow = up * up;
+  vec2 way = vec2(cos(look.x), sin(look.x));
+  float wind = sin(uTime * 1.1 + root.x * 0.55 + root.z * 0.3) * 0.5 + sin(uTime * 2.3 + root.z * 1.3 + look.z * 6.0) * 0.22;
+  // Jamais plus fin qu'un pixel ou presque : un brin trop mince clignote et laisse voir la terre.
+  float thick = max(0.012, distance(root, cameraPosition) * 0.00062);
+  vec3 at = root + vec3(way.x, 0.0, way.y) * position.x * thick;
+  at.xz += (vec2(-way.y, way.x) * look.w + vec2(0.55, 0.2) * wind * 0.4) * bow * look.y;
+  at.y += up * look.y * (1.0 - 0.18 * look.w);
+  vAt = at; vLook = vec3(up, look.z, distance(at, uGlow));
+  gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
+}`,
+    fragmentShader: `uniform vec3 uMoon, uGlow; varying vec3 vAt; varying vec3 vLook;
+void main() {
+  vec3 green = mix(vec3(0.020, 0.050, 0.020), vec3(0.075, 0.120, 0.032), vLook.y) * (0.25 + 0.95 * vLook.x);
+  vec3 view = normalize(cameraPosition - vAt);
+  float through = pow(max(dot(-view, uMoon), 0.0), 3.0); // lumière qui traverse le brin
+  vec3 light = vec3(0.10, 0.16, 0.25) + vec3(0.62, 0.78, 1.0) * (0.35 + 1.9 * through * vLook.x);
+  light += vec3(1.0, 0.56, 0.20) * 9.0 / (1.0 + 2.4 * vLook.z * vLook.z);
+  gl_FragColor = vec4(green * light, 1.0);
+  ${OUTPUT}
+}`,
+  });
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.layers.set(NOT_MIRRORED);
+  return { object: mesh, update: (now) => { time.value = now; }, dispose: () => disposeAll([mesh]) };
+}
+
+/** Points animés par le GPU ; aucune vraie lumière par luciole. */
+export function createFireflies(count: number): View {
+  const time: Time = { value: 0 };
+  const rng = stream(WORLD_SEED, 'lucioles');
+  const position = new Float32Array(count * 3);
+  const look = new Float32Array(count * 3); // phase, taille, teinte
+  for (let i = 0; i < count; i += 1) {
+    const angle = rng() * Math.PI * 2;
+    const r = 2 + 21 * rng() ** 0.8;
+    position.set([Math.cos(angle) * r, 0.45 + 6.5 * rng() ** 1.9, Math.sin(angle) * r], i * 3);
+    look.set([rng() * 100, uniform(rng, 0.55, 1.35), rng()], i * 3);
+  }
+  const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3)).setAttribute('look', new BufferAttribute(look, 3));
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: time, uScale: { value: 1 } },
+    vertexShader: `uniform float uTime, uScale; attribute vec3 look; varying vec3 vColor;
+void main() {
+  float t = uTime * 0.22 + look.x;
+  vec3 at = position + vec3(sin(t * 1.3) + 0.5 * sin(t * 2.9), 0.45 * sin(t * 1.9 + 1.0), cos(t * 1.1) + 0.5 * cos(t * 2.3)) * 1.1;
+  at.y = max(at.y, 0.2);
+  float pulse = smoothstep(-0.35, 0.9, sin(uTime * 0.9 + look.x * 7.0));
+  vColor = mix(vec3(1.0, 0.62, 0.20), vec3(0.45, 0.95, 0.90), step(0.82, look.z)) * pulse;
+  vec4 view = modelViewMatrix * vec4(at, 1.0);
+  gl_Position = projectionMatrix * view;
+  gl_PointSize = clamp(uScale * 0.30 * look.y / -view.z, 2.0, 46.0);
+}`,
+    fragmentShader: `varying vec3 vColor;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  float body = smoothstep(0.17, 0.05, r) * 3.2 + pow(max(1.0 - r, 0.0), 3.0) * 0.42;
+  gl_FragColor = vec4(vColor * body, 1.0);
+  ${ADDITIVE_OUTPUT_GLSL}
+}`,
+  });
+  const points = new Points(geometry, material);
+  points.frustumCulled = false;
+  points.onBeforeRender = (renderer, _scene, camera) => {
+    const height = renderer.getRenderTarget()?.height ?? renderer.domElement.height;
+    material.uniforms.uScale!.value = height * camera.projectionMatrix.elements[5]! * 0.5;
+    material.uniformsNeedUpdate = true;
+  };
+  return { object: points, update: (now) => { time.value = now; }, dispose: () => disposeAll([points]) };
+}
+
+/** Quelques nappes basses et larges : la brume du lac, sans volume calculé. */
+export function createMist(count: number): View {
+  const time: Time = { value: 0 };
+  const rng = stream(WORLD_SEED, 'brume');
+  const geometry = new PlaneGeometry(1, 1);
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uTime: time },
+    vertexShader: 'varying vec2 vAt; varying vec3 vWorld; void main() { vAt = uv; vec4 at = modelMatrix * vec4(position, 1.0); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }',
+    fragmentShader: `${NOISE_GLSL} uniform float uTime; varying vec2 vAt; varying vec3 vWorld;
+void main() {
+  float edge = smoothstep(0.0, 0.32, vAt.x) * smoothstep(1.0, 0.68, vAt.x) * smoothstep(0.0, 0.22, vAt.y) * smoothstep(1.0, 0.25, vAt.y);
+  float body = wtFbm(vec2(vWorld.x * 0.055 + uTime * 0.035, vWorld.y * 0.42 + vWorld.z)) * wtFbm(vec2(vWorld.x * 0.13 - uTime * 0.02, vWorld.y * 0.7 - vWorld.z));
+  gl_FragColor = vec4(vec3(0.085, 0.140, 0.195), edge * smoothstep(0.10, 0.42, body) * 0.50);
+  ${OUTPUT}
+}`,
+  });
+  const object = new Group();
+  for (let i = 0; i < count; i += 1) {
+    const sheet = new Mesh(geometry, material);
+    const width = uniform(rng, 60, 110);
+    sheet.scale.set(width, uniform(rng, 3.5, 7), 1);
+    sheet.position.set(uniform(rng, -34, 34), sheet.scale.y * 0.42 - 0.6, -18 - i * uniform(rng, 9, 13));
+    sheet.layers.set(NOT_MIRRORED);
+    object.add(sheet);
+  }
+  return { object, update: (now) => { time.value = now; }, dispose: () => disposeAll([{ geometry, material }]) };
+}
+
+/** La graine gravée (references/graine/graine-gravee-or.jpeg) : le sujet du décor tant que l'arbre n'a pas poussé (phase 3). */
+export function createSeed(): View {
+  const time: Time = { value: 0 };
+  const geometry = new SphereGeometry(1, 64, 48);
+  const position = geometry.getAttribute('position') as BufferAttribute;
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    const slim = 0.66 * (1 - 0.17 * y - 0.05 * y * y);
+    position.setXYZ(i, position.getX(i) * slim, y, position.getZ(i) * slim);
+  }
+  geometry.computeVertexNormals();
+  const material = new ShaderMaterial({
+    uniforms: { uTime: time, uMoon: { value: MOON_DIR } },
+    vertexShader: `varying vec3 vAt, vN, vWorld;
+void main() { vAt = position; vN = normalize(mat3(modelMatrix) * normal); vec4 at = modelMatrix * vec4(position, 1.0); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`,
+    fragmentShader: `${NOISE_GLSL} uniform float uTime; uniform vec3 uMoon; varying vec3 vAt, vN, vWorld;
+void main() {
+  vec3 view = normalize(cameraPosition - vWorld), n = normalize(vN);
+  float a = atan(vAt.x, vAt.z), side = abs(a);
+  float w = fwidth(vAt.y) + 0.004;
+  // La fente centrale, et des nervures qui en partent comme dans une feuille.
+  float crack = exp(-side * 17.0 / (0.35 + 0.65 * smoothstep(1.0, -0.2, vAt.y)));
+  float vein = abs(fract((vAt.y * 1.0 - side * 0.62) * 3.6) - 0.5);
+  float line = smoothstep(0.060 + w, 0.020, vein) * smoothstep(1.75, 0.15, side) * smoothstep(0.98, 0.55, abs(vAt.y));
+  float grain = wtFbm(vec2(a * 5.0, vAt.y * 9.0)), beat = 0.86 + 0.14 * sin(uTime * 1.25);
+  vec3 shell = mix(vec3(0.115, 0.062, 0.022), vec3(0.40, 0.235, 0.085), grain) * (1.0 - 0.55 * line);
+  float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
+  vec3 c = shell * (0.16 + vec3(0.62, 0.78, 1.0) * max(dot(n, uMoon), 0.0) * 1.2) + shell * vec3(1.0, 0.62, 0.26) * (0.7 + 0.5 * grain) * smoothstep(0.7, -1.0, vAt.y) * 1.7;
+  c += rim * vec3(0.40, 0.55, 0.80) * 0.30;
+  c += (vec3(1.0, 0.66, 0.24) * crack * 4.6 + vec3(1.0, 0.48, 0.12) * line * (0.35 + 1.1 * exp(-side * 1.7))) * beat;
+  gl_FragColor = vec4(c, 1.0);
+  ${OUTPUT}
+}`,
+  });
+  const seed = new Mesh(geometry, material);
+  seed.scale.setScalar(SEED_HEIGHT * 0.5);
+  seed.position.copy(SEED_AT);
+  seed.rotation.set(0.06, 0.24, -0.07);
+
+  // Halo additif : le même éclat sur tous les paliers, le bloom de « high » ne fait que l'adoucir.
+  const halo = new Mesh(new PlaneGeometry(9, 9), new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: AdditiveBlending,
+    uniforms: { uTime: time },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',
+    fragmentShader: `uniform float uTime; varying vec2 vAt;
+void main() {
+  float r = length(vAt), edge = max(1.0 - r, 0.0);
+  float g = exp(-r * 7.5) * 0.62 + edge * edge * 0.055;
+  gl_FragColor = vec4(vec3(1.0, 0.55, 0.18) * g * edge * (0.86 + 0.14 * sin(uTime * 1.25)), 1.0);
+  ${ADDITIVE_OUTPUT_GLSL}
+}`,
+  }));
+  halo.position.copy(SEED_AT);
+  halo.renderOrder = 5;
+
+  const light = new PointLight(0xffb066, GLOW_POWER, 24, 1.7);
+  light.position.copy(SEED_AT).add(new Vector3(0, 0.35, 0.9));
+  return {
+    object: new Group().add(seed, halo, light),
+    update: (now) => {
+      time.value = now;
+      light.intensity = GLOW_POWER * (0.86 + 0.14 * Math.sin(now * 1.25));
+    },
+    dispose: () => {
+      disposeAll([seed, halo]);
+      light.dispose();
+    },
+  };
+}

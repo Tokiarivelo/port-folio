@@ -1,0 +1,43 @@
+---
+name: verify-scene
+description: Vérifier le rendu, le poids et la fluidité de The World Tree dans un vrai navigateur, sur chaque palier de qualité, téléphone, sans WebGL et en mouvement réduit. À utiliser après tout changement du moteur, d'un modèle, d'un matériau, d'une page ou d'un style, et avant de dire qu'une tâche est finie.
+---
+
+# Vérifier la scène
+
+## Pendant le travail
+
+Serveur de développement ouvert (`pnpm dev`), une ou deux vues à la fois :
+
+```bash
+pnpm look --url http://localhost:3000 bureau leger
+```
+
+Images dans `tests/visual/out/`. **Les ouvrir et les regarder**, en grand sur la zone modifiée. Noter ce qui cloche avant de corriger, puis reprendre une image à la même heure (`?t=12` fige le temps).
+
+## Avant de livrer
+
+```bash
+pnpm check    # types, lint, tests ensemble, puis génération et poids
+pnpm look     # toutes les vues, sur le site produit
+```
+
+| Vue | Ce qu'on y contrôle |
+|---|---|
+| `bureau`, `equilibre`, `leger` | Même image d'un palier à l'autre : couleurs, exposition, sujet. Seul le détail baisse |
+| `telephone` | Sujet visible au-dessus du texte, pas de défilement horizontal |
+| `fleur`, `texte` | Texte lisible sur le décor |
+| `sans-webgl` | Image fixe, tout le contenu présent |
+| `calme` | Rien ne bouge |
+
+## Grille de lecture
+
+1. En plissant les yeux : le regard va-t-il au sujet en premier ?
+2. Bandes, blocs, stries, scintillement, coutures ? (défauts, à corriger)
+3. Chaque objet est-il posé, éclairé par la même lune, plus clair ou plus sombre que ce qu'il a derrière lui ?
+4. Le texte se lit-il sans effort ?
+5. Appels de dessin et triangles sous le budget (`.claude/rules/performance.md`) ?
+
+## Fluidité
+
+`pnpm look` donne le temps par image de cette machine, plafonné à 16,7 ms par l'écran : bon pour repérer une régression, pas pour promettre 60 images/s ailleurs. Pour un vrai téléphone : ouvrir le site sur le réseau local et lire `__world.stats()` dans l'inspecteur distant. Noter l'appareil, le palier et le résultat dans la phase.

@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+# vue-tsc et typescript-eslint ne prennent pas encore en charge TypeScript 7 (docs/decisions.md, D8).
+overrides:
+  typescript: ^6
