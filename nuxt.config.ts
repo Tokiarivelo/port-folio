@@ -16,6 +16,7 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'fr' },
       viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/icone.svg' }],
       meta: [
         { name: 'theme-color', content: '#07111f' },
         { name: 'color-scheme', content: 'dark' },

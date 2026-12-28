@@ -15,12 +15,20 @@ export interface TierSettings {
   readonly grass: number;
   readonly fireflies: number;
   readonly mist: number;
+  /** Bois complet ; sinon le deuxième niveau de détail. */
+  readonly treeDetail: boolean;
+  /** Cartes par grappe de feuilles. */
+  readonly leafCards: number;
+  /** Bords de feuilles adoucis par l'anticrénelage matériel ; demande plusieurs échantillons par pixel. */
+  readonly leafCoverage: boolean;
+  /** Côté de la carte d'ombre de lune ; 0 = pas d'ombre portée. */
+  readonly shadow: number;
 }
 
 export const TIER_SETTINGS: Readonly<Record<Tier, TierSettings>> = {
-  high: { pixelRatio: 1.75, mirror: 0.5, bloom: true, skySize: 1024, waveOctaves: 6, grass: 24000, fireflies: 260, mist: 7 },
-  balanced: { pixelRatio: 1.25, mirror: 0.33, bloom: false, skySize: 512, waveOctaves: 5, grass: 13000, fireflies: 160, mist: 4 },
-  performance: { pixelRatio: 1, mirror: 0, bloom: false, skySize: 256, waveOctaves: 3, grass: 7000, fireflies: 80, mist: 0 },
+  high: { pixelRatio: 1.75, mirror: 0.5, bloom: true, skySize: 1024, waveOctaves: 6, grass: 18000, fireflies: 260, mist: 7, treeDetail: true, leafCards: 16, leafCoverage: true, shadow: 2048 },
+  balanced: { pixelRatio: 1.25, mirror: 0.33, bloom: false, skySize: 768, waveOctaves: 5, grass: 13000, fireflies: 160, mist: 4, treeDetail: true, leafCards: 13, leafCoverage: true, shadow: 1024 },
+  performance: { pixelRatio: 1, mirror: 0, bloom: false, skySize: 512, waveOctaves: 3, grass: 7000, fireflies: 80, mist: 0, treeDetail: false, leafCards: 10, leafCoverage: true, shadow: 0 },
 };
 
 export const parseTier = (value: string | null | undefined): Tier | null => TIERS.find((tier) => tier === value) ?? null;

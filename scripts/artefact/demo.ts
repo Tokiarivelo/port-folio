@@ -1,0 +1,122 @@
+/** Page de démonstration du moteur, sans Nuxt : `pnpm artefact` la rassemble dans build/artefact, prête à publier. */
+import { flowers } from '../../app/data/portfolio';
+import { createWorld } from '../../app/engine/host';
+import { DEFAULT_LOOK, LOOKS, lookOf, parseLook, type LookId } from '../../app/engine/looks';
+import { parseTier } from '../../app/engine/quality';
+
+const get = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const canvas = get<HTMLCanvasElement>('scene');
+const versions = get('versions');
+const tier = get<HTMLSelectElement>('tier');
+const still = get<HTMLButtonElement>('still');
+const story = get<HTMLButtonElement>('story');
+const tag = get('tag');
+const first: LookId = parseLook(new URLSearchParams(location.search).get('version')) ?? DEFAULT_LOOK;
+let calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+try {
+  let telling = false;
+  const world = await createWorld(canvas, {
+    tier: null, still: calm, look: first,
+    cloudsUrl: 'nuages.webp', treeUrl: (file) => file, barkUrl: 'ecorce.webp',
+    flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured })),
+    onTier: (value) => { tier.value = value; },
+    onPhase: (phase) => {
+      telling = phase === 'growing' || phase === 'paused' || phase === 'skipping';
+      story.textContent = telling ? 'Passer' : 'Voir pousser l’arbre';
+      versions.toggleAttribute('inert', telling);
+    },
+  });
+  document.body.classList.add('on');
+
+  const mark = (id: LookId): void => { for (const button of versions.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.value === id)); };
+  for (const { id } of LOOKS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.value = id;
+    button.textContent = lookOf(id).label.split(' · ')[1]!;
+    button.addEventListener('click', async () => {
+      mark(id);
+      focus(null);
+      document.body.classList.add('changing');
+      await world.setLook(id);
+      document.body.classList.remove('changing');
+    });
+    versions.append(button);
+  }
+  mark(first);
+
+  let open: string | null = null;
+  function focus(id: string | null): void {
+    open = id;
+    world.focus(id);
+    const flower = flowers.find((one) => one.id === id);
+    get('card').hidden = !flower;
+    get('name').textContent = flower?.title ?? '';
+    get('line').textContent = flower?.summary ?? '';
+    tag.hidden = true;
+  }
+
+  const relabel = (): void => { still.textContent = calm ? 'Animer' : 'Figer'; story.hidden = calm; };
+  relabel();
+  tier.addEventListener('change', () => { world.setTier(parseTier(tier.value) ?? 'balanced'); });
+  still.addEventListener('click', () => {
+    calm = !calm;
+    world.setStill(calm);
+    relabel();
+  });
+  story.addEventListener('click', () => {
+    if (!telling) focus(null);
+    world.tell(telling ? 'skip' : 'replay');
+  });
+  get('back').addEventListener('click', () => focus(null));
+  addEventListener('keydown', (event) => { if (event.key === 'Escape' && open) focus(null); });
+
+  // Un doigt ou la souris tourne, deux doigts ou la molette approchent, un appui bref ouvre une fleur.
+  const fingers = new Map<number, { x: number; y: number }>();
+  let travelled = 0;
+  canvas.addEventListener('pointerdown', (event) => {
+    canvas.setPointerCapture(event.pointerId);
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (fingers.size === 1) travelled = 0;
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const finger = fingers.get(event.pointerId);
+    if (!finger) {
+      const id = event.pointerType === 'mouse' ? world.pick(event.clientX, event.clientY) : null;
+      world.look((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
+      world.light(id);
+      canvas.style.cursor = id ? 'pointer' : '';
+      tag.hidden = !id;
+      tag.textContent = flowers.find((one) => one.id === id)?.title ?? '';
+      tag.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
+      return;
+    }
+    const dx = event.clientX - finger.x;
+    const dy = event.clientY - finger.y;
+    const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
+    if (other) {
+      const before = Math.hypot(finger.x - other.x, finger.y - other.y);
+      const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
+      if (before > 8 && after > 8) world.orbit(0, 0, before / after);
+    } else world.orbit(-dx * 0.0052, dy * 0.03);
+    travelled += Math.abs(dx) + Math.abs(dy);
+    Object.assign(finger, { x: event.clientX, y: event.clientY });
+    tag.hidden = true;
+  });
+  const release = (event: PointerEvent): void => {
+    fingers.delete(event.pointerId);
+    if (fingers.size || event.type !== 'pointerup' || travelled > 8) return;
+    const id = world.pick(event.clientX, event.clientY);
+    if (id) focus(id);
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    if (!open) world.orbit(0, 0, Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.0016));
+  }, { passive: false });
+} catch (error) {
+  console.warn(error);
+  get('state').textContent = 'Le décor 3D ne peut pas s’afficher ici : ce navigateur n’a pas WebGL 2.';
+}

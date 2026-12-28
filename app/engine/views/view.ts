@@ -9,3 +9,6 @@ export interface View {
 
 /** Ce qui ne mérite pas d'être redessiné dans le lac (herbe, brume) va sur cette couche. */
 export const NOT_MIRRORED = 1;
+
+/** L'inverse : une version allégée de l'arbre, vue seulement par le lac. */
+export const MIRROR_ONLY = 2;

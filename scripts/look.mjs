@@ -2,6 +2,8 @@
 //   pnpm look                    toutes les vues sur le site produit (.output/public)
 //   pnpm look bureau             une seule
 //   pnpm look --url http://localhost:3000 bureau      sur le serveur de développement
+//   pnpm look --recit --version 5        planche de la croissance, une image par seconde
+//   pnpm look --fleurs --version 5       planche des plongées, une par fleur
 //   pnpm look --poster           refait l'image fixe public/nuit.webp
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launch, toWebp } from './browser.mjs';
@@ -9,7 +11,7 @@ import { serve } from './serve.mjs';
 
 const OUT = 'tests/visual/out';
 // Avertissement du pilote de test, sans effet sur le rendu.
-const IGNORED = /KHR_parallel_shader_compile/;
+const IGNORED = /KHR_parallel_shader_compile|GPU stall due to ReadPixels/;
 const LIMITS = { calls: 100, triangles: 500_000 };
 const VIEWS = [
   { id: 'bureau', path: '/?qualite=high&t=12', width: 1600, height: 900 },
@@ -17,6 +19,10 @@ const VIEWS = [
   { id: 'leger', path: '/?qualite=performance&t=12', width: 1280, height: 800 },
   { id: 'telephone', path: '/?qualite=balanced&t=12', width: 390, height: 844, mobile: true },
   { id: 'fleur', path: '/fleur/mitsinjo-grid?qualite=balanced&t=12', width: 1440, height: 900 },
+  { id: 'cosmos', path: '/?qualite=high&t=12&version=1', width: 1440, height: 900 },
+  { id: 'canopee', path: '/?qualite=high&t=12&version=2', width: 1440, height: 900 },
+  { id: 'glycine', path: '/?qualite=high&t=12&version=3', width: 1440, height: 900 },
+  { id: 'bonsai', path: '/?qualite=high&t=12&version=4', width: 1440, height: 900 },
   { id: 'sans-webgl', path: '/', width: 1440, height: 900, noWebgl: true },
   { id: 'calme', path: '/?qualite=balanced', width: 1440, height: 900, calm: true },
   { id: 'texte', path: '/parcours?qualite=performance&t=12', width: 1280, height: 800 },
@@ -29,15 +35,16 @@ const reachable = (page) => page.evaluate(() => {
   return document.elementFromPoint(x + width / 2, y + height / 2) === button;
 });
 
-/** Médiane de 60 images en régime établi : le démarrage (compilation des shaders) ne compte pas. */
+/** Médiane de 60 images en régime établi (ou de 3 s, si la machine est lente) : la compilation des shaders ne compte pas. */
 const frameTime = (page) => page.evaluate(() => new Promise((done) => {
   const deltas = [];
+  const began = performance.now();
   let last = 0;
   const step = (now) => {
     if (last) deltas.push(now - last);
     last = now;
-    if (deltas.length < 60) requestAnimationFrame(step);
-    else done(deltas.sort((a, b) => a - b)[30]);
+    if (deltas.length < 60 && (deltas.length < 5 || performance.now() - began < 3000)) requestAnimationFrame(step);
+    else done(deltas.sort((a, b) => a - b)[deltas.length >> 1]);
   };
   requestAnimationFrame(step);
 }));
@@ -53,6 +60,8 @@ const args = process.argv.slice(2);
 const at = args.indexOf('--url');
 const url = at >= 0 ? args.splice(at, 2)[1] : null;
 const poster = args.includes('--poster');
+const pull = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : fallback; };
+const version = pull('--version', '5');
 const views = poster
   ? [{ id: 'poster', path: '/?qualite=high&t=12', width: 1600, height: 900, bare: true }]
   : VIEWS.filter(({ id }) => !args.length || args.includes(id));
@@ -63,15 +72,67 @@ const base = url ?? `http://127.0.0.1:${server.address().port}`;
 const browser = await launch();
 let failed = false;
 
+/** Range des images PNG sur une planche numérotée. */
+async function sheet(name, shots) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#000;font:14px sans-serif;color:#fff">${shots.map(([label, png]) => `<figure style="margin:0;position:relative"><img style="width:100%;display:block" src="data:image/png;base64,${png.toString('base64')}"><figcaption style="position:absolute;top:2px;left:4px;background:#000a">${label}</figcaption></figure>`).join('')}`);
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+  await page.close();
+}
+
+async function openSmall(path, calm) {
+  const page = await browser.newPage({ viewport: { width: 800, height: 500 }, reducedMotion: calm ? 'reduce' : 'no-preference' });
+  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}qualite=performance&version=${version}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 60000 });
+  await page.addStyleTag({ content: '.stage canvas { transition: none !important }' });
+  return page;
+}
+
+if (args.includes('--recit')) {
+  const shots = [];
+  const page = await openSmall('/?t=12&recit=0', true);
+  await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
+  for (let second = 0; second <= 16; second += 1) {
+    await page.evaluate((at) => window.__world.tellAt(at), second);
+    shots.push([`${second} s`, await page.screenshot()]);
+  }
+  await sheet(`recit-${version}`, shots);
+  console.log(`ok    planche recit-${version}`);
+}
+if (args.includes('--fleurs')) {
+  const page = await openSmall('/', true);
+  const ids = await page.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="/fleur/"]')].map((link) => link.getAttribute('href').split('/').pop()))]);
+  const lost = [];
+  const shots = [];
+  await page.addStyleTag({ content: '.home > *, .controls { visibility: hidden }' });
+  for (const id of ids) {
+    // La fleur doit être au milieu de la partie libre, et répondre au clic à cet endroit.
+    const hit = await page.evaluate((wanted) => {
+      window.__world.focus(wanted);
+      return window.__world.pick(innerWidth * 0.71, innerHeight * 0.5) === wanted;
+    }, id);
+    if (!hit) lost.push(id);
+    shots.push([id, await page.screenshot()]);
+  }
+  await sheet(`fleurs-${version}`, shots);
+  failed ||= lost.length > 0;
+  console.log(`${lost.length ? 'ÉCHEC' : 'ok   '} planche fleurs-${version} : ${ids.length - lost.length}/${ids.length} fleurs au bon endroit ${lost.join(', ')}`);
+}
+if (args.includes('--recit') || args.includes('--fleurs')) {
+  await browser.close();
+  server?.close();
+  process.exit(failed ? 1 : 0);
+}
+
 for (const view of views) {
   const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, isMobile: view.mobile, hasTouch: view.mobile, deviceScaleFactor: view.mobile ? 2 : 1, reducedMotion: view.calm ? 'reduce' : 'no-preference' });
   if (view.noWebgl) await context.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
   const page = await context.newPage();
   const errors = [];
-  page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !IGNORED.test(message.text())) errors.push(message.text().slice(0, 400)); });
+  page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !IGNORED.test(message.text())) errors.push(`${message.text().slice(0, 400)} ${message.location().url ?? ""}`); });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(base + view.path, { waitUntil: 'load' });
-  const ready = !view.noWebgl && await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 40000 }).then(() => true, () => false);
+  const ready = !view.noWebgl && await page.waitForFunction(() => window.__world?.stats().tree && window.__world.stats().calls > 0, null, { timeout: 40000 }).then(() => true, () => false);
   await page.addStyleTag({ content: '.stage canvas { transition: none !important }' });
   await page.waitForTimeout(1200);
   if (view.bare) await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });

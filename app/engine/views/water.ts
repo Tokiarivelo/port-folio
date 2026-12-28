@@ -5,9 +5,9 @@
  */
 import { CircleGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, type CubeTexture, type WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { DITHER_GLSL, HORIZON_GLSL, MOON_COLOR, MOON_DIR, NOISE_GLSL } from '../air';
+import { DITHER_GLSL, HORIZON_GLSL, CALM, MOOD, MOON_COLOR, MOON_DIR, NOISE_GLSL } from '../air';
 import type { TierSettings } from '../quality';
-import { NOT_MIRRORED, type View } from './view';
+import { MIRROR_ONLY, NOT_MIRRORED, type View } from './view';
 
 const vertexShader = /* glsl */ `
 uniform mat4 textureMatrix;
@@ -71,7 +71,7 @@ export interface WaterView extends View {
   resize(width: number, height: number): void;
 }
 
-export function createWater(sky: CubeTexture, glowAt: Vector3, tier: TierSettings, renderer: WebGLRenderer): WaterView {
+export function createWater(sky: CubeTexture, glowAt: Vector3, tier: TierSettings, renderer: WebGLRenderer, level: number, moon: number): WaterView {
   const planar = tier.mirror > 0;
   const time = { value: 0 };
   const geometry = new CircleGeometry(900, 64);
@@ -87,15 +87,17 @@ export function createWater(sky: CubeTexture, glowAt: Vector3, tier: TierSetting
   const material = mesh.material as ShaderMaterial;
   if (!planar) material.uniforms.textureMatrix!.value = new Matrix4();
   Object.assign(material.uniforms, {
-    uSky: { value: sky }, uMoon: { value: MOON_DIR }, uMoonColor: { value: new Vector3(...MOON_COLOR) }, uGlow: { value: glowAt }, uTime: time,
+    uSky: { value: sky }, uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM, uMoonColor: { value: new Vector3(...MOON_COLOR).multiplyScalar(moon) }, uGlow: { value: glowAt }, uTime: time,
   });
   mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = level;
   mesh.frustumCulled = false;
   if (mesh instanceof Reflector) {
     const cameraOf = mesh.getReflectionCamera.bind(mesh);
     mesh.getReflectionCamera = (camera) => {
       const mirrored = cameraOf(camera);
       mirrored.layers.disable(NOT_MIRRORED);
+      mirrored.layers.enable(MIRROR_ONLY);
       return mirrored;
     };
   }

@@ -1,0 +1,233 @@
+/**
+ * L'arbre. Le modèle vient de `scripts/blender/build_tree.py` ; ici, sa matière et sa croissance.
+ * `spread` va de l'axe de la branche à sa surface : retiré, la branche est un fil sans épaisseur. `grow.x` dit quand elle pousse.
+ */
+import {
+  Group, Mesh, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, type BufferGeometry, type Object3D, type Quaternion, type Texture,
+  Vector3, Vector4,
+} from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { NOISE_GLSL } from '../air';
+import { groundHeight } from '../island';
+import { LIFE_GLSL, type LifeUniforms, type SightUniforms } from '../life.glsl';
+import type { TierSettings } from '../quality';
+import type { Look } from '../looks';
+import { createCharms } from './charms';
+import { createEmbers } from './embers';
+import { createFoliage } from './foliage';
+import { MIRROR_ONLY, NOT_MIRRORED, type View } from './view';
+
+/** Où une fleur s'accroche : +Y vers le dehors de la couronne. */
+export interface Socket {
+  readonly position: Vector3;
+  readonly turn: Quaternion;
+  /** Instant de pousse du rameau qui la porte. */
+  readonly grow: number;
+}
+
+export interface TreeModel {
+  readonly wood: BufferGeometry;
+  readonly woodLow: BufferGeometry;
+  readonly twigs: BufferGeometry;
+  readonly leaves: BufferGeometry;
+  readonly lights: BufferGeometry;
+  /** Échelle rendue par les nœuds : les sommets sont des entiers normalisés. */
+  readonly scale: number;
+  readonly sockets: readonly Socket[];
+}
+
+/** Le centre de chaque grappe de feuilles, en mètres. */
+export function leafCentres({ leaves, scale }: TreeModel): Vector3[] {
+  const at = leaves.getAttribute('position');
+  return Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i).multiplyScalar(scale));
+}
+
+export async function loadTree(url: string): Promise<TreeModel> {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+  const named = (name: string): Object3D => {
+    const found = scene.getObjectByName(name);
+    if (!found) throw new Error(`${url} : « ${name} » manque`);
+    return found;
+  };
+  const part = (name: string): BufferGeometry => {
+    const { geometry } = named(name) as Mesh;
+    // Un nom qui commence par « _ » est imposé par glTF, pas par le shader.
+    for (const key of ['spread', 'grow', 'flow']) {
+      const attribute = geometry.getAttribute(`_${key}`);
+      if (attribute) geometry.setAttribute(key, attribute).deleteAttribute(`_${key}`);
+    }
+    return geometry;
+  };
+  const sockets: Socket[] = [];
+  scene.traverse((node) => {
+    if (node.name.startsWith('WT_Tree_FlowerSocket_')) sockets.push({ position: node.position, turn: node.quaternion, grow: Number(node.userData.grow) });
+  });
+  return {
+    wood: part('WT_Tree_Wood'), woodLow: part('WT_Tree_Wood_Low'), twigs: part('WT_Tree_Twigs'), leaves: part('WT_Tree_Leaves'), lights: part('WT_Tree_Lights'),
+    scale: named('WT_Tree_Wood').scale.x, sockets,
+  };
+}
+
+/** Hauteur du sol au pied : les veines d'or s'éteignent en montant. */
+const FOOT = groundHeight(0, 0);
+/** Un carreau d'écorce couvre 1,1 m. */
+const TILE = 1 / 1.1;
+
+/**
+ * Écorce, mousse, veines d'or. L'écorce est posée en triplanaire dans le repère de la branche (autour, le long), donc elle suit
+ * chaque courbe et chaque torsion sans couture ni dépliage.
+ */
+/**
+ * La naissance. L'arbre entier est d'abord une petite pousse qui grandit depuis le pied ; la souche, elle, pousse d'un bloc.
+ * Sans cela, la peau, tendue entre des racines qui poussent à des instants différents, forme de grands pans plats.
+ */
+const SPROUT_GLSL = /* glsl */ `
+const vec3 wtFootAt = vec3(0.0, ${FOOT.toFixed(3)}, 0.0);
+float wtBirth(vec3 axis, float g) { return wtThick(g * smoothstep(0.6, 3.2, distance(axis, wtFootAt))); }
+vec3 wtSprout(vec3 axis, vec3 body) { return wtFootAt + (axis + body - wtFootAt) * mix(0.10, 1.0, smoothstep(0.02, 0.55, uGrowth)); }
+`;
+
+function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, life, { uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
+    shader.vertexShader = `${LIFE_GLSL}${SPROUT_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', `
+vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
+vThick = wtBirth(wtAxis, grow.x);
+vec3 transformed = wtSprout(wtAxis, spread * ${scale.toFixed(1)} * vThick) / ${scale.toFixed(1)} + wtWind(wtAxis, grow.x) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
+    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', `
+if (vThick < 0.12) discard; // pas encore poussé : sans épaisseur, mais les triangles relient des points d'axe et se verraient
+vec3 wtN = normalize(vUp), wtT = normalize(vFlow - wtN * dot(vFlow, wtN) + 1e-5), wtB = cross(wtT, wtN);
+float wtLong = vGrow.y * 40.0 * ${TILE.toFixed(4)};
+vec3 wtS = vSpread * ${TILE.toFixed(4)};
+vec3 wtW = pow(abs(wtB), vec3(5.0)); wtW /= wtW.x + wtW.y + wtW.z;
+vec3 wtSign = sign(wtB);
+vec4 wtX = texture2D(uBark, vec2(wtS.x, wtLong)), wtY = texture2D(uBark, vec2(wtS.y + 0.37, wtLong + 0.21)), wtZ = texture2D(uBark, vec2(wtS.z + 0.71, wtLong + 0.53));
+vec2 wtSlopeBark = vec2(dot(wtW * wtSign, vec3(wtX.r, wtY.r, wtZ.r) - 0.5), dot(wtW, vec3(wtX.g, wtY.g, wtZ.g) - 0.5));
+float wtCave = dot(wtW, vec3(wtX.b, wtY.b, wtZ.b)), wtHigh = dot(wtW, vec3(wtX.a, wtY.a, wtZ.a));
+float wtThin = smoothstep(0.03, 0.16, length(vSpread)); // un rameau est lisse
+wtCave = mix(1.0, wtCave, wtThin);
+vec2 wtP = vAt.xz + vAt.y * vec2(0.7, -0.6);
+float wtLarge = wtFbm(wtP * 0.7), wtFine = wtFbm(wtP * 4.2 + 9.0);
+vec3 wtWood = mix(vec3(0.034, 0.024, 0.018), vec3(0.150, 0.124, 0.102), wtHigh * wtHigh * (0.55 + 1.0 * wtFine));
+wtWood = mix(wtWood, wtWood * vec3(0.80, 0.92, 1.10) + 0.012, smoothstep(0.45, 0.75, wtLarge)); // plaques grises, lavées par la pluie
+// La mousse aime le dessus, l'ombre (côté opposé à la lune) et les sillons.
+float wtShade = dot(wtN, normalize(vec3(-0.35, 0.0, 0.9))) * 0.5 + 0.5;
+float wtMossy = smoothstep(0.52, 0.86, wtN.y * 0.42 + wtShade * 0.20 + wtLarge * 0.62 + (1.0 - wtHigh) * 0.12) * smoothstep(9.5, 4.0, vAt.y) * smoothstep(0.12, 0.5, vAt.y);
+vec3 wtMoss = mix(vec3(0.012, 0.034, 0.015), vec3(0.026, 0.070, 0.028), wtFine * 0.8 + 0.3 * wtHigh);
+float wtWet = 1.0 - smoothstep(0.02, 0.42, vAt.y);
+float wtShut = min(wtCave, 1.0) * mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z));
+float wtDead = 0.0;
+${look.deadwood ? `// Bois mort : les branches nues (longueur au-delà de 27 m), et une bande qui tourne autour du tronc. Fibres longues, gris d'argent.
+float wtFibre = wtFbm(vec2(atan(vSpread.z, vSpread.x) * 9.0 - vGrow.y * 40.0 * 5.6, vGrow.y * 40.0 * 0.9));
+float wtTurn = cos(atan(vSpread.z, vSpread.x) - vGrow.y * 40.0 * 0.62 + 0.6 + 0.5 * wtNoise(vec2(vGrow.y * 60.0, 3.0)));
+// Le bord suit les fibres : l'écorce s'effiloche au lieu d'être coupée net.
+float wtFray = 0.55 * (wtFibre - 0.5);
+wtDead = max(step(0.67, vGrow.y), smoothstep(0.50, 0.74, wtTurn + wtFray) * smoothstep(0.38, 0.72, length(vSpread) + wtFray * 0.6) * smoothstep(1.2, 3.0, vAt.y - ${FOOT.toFixed(2)} + wtFray * 3.0) * step(0.02, vGrow.y));
+wtWood = mix(wtWood, mix(vec3(0.16, 0.15, 0.17), vec3(0.62, 0.58, 0.55), smoothstep(0.25, 0.75, wtFibre)) / max(uTint, vec3(0.2)), wtDead);
+wtMossy *= 1.0 - wtDead;` : ''}
+${look.grain ? `// Longues fibres qui suivent la pousse et se tordent avec elle, à deux échelles ; pas de mousse.
+float wtBend = 0.9 * wtNoise(wtP * 1.1) + 0.35 * wtNoise(wtP * 3.1); // la torsion vient du lieu, continue d'une corde à l'autre
+#define FIBRE(u) wtFbm(vec2((u) * 9.0 + 1.6 * wtBend, wtLong * 0.30))
+#define HAIR(u) wtNoise(vec2((u) * 46.0 + 9.0 * wtBend, wtLong * 0.45))
+float wtLine = dot(wtW, vec3(FIBRE(wtS.x), FIBRE(wtS.y + 3.7), FIBRE(wtS.z + 7.1))), wtHair = dot(wtW, vec3(HAIR(wtS.x), HAIR(wtS.y + 3.7), HAIR(wtS.z + 7.1)));
+// Le tronc est fait de plusieurs cordes : ses fibres suivent l'axe commun, sinon elles se brisent d'une corde à l'autre.
+float wtRise2 = vAt.y - ${FOOT.toFixed(2)};
+vec2 wtCore = vAt.xz - vec2(1.95 * smoothstep(0.0, 3.4, wtRise2) - 0.6 * smoothstep(3.4, 5.4, wtRise2), 0.1);
+float wtInner = (1.0 - smoothstep(1.45, 2.35, length(wtCore) - 0.8 * smoothstep(2.2, 0.6, wtRise2))) * smoothstep(-0.1, 0.5, wtRise2) * (1.0 - smoothstep(4.6, 5.6, wtRise2));
+float wtRound = atan(wtCore.x, wtCore.y) * 1.25 + 0.16 * wtRise2 + 0.26 * wtBend;
+// Un nœud creux sur le devant : les fibres s'enroulent autour.
+vec2 wtKnotAt = vec2(vAt.x - 1.75, (wtRise2 - 3.15) * 0.72);
+float wtKnotFar = length(wtKnotAt), wtKnot = exp(-wtKnotFar * wtKnotFar * 2.6) * step(0.0, wtCore.y);
+wtRound = mix(wtRound, wtKnotFar * 0.95 + 0.10 * wtBend, wtKnot);
+wtLine = mix(wtLine, wtFbm(vec2(wtRound * 7.5, wtRise2 * 0.10 * (1.0 - wtKnot))), wtInner);
+wtHair = mix(wtHair, wtNoise(vec2(wtRound * 34.0, wtRise2 * 0.16 * (1.0 - wtKnot))), wtInner);
+wtWood = mix(vec3(0.026, 0.017, 0.013), vec3(0.185, 0.150, 0.118), smoothstep(0.26, 0.76, wtLine) * (0.34 + 0.80 * wtHair));
+wtSlopeBark *= 1.0 - 0.85 * wtInner;
+wtShut = mix(wtShut, mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z)), wtInner);
+wtWood *= 1.0 - 0.92 * smoothstep(0.34, 0.10, wtKnotFar) * step(0.0, wtCore.y) * wtInner;
+wtMossy = 0.0;` : ''}
+diffuseColor.rgb = mix(wtWood * uTint, wtMoss, wtMossy) * mix(0.35, 1.0, wtShut) * (1.0 - 0.6 * wtWet);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.95, 0.80, wtHigh * wtFine), 0.38, wtWet);')
+      .replace('#include <normal_fragment_maps>', `
+vec3 wtBent = wtN - (wtB * wtSlopeBark.x + wtT * wtSlopeBark.y) * 3.0 * wtThin * (1.0 - 0.45 * wtMossy) * (1.0 - 0.7 * wtWet);
+normal = normalize((viewMatrix * vec4(normalize(wtBent), 0.0)).xyz);`)
+      .replace('#include <aomap_fragment>', `
+reflectedLight.indirectDiffuse *= wtShut; reflectedLight.indirectSpecular *= wtShut * wtShut;`)
+      // Ce que la graine a laissé : de l'or au fond des sillons, qui respire et monte à peine.
+      .replace('#include <emissivemap_fragment>', `
+float wtUp = max(vAt.y - ${FOOT.toFixed(2)}, 0.0), wtAway = length(vAt.xz);
+vec3 wtSoft = vec3(textureLod(uBark, vec2(wtS.x, wtLong), 4.5).a, textureLod(uBark, vec2(wtS.y + 0.37, wtLong + 0.21), 4.5).a, textureLod(uBark, vec2(wtS.z + 0.71, wtLong + 0.53), 4.5).a);
+float wtVein = (smoothstep(0.30, 0.10, wtHigh) + 0.28 * smoothstep(0.50, 0.22, dot(wtW, wtSoft))) * wtThin * (1.0 - 0.8 * wtMossy) * exp(-wtUp * 1.15 - max(wtAway - 0.9, 0.0) * 0.55)${look.grain ? ' * 0.0' : ''};
+wtVein *= smoothstep(0.25, 0.75, wtNoise(wtP * 0.9 + 3.0)) * (0.75 + 0.25 * sin(uTime * 1.25 - wtUp * 1.6 - wtAway * 0.8));
+totalEmissiveRadiance += vec3(1.0, 0.50, 0.12) * wtVein * 1.9;
+${look.deadwood ? `// La sève de lumière monte dans les fentes du bois mort.
+float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0), wtRise = 0.55 + 0.45 * sin(vGrow.y * 40.0 * 1.3 - uTime * 0.9);
+totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}
+${look.grain ? 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.76, 0.62) * (0.07 + 0.46 * pow(max(dot(wtN, normalize(vec3(0.45, 0.35, 0.8))), 0.0), 1.5)); // tout un essaim éclaire le tronc de face' : ''}
+// La lueur des braises de la couronne, cuite dans le modèle : trois cents lumières pour le prix d'une addition.
+totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);`);
+  };
+  material.customProgramCacheKey = () => `wt-ecorce-${look.id}`;
+  return material;
+}
+
+export interface TreeView extends View {
+  /** 0 : rien n'a poussé ; 1 : l'arbre adulte. */
+  grow(value: number): void;
+  /** Écarte le feuillage entre l'œil et une fleur ; `amount` de 0 à 1. */
+  clear(eye: Vector3, spot: Vector3, amount: number): void;
+}
+
+export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettings, look: Look): TreeView {
+  const life: LifeUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 } };
+  const sight: SightUniforms = { uEye: { value: new Vector3() }, uSpot: { value: new Vector4() } };
+  const bark = barkMaterial(barkMaps, model.scale, look, life);
+  const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  depth.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrowth = life.uGrowth;
+    shader.uniforms.uTime = life.uTime;
+    shader.vertexShader = `${LIFE_GLSL}${SPROUT_GLSL}attribute vec3 spread; attribute vec4 grow; varying float vThick;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; vThick = wtBirth(wtAxis, grow.x);
+  vec3 transformed = wtSprout(wtAxis, spread * ${model.scale.toFixed(1)} * vThick) / ${model.scale.toFixed(1)};`);
+    shader.fragmentShader = `varying float vThick;\n${shader.fragmentShader}`.replace('#include <alphatest_fragment>', 'if (vThick < 0.12) discard;\n#include <alphatest_fragment>');
+  };
+  const object = new Group();
+  const part = (geometry: BufferGeometry, layer: number | null, shade = true): void => {
+    const mesh = new Mesh(geometry, bark);
+    mesh.scale.setScalar(model.scale);
+    mesh.frustumCulled = false;
+    if (layer !== null) mesh.layers.set(layer);
+    mesh.castShadow = shade && tier.shadow > 0 && layer !== MIRROR_ONLY;
+    mesh.receiveShadow = tier.shadow > 0 && layer !== MIRROR_ONLY;
+    mesh.customDepthMaterial = depth;
+    object.add(mesh);
+  };
+  part(tier.treeDetail ? model.wood : model.woodLow, tier.mirror ? NOT_MIRRORED : null);
+  part(model.twigs, tier.mirror ? NOT_MIRRORED : null, false); // les feuilles font déjà cette ombre
+  if (tier.mirror) part(model.woodLow, MIRROR_ONLY);
+  const foliage = createFoliage(model, tier, look, life, sight);
+  const embers = createEmbers(model, look, life, sight);
+  const charms = createCharms(model, look, life);
+  object.add(foliage.object, embers.object, charms.object);
+  return {
+    object,
+    update: (time) => { life.uTime.value = time; },
+    grow: (value) => { life.uGrowth.value = value; },
+    clear: (eye, spot, amount) => {
+      sight.uEye.value.copy(eye);
+      sight.uSpot.value.set(spot.x, spot.y, spot.z, amount);
+    },
+    dispose: () => {
+      for (const geometry of [model.wood, model.woodLow, model.twigs]) geometry.dispose();
+      bark.dispose();
+      depth.dispose();
+      foliage.dispose();
+      embers.dispose();
+      charms.dispose();
+    },
+  };
+}

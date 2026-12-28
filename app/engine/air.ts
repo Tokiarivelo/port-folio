@@ -9,8 +9,8 @@ import {
   type CubeTexture, type Texture, type WebGLRenderer,
 } from 'three';
 
-/** Vers la lune : derrière la future couronne, un peu à droite, pour l'éclairer à contre-jour et poser sa route sur le lac. */
-export const MOON_DIR = new Vector3(0.13, 0.31, -1).normalize();
+/** Vers la lune : derrière la couronne, au bord gauche de la couronne, pour l'éclairer à contre-jour et poser sa route sur le lac. */
+export const MOON_DIR = new Vector3(-0.345, 0.285, -1).normalize();
 export const MOON_COLOR = [0.62, 0.78, 1] as const;
 
 export const NOISE_GLSL = /* glsl */ `
@@ -31,12 +31,26 @@ export const DITHER_GLSL = /* glsl */ `
 vec3 wtDither(vec3 c) { return c + (wtHash(gl_FragCoord.xy) - 0.5) * 0.009 * pow(max(c, vec3(0.0015)), vec3(0.58)); }
 `;
 
-/** Le bas du ciel dans une direction, sans nuages : ce dans quoi fondent les collines et l'eau lointaine. Exige `uMoon`. */
+/** L'humeur du ciel, partagée par tout ce qui se fond dans l'horizon : 0 nuit de cosmos, 1 crépuscule lavande (voir `Look.mood`). */
+export const MOOD = { value: 0 };
+/** 1 : la nuit calme de `Look.calm`. */
+export const CALM = { value: 0 };
+
+/** Le bas du ciel dans une direction, sans nuages : ce dans quoi fondent les collines et l'eau lointaine. Exige `uMoon`, `uMood` et `uCalm`. */
 export const HORIZON_GLSL = /* glsl */ `
+uniform float uMood, uCalm;
 vec3 wtHorizon(vec3 d, float h) {
   float side = dot(normalize(d.xz + 1e-5), normalize(uMoon.xz)) * 0.5 + 0.5;
-  vec3 low = mix(vec3(0.030, 0.026, 0.066), vec3(0.030, 0.076, 0.128), smoothstep(0.1, 0.9, side));
-  return mix(low, vec3(0.0030, 0.0072, 0.0210), 1.0 - exp(-h * 3.1)) + vec3(0.055, 0.105, 0.150) * pow(side, 5.0) * exp(-h * 6.0);
+  // Un crépuscule qui ne finit pas : rose et or derrière l'arbre, violet autour, indigo au zénith.
+  float dawn = max(dot(normalize(d.xz + 1e-5), vec2(0.035, -0.9994)), 0.0);
+  vec3 low = mix(vec3(0.020, 0.019, 0.062), vec3(0.046, 0.034, 0.104), smoothstep(0.1, 0.9, side));
+  low = mix(low, mix(vec3(0.050, 0.062, 0.240), vec3(0.205, 0.125, 0.370), smoothstep(0.25, 1.0, side)), uMood);
+  vec3 high = mix(vec3(0.0036, 0.0050, 0.0220), vec3(0.0045, 0.0140, 0.0950), uMood);
+  vec3 c = mix(low, high, 1.0 - exp(-h * mix(3.6, 2.9, uMood)))
+    + (vec3(0.520, 0.215, 0.150) * exp(-h * 15.0) + vec3(0.130, 0.055, 0.130) * exp(-h * 6.0)) * pow(dawn, mix(26.0, 9.0, uMood));
+  // Nuit calme : une lueur sarcelle posée sur l'eau derrière l'arbre, puis presque noir.
+  vec3 teal = mix(vec3(0.0025, 0.0120, 0.0180), vec3(0.0170, 0.0920, 0.1180), pow(dawn, 5.0)) * exp(-h * 7.5) + vec3(0.0005, 0.0011, 0.0024);
+  return mix(c, teal, uCalm);
 }
 `;
 
@@ -48,22 +62,75 @@ export const ADDITIVE_OUTPUT_GLSL = /* glsl */ `
 gl_FragColor.rgb *= (linearToOutputTexel(vec4(0.061)).r - linearToOutputTexel(vec4(0.059)).r) / 0.002;
 `;
 
+/** Galaxies : cap et hauteur en radians, taille, inclinaison, sens. Placées pour encadrer la couronne sans la toucher. */
+const GALAXIES = [
+  [-2.20, 0.335, 0.115, 0.66, 1], [-1.255, 0.375, 0.060, 0.55, -1], [-1.99, 0.155, 0.040, 0.42, -1], [-1.235, 0.175, 0.036, 0.40, 1], [0.60, 0.5, 0.2, 0.6, 1], [2.1, 0.45, 0.17, 0.7, -1],
+] as const;
+
 const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uMoon;
+${NOISE_GLSL}
 ${HORIZON_GLSL}
+/** Aurore : des voiles obliques qui partent de derrière l'arbre et s'ouvrent en éventail. rgb = lumière. */
+vec3 wtAurora(vec3 d) {
+  float az = atan(d.x, -d.z), up = asin(clamp(d.y, 0.0, 1.0));
+  vec2 p = vec2(az * 0.86, up + 0.10);
+  float r = length(p), a = atan(p.x, p.y);
+  float bend = wtFbm(vec2(a * 1.4 + 3.0, r * 1.7)) - 0.5;
+  float flow = a * 2.1 + 1.25 * log(r + 0.12) * p.x / (abs(p.x) + 0.10) + bend * 2.1; // les voiles s'enroulent autour du foyer : c'est l'inclinaison
+  float wide = wtFbm(vec2(flow * 1.9 + 3.3, r * 0.9 + 7.0));
+  float silk = 1.0 - abs(2.0 * wtNoise(vec2(flow * 4.6 + 11.0, r * 1.3)) - 1.0);
+  float thread = 1.0 - abs(2.0 * wtNoise(vec2(flow * 17.0, r * 2.0 + 5.0)) - 1.0);
+  float body = smoothstep(0.40, 0.74, wide) * (0.12 + 0.88 * silk * silk) * (0.72 + 0.28 * thread) + 0.42 * pow(silk, 7.0) * (0.3 + 0.7 * thread) * smoothstep(0.25, 0.55, wide);
+  float tone = wtNoise(vec2(flow * 0.9 + 2.0, r * 1.2 + 20.0));
+  vec3 c = mix(vec3(0.020, 0.360, 0.330), vec3(0.260, 0.050, 0.420), smoothstep(0.35, 0.72, tone));
+  c = mix(c, vec3(0.300, 0.420, 0.150), smoothstep(0.80, 1.0, silk) * smoothstep(0.50, 0.25, tone) * 0.8);
+  c = mix(c, vec3(0.420, 0.170, 0.240), smoothstep(0.34, 0.06, r) * 0.7);
+  return c * body * smoothstep(0.03, 0.22, up) * mix(1.0, 0.32, smoothstep(0.55, 1.25, up)) * smoothstep(3.1, 1.5, abs(az));
+}
+/** Spirale à deux bras vue de biais : cœur chaud, bras cyan et rose, poussière d'étoiles. */
+vec3 wtGalaxy(vec3 d, vec2 at, float size, float tilt, float way) {
+  vec3 n = vec3(cos(at.x) * cos(at.y), sin(at.y), sin(at.x) * cos(at.y));
+  vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), n)), up = cross(n, side);
+  if (dot(d, n) < 0.8) return vec3(0.0);
+  vec2 p = vec2(dot(d, side), dot(d, up)) / size;
+  float lean = way * 0.55; p = mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * p; p.y /= tilt;
+  float r = length(p); if (r > 1.4) return vec3(0.0);
+  float a = atan(p.y, p.x) * way;
+  float arm = 0.5 + 0.5 * cos(2.0 * a - 5.2 * log(r + 0.05) + 1.6 * (wtFbm(p * 3.0 + at) - 0.5));
+  float dust = wtFbm(p * 6.0 + at * 9.0), grain = pow(wtNoise(p * 46.0), 6.0);
+  float disc = exp(-r * 2.6) * smoothstep(1.35, 0.5, r);
+  vec3 c = mix(vec3(0.10, 0.42, 0.52), vec3(0.52, 0.20, 0.50), smoothstep(0.35, 0.65, wtNoise(p * 2.2 + 5.0)));
+  c = mix(c, vec3(0.85, 0.58, 0.36), exp(-r * 4.5));
+  return c * disc * (0.10 + 1.5 * arm * arm * (0.35 + dust)) * 1.15 + vec3(1.0, 0.80, 0.55) * exp(-r * r * 90.0) * 1.1 + c * grain * disc * 1.6;
+}
 uniform sampler2D uClouds;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
   float h = max(d.y, 0.0), mu = max(dot(d, uMoon), 0.0);
   vec3 c = wtHorizon(d, h);
-  c += vec3(0.30, 0.42, 0.58) * (0.10 * pow(mu, 10.0) + 0.30 * pow(mu, 70.0) + 0.55 * pow(mu, 700.0));
+  // Nébuleuse violette et poussière de Voie lactée, en biais elles aussi.
+  float belt = dot(d, normalize(vec3(0.55, 0.62, 0.35)));
+  float gas = wtFbm(vec2(atan(d.x, -d.z) * 2.2 + d.y * 3.0, d.y * 4.0 + 9.0));
+  c += (vec3(0.110, 0.036, 0.170) * smoothstep(0.42, 0.85, gas) + vec3(0.020, 0.055, 0.105) * exp(-belt * belt * 16.0) * (0.3 + gas)) * smoothstep(0.02, 0.4, d.y) * 0.75 * (1.0 - 0.62 * uMood) * (1.0 - uCalm);
+${GALAXIES.map(([az, up, size, tilt, way]) => `  c += wtGalaxy(d, vec2(${az.toFixed(2)}, ${up.toFixed(2)}), ${size.toFixed(3)}, ${tilt.toFixed(2)}, ${way.toFixed(1)}) * (1.0 - 0.75 * uMood) * (1.0 - uCalm);`).join('\n')}
+  c += wtAurora(d) * mix(1.15, 0.16, uMood) * (1.0 - uCalm);
+  c += vec3(0.36, 0.40, 0.58) * (0.10 * pow(mu, 10.0) + 0.30 * pow(mu, 90.0) + 0.55 * pow(mu, 900.0)) * (1.0 - uCalm);
+  // Des bancs de brume sarcelle, sans contour.
+  c += uCalm * vec3(0.0100, 0.0600, 0.0780) * smoothstep(0.38, 0.80, wtFbm(vec2(atan(d.x, -d.z) * 2.6 + 4.0, d.y * 5.0 + 2.0))) * exp(-h * 7.0) * (0.15 + 0.85 * dot(normalize(d.xz + 1e-5), vec2(-0.35, -0.94)));
   // Nuages précalculés : rouge = lumière de la lune, vert = lumière du ciel, bleu = ce qu'ils cachent.
   float a = atan(d.z, d.x) - atan(uMoon.z, uMoon.x);
   vec3 t = texture2D(uClouds, vec2(a / 6.2831853 - 0.25, pow(clamp(d.y, 0.0008, 0.9995), 0.6))).rgb;
-  vec3 cloud = vec3(0.150, 0.200, 0.290) * t.r * t.r * 2.5 + vec3(0.013, 0.021, 0.042) * t.g;
-  cloud += vec3(0.20, 0.27, 0.36) * pow(mu, 24.0) * t.r;
-  c = mix(c, mix(cloud, c, exp(-h * 11.0) * 0.8), t.b * smoothstep(0.0, 0.04, d.y));
+  // Les nuages ne tiennent plus que l'horizon, roses du côté de la lune ; plus haut, la place est aux aurores.
+  float rosy = pow(dot(normalize(d.xz + 1e-5), normalize(uMoon.xz)) * 0.5 + 0.5, 4.0);
+  vec3 cloud = mix(vec3(0.120, 0.090, 0.230), vec3(0.420, 0.190, 0.260), rosy) * t.r * t.r * 1.7 + vec3(0.020, 0.014, 0.050) * t.g;
+  // Au crépuscule : de grands cumulus, crème et rose dessus, lavande dessous.
+  float puff = t.r * t.r;
+  vec3 warm = mix(vec3(0.150, 0.110, 0.360), mix(vec3(0.620, 0.290, 0.440), vec3(1.000, 0.700, 0.480), smoothstep(0.25, 0.8, puff) * exp(-h * 3.0)), smoothstep(0.02, 0.45, puff) * (0.35 + 0.65 * rosy)) * (0.45 + 0.75 * t.r + 0.25 * t.g);
+  cloud = mix(cloud, warm, uMood);
+  cloud = mix(cloud, vec3(0.0020, 0.0100, 0.0140) * (0.2 + t.r), uCalm);
+  c = mix(c, mix(cloud, c, exp(-h * 14.0) * 0.6 * (1.0 - 0.6 * uMood)), t.b * smoothstep(0.0, 0.04, d.y) * mix(mix(0.72, 0.96, uMood), mix(0.10, 0.08, uMood), smoothstep(mix(0.10, 0.16, uMood), mix(0.34, 0.42, uMood), d.y)));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -93,7 +160,7 @@ export function bakeSky(renderer: WebGLRenderer, clouds: Texture, size: number):
   const material = new ShaderMaterial({
     side: BackSide,
     depthTest: false,
-    uniforms: { uMoon: { value: MOON_DIR }, uClouds: { value: clouds } },
+    uniforms: { uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM, uClouds: { value: clouds } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: SKY_FRAGMENT,
   });

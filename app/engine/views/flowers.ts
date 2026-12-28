@@ -1,0 +1,349 @@
+/**
+ * Les fleurs : une par entrée du portfolio, cinq espèces, un `InstancedMesh` par espèce et un seul pour les halos.
+ * Un pétale est un arc : `position.y` va de sa base (0) à sa pointe (1), et le shader le courbe d'autant plus que la fleur s'ouvre.
+ */
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4,
+  PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Material,
+} from 'three';
+import { ADDITIVE_OUTPUT_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
+import { WORLD_SEED } from '../island';
+import { LIFE_GLSL, type LifeUniforms } from '../life.glsl';
+import type { Look } from '../looks';
+import { stream, uniform } from '../prng';
+import { bloomOf } from '../timeline';
+import type { Socket } from './tree';
+import type { View } from './view';
+
+export interface FlowerSeed {
+  readonly id: string;
+  readonly category: string;
+  readonly featured?: boolean;
+}
+
+interface Layer {
+  readonly petals: number;
+  /** Demi-largeur maximale, en part du pétale, et sa position le long de l'arc. */
+  readonly wide: number;
+  readonly belly: number;
+  /** 1 = pointe aiguë, 0 = bout rond. */
+  readonly point: number;
+  readonly length: number;
+  /** Angles avec la tige, à la base et à la pointe, fleur ouverte (radians). */
+  readonly open: readonly [number, number];
+  readonly cup: number;
+  readonly turn?: number;
+}
+
+interface Species {
+  readonly layers: readonly Layer[];
+  readonly rim: readonly [number, number, number];
+  readonly heart: readonly [number, number, number];
+  readonly size: number;
+}
+
+/** L'ordre est celui de l'éclosion. Couleurs de `categories` (app/data/portfolio.ts), en linéaire et assombries vers la base. */
+const SPECIES: Readonly<Record<string, Species>> = {
+  projet: { // grande corolle translucide, cinq pétales qui se touchent
+    layers: [{ petals: 5, wide: 0.66, belly: 0.72, point: 0.05, length: 1, open: [0.35, 1.45], cup: 0.16 }],
+    rim: [0.060, 0.620, 0.860], heart: [0.80, 1.0, 1.0], size: 0.74,
+  },
+  experience: { // lotus, deux couronnes de huit
+    layers: [
+      { petals: 8, wide: 0.30, belly: 0.50, point: 0.85, length: 1, open: [0.95, 1.05], cup: 0.34 },
+      { petals: 8, wide: 0.27, belly: 0.48, point: 0.85, length: 0.76, open: [0.42, 0.46], cup: 0.36, turn: 0.5 },
+    ],
+    rim: [1.000, 0.560, 0.110], heart: [1.0, 0.86, 0.50], size: 0.72,
+  },
+  competence: { // étoile de cristal, six pointes et six éclats
+    layers: [
+      { petals: 6, wide: 0.17, belly: 0.30, point: 1.4, length: 1.08, open: [1.35, 1.40], cup: 0.75 },
+      { petals: 6, wide: 0.13, belly: 0.30, point: 1.4, length: 0.60, open: [0.80, 0.80], cup: 0.75, turn: 0.5 },
+    ],
+    rim: [0.420, 0.250, 1.000], heart: [0.86, 0.80, 1.0], size: 0.76,
+  },
+  creation: { // quatre pétales larges, presque à plat
+    layers: [{ petals: 4, wide: 0.72, belly: 0.66, point: 0.12, length: 0.96, open: [1.05, 1.62], cup: 0.10 }],
+    rim: [1.000, 0.210, 0.420], heart: [1.0, 0.90, 0.62], size: 0.66,
+  },
+  parcours: { // trille : trois grands pétales en pointe
+    layers: [
+      { petals: 3, wide: 0.52, belly: 0.46, point: 0.75, length: 1.08, open: [0.90, 1.50], cup: 0.20 },
+      { petals: 3, wide: 0.16, belly: 0.40, point: 0.95, length: 0.72, open: [1.45, 1.80], cup: 0.20, turn: 0.5 },
+    ],
+    rim: [0.200, 0.900, 0.360], heart: [0.92, 1.0, 0.70], size: 0.70,
+  },
+};
+export const SPECIES_ORDER = Object.keys(SPECIES);
+
+const ALONG = 9;
+const ACROSS = 6;
+const STEM = 0.95;
+
+function flowerGeometry({ layers }: Species): BufferGeometry {
+  const position: number[] = []; // en travers, le long, relief du creux
+  const petal: number[] = []; // cap, longueur, angle à la base, angle à la pointe
+  const kind: number[] = []; // 0 pétale, 1 cœur, 2 tige ; puis bord (0 au milieu, 1 au bord)
+  const index: number[] = [];
+  for (const layer of layers) {
+    const across = layer.wide > 0.5 ? 12 : ACROSS; // un grand pétale montre ses facettes
+    for (let p = 0; p < layer.petals; p += 1) {
+      const base = position.length / 3;
+      const heading = ((p + (layer.turn ?? 0)) / layer.petals) * Math.PI * 2;
+      for (let i = 0; i <= ALONG; i += 1) {
+        const s = i / ALONG;
+        const swell = s < layer.belly ? Math.sin((s / layer.belly) * Math.PI * 0.5) ** 0.8 : Math.cos(((s - layer.belly) / (1 - layer.belly)) * Math.PI * 0.5) ** (0.45 + layer.point);
+        for (let k = 0; k <= across; k += 1) {
+          const u = (k / across) * 2 - 1;
+          const frill = layer.point < 0.3 ? 0.05 * Math.cos(u * 9) * s : 0; // bord festonné des corolles rondes
+          position.push(u * (0.045 + layer.wide * swell), s * (1 - 0.10 * u * u * (1 - layer.point) + frill), layer.cup * u * u);
+          petal.push(heading, layer.length, ...layer.open);
+          kind.push(0, Math.abs(u));
+          if (i < ALONG && k < across) {
+            const at = base + i * (across + 1) + k;
+            index.push(at, at + 1, at + across + 1, at + 1, at + across + 2, at + across + 1);
+          }
+        }
+      }
+    }
+  }
+  // Cœur : un petit dôme ; tige : un tube courbe qui rejoint le rameau.
+  for (const [rows, sides, what] of [[4, 10, 1], [6, 5, 2]] as const) {
+    const base = position.length / 3;
+    for (let i = 0; i <= rows; i += 1) {
+      for (let k = 0; k <= sides; k += 1) {
+        const a = (k / sides) * Math.PI * 2;
+        const s = i / rows;
+        const r = what === 1 ? 0.115 * Math.cos(s * 1.5) : 0.022 + 0.05 * s ** 6;
+        const y = what === 1 ? 0.05 + 0.13 * Math.sin(s * 1.5) : -STEM * (1 - s);
+        const bend = what === 1 ? 0 : 0.16 * Math.sin(s * Math.PI);
+        position.push(Math.cos(a) * r + bend, y, Math.sin(a) * r);
+        petal.push(0, 1, 0, 0);
+        kind.push(what, s);
+        if (i < rows && k < sides) {
+          const at = base + i * (sides + 1) + k;
+          index.push(at, at + sides + 1, at + 1, at + 1, at + sides + 1, at + sides + 2);
+        }
+      }
+    }
+  }
+  const geometry = new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
+    .setAttribute('petal', new BufferAttribute(new Float32Array(petal), 4))
+    .setAttribute('kind', new BufferAttribute(new Float32Array(kind), 2));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+const PETAL_GLSL = /* glsl */ `
+/** Point et normale d'un pétale : un arc de cercle, puis le creux en travers. */
+void wtPetal(vec3 p, vec4 petal, float open, out vec3 at, out vec3 n) {
+  float a = mix(0.02, petal.z, open), b = mix(-0.55, petal.w, open) - a, s = p.y;
+  float k = abs(b) < 0.001 ? 0.001 : b, now = a + k * s;
+  float away = (cos(a) - cos(now)) / k, up = (sin(now) - sin(a)) / k;
+  float narrow = mix(0.42, 1.0, open);
+  float cup = p.z * mix(1.6, 1.0, open) * sin(3.1416 * min(s * 1.1, 1.0));
+  vec3 out3 = vec3(cos(petal.x), 0.0, sin(petal.x)), side = vec3(-out3.z, 0.0, out3.x);
+  vec3 face = cos(now) * out3 - vec3(0.0, sin(now), 0.0);
+  at = (out3 * (away - cup * cos(now) * 0.6 + 0.05) + vec3(0.0, up + cup * sin(now) * 0.6, 0.0) + side * p.x * narrow) * petal.y;
+  n = normalize(-face + side * p.x * 0.9);
+}
+`;
+
+export interface FlowersView extends View {
+  /** Ouverture générale, 0 à 1 (`sceneAt(t).bloom`). */
+  bloom(value: number): void;
+  /** Fleur survolée ou choisie, et celles qu'on laisse en veille. */
+  mark(lit: string | null, awake: ((id: string) => boolean) | null): void;
+  /** Rapproche les éclats de leur consigne ; vrai tant que quelque chose bouge. */
+  ease(dt: number): boolean;
+  readonly anchors: readonly { readonly id: string; readonly at: Vector3; readonly out: Vector3; readonly size: number }[];
+}
+
+/**
+ * Quelle fleur sur quel ancrage. Les ancrages qui regardent le visiteur d'abord, de gauche à droite, et les catégories à tour de rôle :
+ * chacune se voit dès la vue d'ensemble, et aucune couleur ne fait bloc.
+ */
+export function plant(seeds: readonly FlowerSeed[], sockets: readonly { readonly x: number; readonly facing: number }[]): number[] {
+  const rows = SPECIES_ORDER.map((name) => seeds.flatMap((seed, i) => (seed.category === name ? [i] : [])));
+  for (const row of rows) row.sort((a, b) => Number(seeds[b]!.featured ?? false) - Number(seeds[a]!.featured ?? false));
+  const turnwise: number[] = [];
+  for (let round = 0; turnwise.length < rows.reduce((sum, row) => sum + row.length, 0); round += 1) {
+    for (const row of rows) if (row[round] !== undefined) turnwise.push(row[round]!);
+  }
+  const order = sockets.map((_, i) => i).sort((a, b) => sockets[b]!.facing - sockets[a]!.facing);
+  const half = Math.ceil(order.length * 0.6);
+  const byX = (a: number, b: number): number => sockets[a]!.x - sockets[b]!.x;
+  const places = [...order.slice(0, half).sort(byX), ...order.slice(half).sort(byX)];
+  const placeOf = new Array<number>(seeds.length).fill(-1);
+  turnwise.forEach((seed, i) => { placeOf[seed] = places[i] ?? -1; });
+  return placeOf;
+}
+
+export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly Socket[], tint?: Look['flower']): FlowersView {
+  const life: LifeUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 } };
+  const rng = stream(WORLD_SEED, 'fleurs');
+  const object = new Group();
+  const up = new Vector3(0, 1, 0);
+  const matrix = new Matrix4();
+  const spin = new Quaternion();
+  const parts: { geometry: BufferGeometry; material: Material; dispose(): void }[] = [];
+  const facing = sockets.map((socket) => ({ x: socket.position.x, facing: up.clone().applyQuaternion(socket.turn).z + socket.position.z * 0.1 }));
+  const places = plant(seeds, facing);
+  const planted = seeds.filter((_, i) => places[i]! >= 0).map((seed) => {
+    const socket = sockets[places[seeds.indexOf(seed)]!]!;
+    const species = SPECIES[seed.category] ?? SPECIES.projet!;
+    const size = species.size * uniform(rng, 0.92, 1.10) * (seed.featured ? 1.28 : 1);
+    const turn = socket.turn.clone().multiply(spin.setFromAxisAngle(up, rng() * 6.28));
+    return { ...seed, at: tint ? socket.position.clone().addScaledVector(up.clone().applyQuaternion(socket.turn), 0.55) : socket.position, turn, size, tint: rng(), phase: rng() * 6.28, out: up.clone().applyQuaternion(socket.turn), now: 0, awake: 1, toNow: 0, toAwake: 1 };
+  });
+  /** Éclat (0 repos, 1 choisie) et veille (1 éveillée), par instance : écrits à chaque changement, partagés avec les halos. */
+  const states: { attribute: InstancedBufferAttribute; members: number[] }[] = [];
+  const open = SPECIES_ORDER.map(() => ({ value: 1 }));
+
+  const petalFragment = /* glsl */ `${NOISE_GLSL}
+uniform vec3 uRim, uHeart, uMoon; uniform float uTime; varying vec3 vN, vAt, vPlace; varying vec4 vTone; varying vec2 vKind;
+void main() {
+  vec3 view = normalize(cameraPosition - vAt), n = normalize(vN);
+  float lit = vTone.x, awake = vTone.y, s = vPlace.y;
+  float beat = 0.88 + 0.12 * sin(uTime * 1.05 + vTone.w);
+  if (vKind.x > 1.5) { // tige
+    vec3 stem = mix(vec3(0.030, 0.050, 0.055), uRim * 0.30, vKind.y * vKind.y);
+    gl_FragColor = vec4(stem * (0.6 + 0.5 * max(n.y, 0.0)), 1.0);
+  } else if (vKind.x > 0.5) { // cœur : seul à dépasser le seuil du bloom
+    gl_FragColor = vec4(uHeart * (1.15 + 1.5 * lit) * beat * mix(0.25, 1.0, awake) * (0.75 + 0.35 * wtNoise(vPlace.xz * 60.0)), 1.0);
+  } else {
+    float edge = abs(vPlace.x);
+    float fan = vPlace.x / (0.18 + s); // les nervures partent de la base et s'écartent
+    float vein = pow(1.0 - abs(2.0 * fract(fan * 4.5 + 0.12 * wtNoise(vec2(fan * 3.0, s * 5.0))) - 1.0), 7.0) * smoothstep(0.05, 0.3, s) * (1.0 - 0.55 * s);
+    vec3 tint = mix(uRim, uRim.gbr, (vTone.z - 0.5) * 0.10);
+    float glow = exp(-s * 2.3); // la lumière du cœur se perd vers la pointe
+    float thin = 0.35 + 0.65 * smoothstep(0.15, 1.0, s);
+    float through = pow(max(dot(-view, uMoon), 0.0), 2.0) * thin;
+    float rim = pow(max(1.0 - abs(dot(n, view)), 0.0), 2.0);
+    vec3 c = tint * (0.16 + 0.20 * max(dot(n, uMoon), 0.0) + 0.34 * through + 0.30 * thin * smoothstep(0.55, 1.0, s));
+    c += mix(tint, uHeart, 0.55) * glow * 0.62 * beat + mix(tint, uHeart, 0.4) * vein * 0.34 + mix(tint, vec3(0.8, 0.9, 1.0), 0.35) * rim * 0.26;
+    c *= mix(0.16, 1.0, awake) * (1.0 + 0.28 * lit);
+    gl_FragColor = vec4(c, 1.0);
+  }
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+  SPECIES_ORDER.forEach((name, order) => {
+    const members = planted.flatMap((flower, i) => ((flower.category in SPECIES ? flower.category : 'projet') === name ? [i] : []));
+    if (!members.length) return;
+    const species = SPECIES[name]!;
+    const material = new ShaderMaterial({
+      side: DoubleSide,
+      uniforms: { ...life, uOpen: open[order]!, uRim: { value: new Vector3(...(tint?.[0] ?? species.rim)) }, uHeart: { value: new Vector3(...(tint?.[1] ?? species.heart)) }, uMoon: { value: MOON_DIR } },
+      vertexShader: `${LIFE_GLSL}${PETAL_GLSL}uniform float uOpen; attribute vec4 petal; attribute vec2 kind; attribute vec4 look; attribute vec2 state;
+varying vec3 vN, vAt, vPlace; varying vec4 vTone; varying vec2 vKind;
+void main() {
+  vec3 p = position, n = normalize(vec3(position.x, 0.4, position.z));
+  float open = clamp(uOpen * (0.86 + 0.05 * sin(uTime * 0.5 + look.w)) + 0.14 * state.x * uOpen, 0.0, 1.05);
+  if (kind.x < 0.5) wtPetal(position, petal, open, p, n);
+  p *= mix(0.0, 1.0, smoothstep(0.0, 0.35, uOpen)) * (1.0 + 0.10 * state.x);
+  vec4 at = instanceMatrix * vec4(p, 1.0);
+  at.xyz += wtWind(instanceMatrix[3].xyz, 0.999) * 1.15;
+  vAt = at.xyz; vN = normalize(mat3(instanceMatrix) * n); vPlace = position; vTone = vec4(state, look.z, look.w); vKind = kind;
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`,
+      fragmentShader: petalFragment,
+    });
+    const mesh = new InstancedMesh(flowerGeometry(species), material, members.length);
+    const look = new Float32Array(members.length * 4);
+    const state = new InstancedBufferAttribute(new Float32Array(members.length * 2), 2).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+    members.forEach((i, slot) => {
+      const flower = planted[i]!;
+      mesh.setMatrixAt(slot, matrix.compose(flower.at, flower.turn, new Vector3().setScalar(flower.size)));
+      look.set([0, order, flower.tint, flower.phase], slot * 4);
+    });
+    mesh.geometry.setAttribute('look', new InstancedBufferAttribute(look, 4)).setAttribute('state', state);
+    mesh.frustumCulled = false;
+    states.push({ attribute: state, members });
+    object.add(mesh);
+    parts.push({ geometry: mesh.geometry, material, dispose: () => mesh.dispose() });
+  });
+
+  // Halos : un plan face à la caméra par fleur, un seul appel de dessin.
+  const halo = new InstancedMesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { ...life, uBloom: { value: 1 } },
+    vertexShader: `${LIFE_GLSL}uniform float uBloom; attribute vec4 tone; attribute vec2 state; varying vec2 vUv2; varying vec3 vColor;
+void main() {
+  vUv2 = position.xy;
+  float open = smoothstep(0.0, 0.5, uBloom - tone.w * 0.12);
+  vColor = tone.rgb * open * mix(0.06, 1.0, state.y) * (0.20 + 0.42 * state.x) * (0.88 + 0.12 * sin(uTime * 1.05 + instanceMatrix[3].x * 3.0));
+  vec4 view = viewMatrix * vec4(instanceMatrix[3].xyz + wtWind(instanceMatrix[3].xyz, 0.999) * 1.15, 1.0);
+  view.z += 0.5; // devant ses propres pétales
+  view.xy += position.xy * length(instanceMatrix[0].xyz) * (2.3 + 1.0 * state.x);
+  gl_Position = projectionMatrix * view;
+}`,
+    fragmentShader: `varying vec2 vUv2; varying vec3 vColor;
+void main() {
+  float r = length(vUv2), edge = max(1.0 - r, 0.0);
+  gl_FragColor = vec4(vColor * (exp(-r * 5.0) * 0.55 + 0.10 * edge) * edge, 1.0);
+  ${ADDITIVE_OUTPUT_GLSL}
+}`,
+  }), planted.length);
+  const tone = new Float32Array(planted.length * 4);
+  const haloState = new InstancedBufferAttribute(new Float32Array(planted.length * 2), 2).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+  planted.forEach((flower, i) => {
+    halo.setMatrixAt(i, matrix.compose(flower.at, flower.turn, new Vector3().setScalar(flower.size)));
+    const known = flower.category in SPECIES ? flower.category : 'projet';
+    tone.set([...(tint?.[0] ?? SPECIES[known]!.rim), SPECIES_ORDER.indexOf(known)], i * 4);
+  });
+  halo.geometry.setAttribute('tone', new InstancedBufferAttribute(tone, 4)).setAttribute('state', haloState);
+  halo.frustumCulled = false;
+  halo.renderOrder = 3;
+  object.add(halo);
+  parts.push({ geometry: halo.geometry, material: halo.material, dispose: () => halo.dispose() });
+  states.push({ attribute: haloState, members: planted.map((_, i) => i) });
+
+  const write = (): void => {
+    for (const { attribute, members } of states) {
+      members.forEach((i, slot) => attribute.setXY(slot, planted[i]!.now, planted[i]!.awake));
+      attribute.needsUpdate = true;
+    }
+  };
+  write();
+  return {
+    object,
+    anchors: planted,
+    update: (time) => { life.uTime.value = time; },
+    bloom: (value) => {
+      open.forEach((uniformOpen, order) => { uniformOpen.value = bloomOf(value, order); });
+      halo.material.uniforms.uBloom!.value = value;
+    },
+    mark: (lit, awake) => {
+      for (const flower of planted) {
+        flower.toNow = flower.id === lit ? 1 : 0;
+        flower.toAwake = !awake || awake(flower.id) || flower.id === lit ? 1 : 0;
+      }
+    },
+    ease: (dt) => {
+      const k = 1 - Math.exp(-dt / 0.14);
+      let moving = false;
+      for (const flower of planted) {
+        const a = flower.toNow - flower.now;
+        const b = flower.toAwake - flower.awake;
+        if (Math.abs(a) + Math.abs(b) < 0.002) continue;
+        moving = true;
+        flower.now += a * k;
+        flower.awake += b * k;
+      }
+      if (moving) write();
+      return moving;
+    },
+    dispose: () => {
+      for (const part of parts) {
+        part.geometry.dispose();
+        part.material.dispose();
+        part.dispose();
+      }
+    },
+  };
+}

@@ -17,3 +17,11 @@ Le cahier des charges garde la vision. Quand il parle d'outils, ce tableau l'emp
 | D11 | Projets privés et clients : seulement ce que dit le CV, sans lien ni capture | | Confidentialité. Vérifié par un test |
 | D12 | Captures refaites par script, sur des pages publiques | Images à la main | Reproductible, et rien de privé à l'écran |
 | D13 | Vercel sert le site généré tel quel (`vercel.json`), version de pnpm fixée | Préréglage Next.js du projet Vercel | Le site en ligne est exactement celui que `pnpm check` a contrôlé |
+| D14 | Plusieurs **versions** du décor dans le même moteur (`app/engine/looks.ts`), choisies par le visiteur ou par `?version=1..5` ; « Lucioles » par défaut | Un seul arbre de 11 m | Demande : comparer et garder les essais. Une version = un modèle et des réglages, jamais une copie de code. Un seul modèle est téléchargé à la fois |
+| D15 | Version 5 : une seule teinte de feuilles, mesurée sur l'image donnée en modèle (moyenne 55, 65, 99) ; toutes les fleurs de la même couleur, la forme seule dit la catégorie | Une couleur par catégorie | Demande : « trop de couleurs ». Les pictogrammes du menu gardent leurs couleurs |
+| D16 | Feuilles rondes : une carte par feuille, tournée vers l'œil autour de sa tige | Cartes de feuillage croisées | Un disque reste un disque sous tous les angles, et l'on voit les brindilles entre deux feuilles |
+| D17 | Écorce en WebP de 32 Ko, dépliée en normales et occlusion par le GPU au chargement | KTX2 | Une seule petite texture : le décodeur KTX2 pèserait plus lourd qu'elle |
+| D18 | Bois en une seule peau, instant de pousse et axe de la branche par sommet | Un objet par branche maîtresse | Deux appels de dessin, aucune couture, et une croissance continue |
+| D19 | Fleurs dessinées en code, cinq espèces, un appel par espèce | Cinq modèles Blender | Moins de poids, et l'ouverture des pétales est une fonction du temps |
+| D20 | Vue d’ensemble de 15 à 68 m, élargie pour les grands arbres | 10 à 34 m | Les couronnes font 22 à 30 m de large |
+| D21 | Chaque étape visuelle est montrée dans un artefact privé (`pnpm artefact`) | | Demande : pouvoir regarder sans installer le projet |

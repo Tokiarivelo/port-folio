@@ -1,0 +1,39 @@
+import type { Vector3, Vector4 } from 'three';
+
+/**
+ * Croissance et vent, partagés par le bois, les feuilles et les fleurs : une feuille suit exactement le rameau qui la porte.
+ * `at` est toujours un point d'attache (l'axe de la branche), jamais la surface : une section reste ronde quand elle bouge.
+ */
+export const LIFE_GLSL = /* glsl */ `
+uniform float uGrowth, uTime;
+/** Épaisseur atteinte à l'instant uGrowth par ce qui pousse à l'instant g : le bout passe, puis la branche grossit derrière lui. */
+float wtThick(float g) { return smoothstep(0.0, 0.42, uGrowth * 1.42 - g); }
+/** Tronc immobile, branches lentes, rameaux plus souples. Racines (sous 4 m) jamais. */
+vec3 wtWind(vec3 at, float g) {
+  float free = g * g * smoothstep(4.0, 8.0, at.y);
+  float slow = sin(uTime * 0.62 + at.x * 0.24 + at.z * 0.17), quick = sin(uTime * 1.43 + at.x * 0.8 - at.z * 0.6 + at.y * 0.5);
+  return free * vec3(0.075 * slow + 0.026 * quick, 0.030 * quick - 0.014 * slow, 0.040 * sin(uTime * 0.81 + at.x * 0.3) + 0.020 * quick);
+}
+`;
+
+/** Combien reste d'une chose posée en `at` quand une fleur est choisie : 0 dans le couloir entre l'œil et elle, 1 ailleurs. */
+export const SIGHT_GLSL = /* glsl */ `
+uniform vec3 uEye; uniform vec4 uSpot;
+float wtSight(vec3 at, float near, float far) {
+  vec3 way = uSpot.xyz - uEye;
+  float along = clamp(dot(at - uEye, way) / max(dot(way, way), 0.0001), 0.0, 0.96);
+  return 1.0 - uSpot.w * (1.0 - smoothstep(near, far, distance(at, uEye + way * along)));
+}
+`;
+
+/** L'œil, puis la fleur choisie et (w) de combien le feuillage s'écarte entre les deux. */
+export interface SightUniforms {
+  readonly uEye: { value: Vector3 };
+  readonly uSpot: { value: Vector4 };
+}
+
+/** Les deux horloges du décor vivant, partagées par référence entre tous les matériaux. */
+export interface LifeUniforms {
+  readonly uGrowth: { value: number };
+  readonly uTime: { value: number };
+}
