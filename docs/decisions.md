@@ -16,3 +16,4 @@ Le cahier des charges garde la vision. Quand il parle d'outils, ce tableau l'emp
 | D10 | Ni téléphone ni adresse postale sur le site | CV complet | Page publique indexée ; l'e-mail suffit |
 | D11 | Projets privés et clients : seulement ce que dit le CV, sans lien ni capture | | Confidentialité. Vérifié par un test |
 | D12 | Captures refaites par script, sur des pages publiques | Images à la main | Reproductible, et rien de privé à l'écran |
+| D13 | Vercel sert le site généré tel quel (`vercel.json`), version de pnpm fixée | Préréglage Next.js du projet Vercel | Le site en ligne est exactement celui que `pnpm check` a contrôlé |

@@ -22,7 +22,7 @@
 
 ## En attente
 
-- Relecture du contenu (`app/data/portfolio.ts`) et accord pour les projets de clients cités.
+- Relecture du contenu (`app/data/portfolio.ts`).
 - Pas mesuré : vrai téléphone, Firefox, Safari.
 - Node 24.11 fonctionne ici, mais Nuxt 4.7 demande 24.15 ou plus.
-- Branche `refonte-nuxt`, posée sur l'historique de `main` (ancien site Next.js). `main` est relié à Vercel : l'y envoyer met le site en ligne.
+- Dépôt : `Tokiarivelo/port-folio`, public. **Tout envoi sur `main` met le site en ligne** par Vercel (réglages dans `vercel.json`).
