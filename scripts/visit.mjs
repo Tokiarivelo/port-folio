@@ -70,6 +70,13 @@ await page.waitForTimeout(2500);
 check('le décor revient après une perte du GPU', await moves());
 check('aucune erreur dans la console', errors.length === 0, errors.join(' | ').slice(0, 300));
 
+// En dernier : le navigateur note lui-même la réponse 404 dans la console.
+if (!base.includes('localhost')) {
+  const missing = await page.goto(`${base}/fleur/nexiste-pas`);
+  const told = await page.getByRole('heading', { name: 'Rien ne pousse ici' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+  check('une adresse inconnue répond 404 et le dit', missing.status() === 404 && told, `statut ${missing.status()}`);
+}
+
 await browser.close();
 server?.close();
 process.exit(failed ? 1 : 0);

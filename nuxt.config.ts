@@ -24,7 +24,13 @@ export default defineNuxtConfig({
   },
   nitro: {
     compressPublicAssets: { gzip: true, brotli: true },
-    prerender: { crawlLinks: true, failOnError: true, routes: ['/', '/parcours', ...flowers.map(({ id }) => `/fleur/${id}`)] },
+    prerender: {
+      // Page de secours pour site à une page : l'hébergeur la servirait en « 200 » à la place du 404.
+      ignore: ['/200.html'],
+      crawlLinks: true,
+      failOnError: true,
+      routes: ['/', '/parcours', ...flowers.map(({ id }) => `/fleur/${id}`)],
+    },
   },
   hooks: {
     // Le moteur 3D se charge quand la page est prête (WorldStage), jamais par anticipation : il pèse plus que tout le reste.
