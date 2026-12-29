@@ -1,0 +1,216 @@
+// L'interface se lit et se manie partout : largeurs de téléphone, cibles au doigt, contraste sur les vraies images, clavier, zoom à 200 %.
+//   pnpm access            tout (4 min en rendu logiciel)
+//   pnpm access clavier    une partie : accueil, fiche, parcours, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
+// Mouvement réduit : le décor est une image fixe, donc la mesure est la même à chaque passage.
+import { launch } from './browser.mjs';
+import { serve } from './serve.mjs';
+
+const SCREENS = [
+  { id: 'téléphone 390', width: 390, height: 844, touch: true },
+  { id: 'petit 320', width: 320, height: 568, touch: true },
+  { id: 'couché 844', width: 844, height: 390, touch: true },
+  { id: 'couché 667', width: 667, height: 375, touch: true },
+  { id: 'tablette 768', width: 768, height: 1024, touch: true },
+  { id: 'bureau 1280', width: 1280, height: 800 },
+  // Un navigateur zoomé à 200 % donne à la page la moitié de sa largeur : c'est la même chose, vue de la page.
+  { id: 'zoom 200 %', width: 640, height: 400 },
+];
+const PAGES = { accueil: '/', fiche: '/fleur/mitsinjo-grid', parcours: '/parcours' };
+const parts = process.argv.slice(2);
+const wants = (part) => !parts.length || parts.includes(part);
+
+const server = await serve('.output/public', 0);
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await launch();
+let failed = false;
+const report = (name, problems, detail = '') => {
+  failed ||= problems.length > 0;
+  console.log(`${problems.length ? 'ÉCHEC' : 'ok   '} ${name}${detail && ` (${detail})`}`);
+  for (const problem of [...new Set(problems)].slice(0, 12)) console.log(`        ${problem}`);
+};
+
+async function open(screen, path) {
+  const context = await browser.newContext({ viewport: { width: screen.width, height: screen.height }, isMobile: !!screen.touch, hasTouch: !!screen.touch, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}qualite=performance`);
+  await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 60000 });
+  await page.waitForTimeout(300);
+  return page;
+}
+
+/** Ce qui dépasse de l'écran, et ce qu'un doigt manquerait. Un lien pris dans une phrase est toléré, comme dans WCAG 2.5.8. */
+const layout = (touch) => {
+  const problems = [];
+  const name = (el) => `${el.tagName.toLowerCase()} « ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)} »`;
+  if (document.documentElement.scrollWidth > innerWidth) problems.push(`défilement horizontal : ${document.documentElement.scrollWidth} px pour ${innerWidth}`);
+  const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getClientRects().length > 0;
+  for (const el of document.querySelectorAll('h1, h2, h3, p, li, dt, dd, a, button, summary, label, legend')) {
+    if (!seen(el) || el.closest('.stage')) continue;
+    const box = el.getBoundingClientRect();
+    if (box.left < -1 || box.right > innerWidth + 1) problems.push(`coupé au bord : ${name(el)}`);
+    if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') problems.push(`texte qui déborde : ${name(el)}`);
+  }
+  if (touch) for (const el of document.querySelectorAll('a, button, summary, label')) {
+    if (!seen(el)) continue;
+    const box = el.getBoundingClientRect();
+    if (box.height < 43.5) problems.push(`cible de ${Math.round(box.height)} px : ${name(el)}`);
+  }
+  return problems;
+};
+
+/** Chaque texte visible, sa couleur et sa place ; puis les textes s'effacent pour photographier ce qu'il y a derrière. */
+const collect = () => {
+  const out = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const el = walker.currentNode.parentElement;
+    if (!walker.currentNode.textContent.trim() || !el || el.closest('script, style, noscript') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(walker.currentNode);
+    const style = getComputedStyle(el);
+    const size = parseFloat(style.fontSize);
+    for (const { x, y, width, height } of range.getClientRects()) {
+      if (width < 4 || y < 0 || x < 0 || y + height > innerHeight || x + width > innerWidth) continue;
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      if (top && top !== el && !el.contains(top) && !top.contains(el)) continue; // recouvert par un volet
+      out.push({ text: walker.currentNode.textContent.trim().slice(0, 40), color: style.color, large: size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700), x, y, width, height });
+    }
+  }
+  return out;
+};
+
+const lab = await browser.newPage();
+/** Pire contraste de chaque texte : contre le 2 % le plus clair de son fond, car tous nos textes sont clairs. Une luciole compte. */
+const contrasts = (png, texts) => lab.evaluate(async ([data, list]) => {
+  const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const ink = canvas.getContext('2d', { willReadFrequently: true });
+  ink.drawImage(image, 0, 0);
+  const linear = (v) => (v <= 10.31 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const light = (r, g, b) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return list.map(({ x, y, width, height, color, ...rest }) => {
+    const { data: px } = ink.getImageData(Math.floor(x), Math.floor(y), Math.ceil(width), Math.ceil(height));
+    const back = [];
+    for (let i = 0; i < px.length; i += 4) back.push(light(px[i], px[i + 1], px[i + 2]));
+    back.sort((a, b) => a - b);
+    const [r, g, b] = color.match(/[\d.]+/g).map(Number);
+    const [hi, lo] = [light(r, g, b), back[Math.floor(back.length * 0.98)]].sort((a, b2) => b2 - a);
+    return { ...rest, ratio: (hi + 0.05) / (lo + 0.05) };
+  });
+}, [png.toString('base64'), texts]);
+
+async function measure(page) {
+  let worst = { ratio: Infinity, text: '' };
+  // Rien ne doit bouger entre le relevé et la photo : ni la fiche vers son arrêt, ni une couleur en transition après le retour des textes.
+  await page.addStyleTag({ content: 'html { scroll-snap-type: none !important } *, *::before, *::after { transition: none !important }' });
+  const problems = [];
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  const step = page.viewportSize().height * 0.8;
+  for (let y = 0; y < height && y < step * 6; y += step) {
+    await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
+    await page.waitForTimeout(60);
+    const texts = await page.evaluate(collect);
+    const hide = await page.addStyleTag({ content: '* { color: transparent !important; text-decoration-color: transparent !important }' });
+    // Deux images dessinées : sur une machine chargée, la photo partirait avec les textes encore là, et chacun se verrait sur lui-même.
+    await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+    const png = await page.screenshot();
+    await hide.evaluate((node) => node.remove());
+    for (const found of texts.length ? await contrasts(png, texts) : []) {
+      if (found.ratio < worst.ratio) worst = found;
+      if (found.ratio < (found.large ? 3 : 4.5)) problems.push(`contraste ${found.ratio.toFixed(2)} : « ${found.text} »`);
+    }
+  }
+  return { problems, worst };
+}
+
+async function screen(one, path) {
+  const page = await open(one, path);
+  const problems = await page.evaluate(layout, !!one.touch);
+  if (path === '/') {
+    await page.locator('summary').first().click();
+    problems.push(...await page.evaluate(layout, !!one.touch));
+  }
+  const { problems: pale, worst } = await measure(page);
+  problems.push(...pale);
+  if (path === '/') {
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.waitForTimeout(350);
+    problems.push(...await page.evaluate(layout, !!one.touch));
+  }
+  report(`${one.id.padEnd(14)} ${path}`, problems, `contraste le plus bas ${worst.ratio.toFixed(1)} : ${worst.text}`);
+  await page.context().close();
+}
+
+/** Le site sans souris, pas à pas. Chaque arrêt doit se voir, et dire ce qu'il est. */
+async function keyboard() {
+  const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), '/');
+  const problems = [];
+  const here = () => page.evaluate(() => {
+    const el = document.activeElement;
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return {
+      what: `${el.tagName.toLowerCase()}${el.type ? `[${el.type}]` : ''} « ${(el.getAttribute('aria-label') ?? (el.labels?.[0] ?? el).textContent).trim().replace(/\s+/g, ' ').slice(0, 50)} »`,
+      ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
+      inside: box.bottom > 0 && box.top < innerHeight,
+    };
+  });
+  const say = async (key, ring = true) => {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(250);
+    const at = await here();
+    if (ring && !at.ring) problems.push(`pas de contour visible : ${at.what}`);
+    if (!at.inside) problems.push(`hors de l'écran : ${at.what}`);
+    console.log(`        ${key.padEnd(10)} ${at.what}`);
+    return at.what;
+  };
+  const expect = (what, wanted) => { if (!what.includes(wanted)) problems.push(`attendu « ${wanted} », trouvé ${what}`); };
+  expect(await say('Tab'), 'Réglages');
+  await say('Enter');
+  expect(await say('Tab'), 'Légère');
+  expect(await say('Tab'), 'Lucioles');
+  expect(await say('Tab'), 'Décor animé');
+  expect(await say('Escape'), 'Réglages');
+  expect(await say('Tab'), 'Projets');
+  await say('Enter');
+  expect(await say('Tab'), 'Mitsinjo Grid');
+  expect(await say('Tab'), 'Melodiscape');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/fleur/melodiscape');
+  await page.waitForTimeout(400);
+  const title = await here();
+  console.log(`        ${''.padEnd(10)} → ${title.what}, « ${await page.title()} »`);
+  expect(title.what, 'Melodiscape');
+  await say('Tab');
+  await page.keyboard.press('Escape');
+  await page.waitForURL(`${base}/**`);
+  await page.waitForFunction(() => location.pathname === '/');
+  await page.waitForTimeout(400);
+  const back = await here();
+  console.log(`        ${'Escape'.padEnd(10)} ${back.what}`);
+  expect(back.what, 'Melodiscape');
+  report('clavier : du premier appui à une fiche, et retour', problems);
+  // Ce qu'un lecteur d'écran reçoit : l'arbre d'accessibilité calculé par le navigateur.
+  await page.goto(`${base}/fleur/mitsinjo-grid`);
+  const tree = await page.locator('main').ariaSnapshot();
+  report('structure lue d’une fiche', ['heading "Mitsinjo Grid" [level=1]', 'link "Retour à l’arbre"', 'navigation "Fleurs voisines"', 'term', 'img "'].filter((part) => !tree.includes(part)).map((part) => `manque ${part}`));
+  if (parts.includes('clavier')) console.log(tree);
+  await page.context().close();
+}
+
+const jobs = [];
+for (const [part, path] of Object.entries(PAGES)) if (wants(part)) jobs.push(...SCREENS.map((one) => () => screen(one, path)));
+if (wants('versions')) for (const version of [1, 2, 3, 4]) jobs.push(async () => {
+  const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), `/?version=${version}`);
+  const { problems, worst } = await measure(page);
+  report(`version ${version}      /`, problems, `contraste le plus bas ${worst.ratio.toFixed(1)} : ${worst.text}`);
+  await page.context().close();
+});
+// Quatre à la fois : au-delà, le rendu logiciel sature la machine.
+await Promise.all(Array.from({ length: 4 }, async () => { while (jobs.length) await jobs.shift()(); }));
+if (wants('clavier')) await keyboard();
+
+await browser.close();
+server.close();
+process.exit(failed ? 1 : 0);

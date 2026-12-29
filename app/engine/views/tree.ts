@@ -8,8 +8,9 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { NOISE_GLSL } from '../air';
+import { CALM, NOISE_GLSL } from '../air';
 import { groundHeight } from '../island';
+import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
 import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { TierSettings } from '../quality';
 import type { Look } from '../looks';
@@ -44,8 +45,11 @@ export function leafCentres({ leaves, scale }: TreeModel): Vector3[] {
   return Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i).multiplyScalar(scale));
 }
 
-export async function loadTree(url: string): Promise<TreeModel> {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+/** `onShare` : part reçue, de 0 à 1. Sans taille annoncée par le serveur, elle ne bouge qu'à la fin. */
+export async function loadTree(url: string, onShare?: (share: number) => void): Promise<TreeModel> {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, ({ loaded, total }) => {
+    if (total > 0) onShare?.(Math.min(1, loaded / total));
+  });
   const named = (name: string): Object3D => {
     const found = scene.getObjectByName(name);
     if (!found) throw new Error(`${url} : « ${name} » manque`);
@@ -82,13 +86,13 @@ const TILE = 1 / 1.1;
 function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms & BoneUniforms): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, life, { uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
+    Object.assign(shader.uniforms, life, SHALLOWS_UNIFORMS, { uCalm: CALM, uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
     shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
-vec3 wtNow = wtBone(wtAxis, vThick);
+vec3 wtNow = wtBone(wtAxis, flow, vThick);
 vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
-    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}\n${shader.fragmentShader}`
+    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}${SHALLOWS_GLSL}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `
 vec3 wtN = normalize(vUp), wtT = normalize(vFlow - wtN * dot(vFlow, wtN) + 1e-5), wtB = cross(wtT, wtN);
 float wtLong = vGrow.y * 40.0 * ${TILE.toFixed(4)};
@@ -108,7 +112,7 @@ wtWood = mix(wtWood, wtWood * vec3(0.80, 0.92, 1.10) + 0.012, smoothstep(0.45, 0
 float wtShade = dot(wtN, normalize(vec3(-0.35, 0.0, 0.9))) * 0.5 + 0.5;
 float wtMossy = smoothstep(0.52, 0.86, wtN.y * 0.42 + wtShade * 0.20 + wtLarge * 0.62 + (1.0 - wtHigh) * 0.12) * smoothstep(9.5, 4.0, vAt.y) * smoothstep(0.12, 0.5, vAt.y);
 vec3 wtMoss = mix(vec3(0.012, 0.034, 0.015), vec3(0.026, 0.070, 0.028), wtFine * 0.8 + 0.3 * wtHigh);
-float wtWet = 1.0 - smoothstep(0.02, 0.42, vAt.y);
+float wtWet = 1.0 - smoothstep(0.02, 0.42, vAt.y - uLake);
 float wtShut = min(wtCave, 1.0) * mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z));
 float wtDead = 0.0;
 ${look.deadwood ? `// Bois mort : les branches nues (longueur au-delà de 27 m), et une bande qui tourne autour du tronc. Fibres longues, gris d'argent.
@@ -162,7 +166,9 @@ float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0), wtRise = 0.55 + 0.45 *
 totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}
 ${look.grain ? 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.76, 0.62) * (0.07 + 0.46 * pow(max(dot(wtN, normalize(vec3(0.45, 0.35, 0.8))), 0.0), 1.5)); // tout un essaim éclaire le tronc de face' : ''}
 // La lueur des braises de la couronne, cuite dans le modèle : trois cents lumières pour le prix d'une addition.
-totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);`);
+totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);
+totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * wtN.y) * 7.0;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight *= wtDrown(vAt);\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => `wt-ecorce-${look.id}`;
   return material;
@@ -171,6 +177,10 @@ totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38
 export interface TreeView extends View {
   /** 0 : rien n'a poussé ; 1 : l'arbre adulte. */
   grow(value: number): void;
+  /** La ligne du tronc à cet âge : la tige de la plantule la suit, elles ne font qu'une. */
+  spine(): Float32Array | null;
+  /** Où est un ancrage de fleur à cet âge. */
+  socket(index: number, out: Vector3): void;
   /** Écarte le feuillage entre l'œil et une fleur ; `amount` de 0 à 1. */
   clear(eye: Vector3, spot: Vector3, amount: number): void;
 }
@@ -183,8 +193,8 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life);
-    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread;\n${shader.vertexShader}`
-      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; float wtWide; vec3 wtNow = wtBone(wtAxis, wtWide);
+    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; float wtWide; vec3 wtNow = wtBone(wtAxis, flow, wtWide);
   vec3 transformed = (wtNow + spread * ${model.scale.toFixed(1)} * wtWide) / ${model.scale.toFixed(1)};`);
   };
   const object = new Group();
@@ -214,6 +224,8 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
       object.visible = value > 0;
       bones.pose(value);
     },
+    spine: bones.spine,
+    socket: bones.socket,
     clear: (eye, spot, amount) => {
       sight.uEye.value.copy(eye);
       sight.uSpot.value.set(spot.x, spot.y, spot.z, amount);

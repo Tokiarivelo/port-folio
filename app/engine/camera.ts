@@ -17,7 +17,7 @@ export interface Pose {
   lookZ: number;
 }
 
-export const LIMITS = { near: 15, far: 68, low: 1.3, high: 24 } as const;
+export const LIMITS = { near: 15, far: 76, low: 1.3, high: 24 } as const;
 export const FLIGHT_SECONDS = 1.4;
 /** L'axe autour duquel on tourne : sous la couronne penchée. */
 export const AXIS = { x: 1.3, z: 0 } as const;
@@ -144,5 +144,18 @@ export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], 
   };
 }
 
+/** Texte à gauche du décor, ou dessous ? Le même critère que la mise en page : `(max-aspect-ratio: 23/20), (max-width: 34.99rem)`. */
+export const besideText = (width: number, height: number): boolean => width / height > 1.15 && width >= 560;
+
+/**
+ * De combien décaler le sujet, en part de l'image, pour le centrer dans la partie sans texte (`near` : 0 vue d'ensemble, 1 devant une fleur).
+ * Devant une fleur, la fiche couvre `--edge` + `--sheet` (main.css) : la fleur se place au milieu du reste.
+ */
+export function subjectShift(width: number, height: number, near: number): readonly [x: number, y: number] {
+  if (!besideText(width, height)) return [0, 0.16 + 0.18 * near];
+  const sheet = clamp(width * 0.05, 16, 88) + Math.min(528, width * 0.54);
+  return [-0.17 + (0.17 - sheet / width / 2) * near, 0.02 - 0.02 * near];
+}
+
 /** Recul de la vue d'ensemble selon le format : une image étroite recule pour garder toute la couronne. */
-export const overviewReach = (aspect: number): number => curve([[0.45, 60], [0.8, 54], [1.25, 41], [1.7, 39]], aspect);
+export const overviewReach = (aspect: number): number => curve([[0.45, 64], [0.8, 54], [1.25, 41], [1.7, 39]], aspect);

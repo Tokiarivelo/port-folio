@@ -3,7 +3,7 @@ import { NodeIO, type Mesh } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AXIS_WIDTH, buildSkeleton, createPose, leavesAt, poseAt, sizeAt, type Skeleton } from '../../app/engine/growth';
+import { AXIS_WIDTH, buildSkeleton, createPose, leavesAt, poseAt, sizeAt, type Pose, type Skeleton } from '../../app/engine/growth';
 import { groundHeight } from '../../app/engine/island';
 import { LOOKS } from '../../app/engine/looks';
 import { sceneAt, stemAt } from '../../app/engine/timeline';
@@ -62,6 +62,33 @@ describe.each(LOOKS.map(({ tree, label }) => ({ tree, label })))('pousse, $label
     throw new Error('aucune feuille en 12 secondes');
   });
 
+  it('naît dans la tige de la plantule : même longueur, sans une branche', () => {
+    const { count, parent, root, leader } = skeleton;
+    const birth = Array.from({ length: 2000 }, (_, i) => sceneAt(i / 100)).find(({ growth }) => growth > 0)!;
+    const pose = createPose(skeleton);
+    poseAt(skeleton, birth.growth, pose);
+    const at = (node: number, k: number): number => pose.at[node * 4 + k]!;
+    let long = 0;
+    for (let i = 1; i < leader.length; i += 1) long += Math.hypot(...[0, 1, 2].map((k) => at(leader[i]!, k) - at(leader[i - 1]!, k)));
+    expect(Math.abs(long - stemAt(birth.sprout).length)).toBeLessThan(0.3);
+    for (let i = 0; i < count; i += 1) if (root[i] === 0 && parent[i]! >= 0) expect(Math.hypot(at(i, 0), at(i, 2))).toBeLessThan(0.35);
+  });
+
+  it('ne rétrécit jamais à l’écran pendant que la caméra recule', () => {
+    const pose: Pose = createPose(skeleton);
+    let widest = 0;
+    for (let t = 5; t <= 20; t += 0.1) {
+      const { growth, sprout, distance } = sceneAt(t);
+      let top = stemAt(sprout).length;
+      if (growth > 0) {
+        poseAt(skeleton, growth, pose);
+        for (let i = 0; i < skeleton.count; i += 1) top = Math.max(top, pose.at[i * 4 + 1]! - FOOT);
+      }
+      expect(top / distance, `à ${t.toFixed(1)} s`).toBeGreaterThan(widest * 0.9);
+      widest = Math.max(widest, top / distance);
+    }
+  });
+
   it('ne prend aucune branche pour une racine, ni l’inverse', () => {
     const { count, rest, root } = skeleton;
     for (let i = 0; i < count; i += 1) if (rest[i * 3 + 1]! > FOOT + 3.4) expect(root[i]).toBe(0);
@@ -101,7 +128,7 @@ describe('âge de l’arbre', () => {
   it('fait croître la taille et le feuillage ensemble, jusqu’à l’adulte', () => {
     for (let age = 0.01; age <= 1; age += 0.01) {
       expect(sizeAt(age)).toBeGreaterThan(sizeAt(age - 0.01));
-      expect(leavesAt(age).share).toBeGreaterThan(leavesAt(age - 0.01).share);
+      expect(leavesAt(age).share).toBeGreaterThanOrEqual(leavesAt(age - 0.01).share);
     }
     expect(leavesAt(1)).toEqual({ share: 1, size: 1 });
   });

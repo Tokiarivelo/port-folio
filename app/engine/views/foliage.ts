@@ -352,7 +352,7 @@ function twigGeometry(rng: Rng, cards: number): BufferGeometry {
 const PLACE_GLSL = /* glsl */ `
 #include <project_vertex>
 #ifdef USE_INSTANCING
-  float wtBough, wtOut = wtLeafOut(look.w / 6.2832); vec3 wtFoot = wtBone(instanceMatrix[3].xyz, wtBough);
+  float wtBough, wtOut = wtLeafOut(look.w / 6.2832); vec3 wtFoot = wtBone(instanceMatrix[3].xyz, vec3(0.0), wtBough);
 #ifndef WT_DISC
   transformed *= wtSight(wtFoot, 1.05, 1.55); // les grappes entre l'œil et la fleur choisie se replient : rien ne la cache
 #endif

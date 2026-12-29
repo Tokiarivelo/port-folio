@@ -20,12 +20,14 @@ Images dans `tests/visual/out/`. **Les ouvrir et les regarder**, en grand sur la
 ```bash
 pnpm check    # types, lint, tests ensemble, puis génération et poids
 pnpm look     # toutes les vues, sur le site produit
+pnpm access   # téléphone, contraste, clavier, zoom
 ```
 
 | Vue | Ce qu'on y contrôle |
 |---|---|
 | `bureau`, `equilibre`, `leger` | Même image d'un palier à l'autre : couleurs, exposition, sujet. Seul le détail baisse |
-| `telephone` | Sujet visible au-dessus du texte, pas de défilement horizontal |
+| `telephone`, `petit` | Couronne entière au-dessus du texte, invitation qui ne mord pas sur le nom |
+| `fleur-tel`, `tablette`, `couche` | Fleur entière dans la partie que la fiche laisse libre |
 | `fleur`, `texte` | Texte lisible sur le décor |
 | `sans-webgl` | Image fixe, tout le contenu présent |
 | `calme` | Rien ne bouge |

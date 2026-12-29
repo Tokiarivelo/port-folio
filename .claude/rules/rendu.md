@@ -11,7 +11,9 @@ Vocabulaire et formulations prêtes à l'emploi : skill `game-dev-terms`. En cas
 | Sujet | Choix | Pourquoi |
 |---|---|---|
 | Ciel | Un seul, précalculé en cubemap | Fond, reflets, brume et lumière ambiante s'accordent d'eux-mêmes |
-| Courbe de film | PBR Neutral, une seule fois | AgX grise les bleus de nuit, ACES délave le jaune et le cyan. À recomparer en phase 10 |
+| Courbe de film | PBR Neutral, une seule fois, dans `film.ts` | AgX grise les bleus de nuit (mesuré, D35), ACES délave le jaune et le cyan |
+| Étalonnage et tramage | Dans la courbe, les mêmes sur tous les paliers (`film.ts`). Aucun matériau n'en ajoute | Pas de LUT, pas de passe, pas de bandes |
+| Profondeur de champ | `high`, face à une fleur seulement (`focus.ts`) | Éteinte ailleurs, elle ne coûte rien |
 | Post-traitement | Palier `high` seulement | Ailleurs, l'effet est simulé dans le matériau ou par un halo |
 | Halo lumineux | Plan additif sur tous les paliers, bloom en plus sur `high` | Le sujet garde son éclat sur téléphone |
 | Occlusion ambiante | Cuite dans Blender (`aoMap`) | Le GTAO noircit les halos additifs |

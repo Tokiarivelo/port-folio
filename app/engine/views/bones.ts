@@ -1,5 +1,5 @@
 /** Porte le squelette de `growth.ts` jusqu'aux shaders : un numéro de nœud par sommet, et la place de chaque nœud dans une texture. */
-import { BufferAttribute, DataTexture, FloatType, InstancedBufferAttribute, NearestFilter, RGBAFormat, Vector2, type BufferGeometry } from 'three';
+import { BufferAttribute, DataTexture, FloatType, InstancedBufferAttribute, NearestFilter, RGBAFormat, Vector2, type BufferGeometry, type Vector3 } from 'three';
 import { AXIS_WIDTH, buildSkeleton, carrier, createPose, leavesAt, poseAt, type Pose, type Skeleton } from '../growth';
 import { groundHeight } from '../island';
 import { BONES_WIDE, type BoneUniforms } from '../life.glsl';
@@ -15,6 +15,8 @@ interface Rig {
   readonly skeleton: Skeleton;
   /** Nœud de chaque grappe du modèle. */
   readonly leaves: Uint32Array;
+  /** Nœud de chaque ancrage de fleur. */
+  readonly sockets: readonly number[];
 }
 
 /** `_GROW.y` est la longueur depuis le pied, divisée par ce nombre (build_tree.py). */
@@ -50,7 +52,8 @@ function rigOf(model: TreeModel): Rig {
   const at = model.leaves.getAttribute('position');
   const born = model.leaves.getAttribute('grow');
   const leaves = Uint32Array.from({ length: at.count }, (_, i) => carrier(skeleton, at.getX(i) * model.scale, at.getY(i) * model.scale, at.getZ(i) * model.scale, born.getX(i)));
-  const rig = { skeleton, leaves };
+  const sockets = model.sockets.map(({ position, grow }) => carrier(skeleton, position.x, position.y, position.z, grow));
+  const rig = { skeleton, leaves, sockets };
   rigs.set(model, rig);
   return rig;
 }
@@ -61,6 +64,10 @@ export interface Bones {
   carry(parts: readonly Carried[]): void;
   /** Place le squelette pour cet âge (0 à 1). À 1, le shader lit le modèle tel quel. */
   pose(age: number): void;
+  /** La ligne du tronc à l'âge posé : x, y, z par point, du pied à la fourche. Le même tableau à chaque appel. */
+  spine(): Float32Array | null;
+  /** Où est un ancrage de fleur à l'âge posé : son rameau l'emporte. */
+  socket(index: number, out: Vector3): void;
   dispose(): void;
 }
 
@@ -70,6 +77,7 @@ export function createBones(model: TreeModel): Bones {
   let carried: readonly Carried[] = [];
   let pose: Pose | null = null;
   let texture: DataTexture | null = null;
+  let spine: Float32Array | null = null;
 
   function prepare(): void {
     const { skeleton, leaves } = rigOf(model);
@@ -91,6 +99,21 @@ export function createBones(model: TreeModel): Bones {
       if (!pose) prepare();
       poseAt(rigOf(model).skeleton, age, pose!);
       texture!.needsUpdate = true;
+    },
+    spine: () => {
+      if (!pose) return null;
+      const { leader } = rigOf(model).skeleton;
+      spine ??= new Float32Array(leader.length * 3);
+      for (let i = 0; i < leader.length; i += 1) for (let k = 0; k < 3; k += 1) spine[i * 3 + k] = pose.at[leader[i]! * 4 + k]!;
+      return spine;
+    },
+    socket: (index, out) => {
+      out.copy(model.sockets[index]!.position);
+      if (!pose) return;
+      const node = rigOf(model).sockets[index]! * 4;
+      const { at, rest } = pose;
+      const long = rest[node + 3]!;
+      out.set(at[node]! + (out.x - rest[node]!) * long, at[node + 1]! + (out.y - rest[node + 1]!) * long, at[node + 2]! + (out.z - rest[node + 2]!) * long);
     },
     dispose: () => texture?.dispose(),
   };

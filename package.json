@@ -21,6 +21,7 @@
     "visit": "node scripts/visit.mjs",
     "captures": "node scripts/capture-projects.mjs",
     "tree:pack": "node scripts/pack-tree.mjs",
+    "access": "node scripts/access.mjs",
     "artefact": "node scripts/artefact/build.mjs"
   },
   "dependencies": {

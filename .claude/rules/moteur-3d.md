@@ -27,6 +27,12 @@ paths:
 - Un brin plus fin qu'un pixel clignote : largeur minimale selon la distance.
 - Une peau unique dont on ne change que l'épaisseur garde des triangles tendus entre deux branches, et l'arbre paraît grand d'emblée. Déplacer les axes (`growth.ts`, `BONE_GLSL`) : ce qui n'a pas poussé est replié dans son bourgeon.
 - Dans le modèle, les racines partent du haut du tronc et redescendent : au pied, elles croisent le tronc qui monte. Le sens de la pousse (`flow`) les distingue, la distance seule se trompe.
-- `pow(1.0 - abs(dot(a, b)), n)` : l'arrondi peut rendre la base négative, donc NaN. Un seul pixel suffit, et le bloom en fait une boule blanche. Toujours `max(…, 0.0)`.
+- `pow(1.0 - abs(dot(a, b)), n)` : l'arrondi peut rendre la base négative, donc NaN. Un seul pixel suffit, et le bloom en fait une boule blanche. Toujours `max(…, 0.0)`. Même piège aux pôles d'une forme fermée, où les triangles plats ont une normale nulle : `n / max(length(n), 1e-3)`, et une couleur bornée avant le bloom.
 - « La fleur est au bon endroit » ne veut pas dire « on la voit ». Regarder `pnpm look --fleurs` ; le feuillage s'écarte entre l'œil et la fleur (`SIGHT_GLSL`).
 - `fract(uv)` pour retrouver le coin d'une carte est faux sur les bords : utiliser `gl_VertexID`.
+- Un plan transparent qui plonge dans le lac y trace une ligne nette. L'effacer selon sa hauteur au-dessus de l'eau (`createMist`).
+- L'eau est transparente près de la rive : elle se dessine avant tout ce qui est transparent (`renderOrder` −10). Vu en biais, le fond doit s'éteindre, sinon la silhouette de l'île noyée apparaît.
+- La lune est basse (15°) et de face : un rayon sorti du haut de la couronne passe devant le feuillage. Ne garder que ceux qui sortent bas.
+- Une plante qui grandit moins vite que la caméra ne recule **rétrécit à l'écran**. Comparer hauteur et distance, pas la hauteur seule ; un test le fait (`growth.test.ts`).
+- Un nœud du squelette réunit des points d'axe distants de 14 cm. En travers du bois, cet écart suit l'épaisseur et non la longueur (`flow` de `wtBone`), sinon un jeune tronc naît trop large.
+- En rendu direct, une lumière additive est coupée canal par canal à 1 : une braise devient blanche. `ADDITIVE_OUTPUT_GLSL` tasse la valeur et garde la teinte.

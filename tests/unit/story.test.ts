@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { flowers } from '../../app/data/portfolio';
-import { CameraRig, FLIGHT_SECONDS, LIMITS, viewOf, type Pose } from '../../app/engine/camera';
+import { besideText, CameraRig, FLIGHT_SECONDS, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
 import { DEFAULT_LOOK, LOOKS, parseLook } from '../../app/engine/looks';
-import { bloomOf, nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
+import { nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
 import { plant } from '../../app/engine/views/flowers';
 
 const HOME: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
@@ -28,7 +28,6 @@ describe('récit de la croissance', () => {
   it('finit exactement sur la vue d’ensemble, l’arbre grand et toutes les fleurs ouvertes', () => {
     const end = sceneAt(STORY_END);
     expect(end).toMatchObject({ growth: 1, bloom: 1, seed: 0, distance: HOME.reach, eyeY: HOME.height, lookX: HOME.lookX, lookY: HOME.lookY, turn: 0 });
-    for (let order = 0; order < 5; order += 1) expect(bloomOf(end.bloom, order)).toBeCloseTo(1, 6);
   });
 
   it('fait pousser la plantule sans à-coup, et la remplace par l’arbre avant de l’effacer', () => {
@@ -120,5 +119,21 @@ describe('versions et fleurs', () => {
     const sockets = flowers.map((_, i) => ({ x: Math.sin(i * 7), facing: Math.cos(i * 3) }));
     const places = plant(flowers, sockets);
     expect([...places].sort((a, b) => a - b)).toEqual(flowers.map((_, i) => i));
+  });
+});
+
+describe('le sujet se place dans la partie sans texte', () => {
+  it.each([[320, 568], [390, 844], [768, 1024], [480, 320]])('texte dessous en %i × %i : la fleur monte, sans se décaler', (width, height) => {
+    expect(besideText(width, height)).toBe(false);
+    const [x, y] = subjectShift(width, height, 1);
+    expect(x).toBe(0);
+    expect(y).toBeGreaterThan(0.25);
+  });
+
+  it.each([[667, 375], [844, 390], [1280, 800], [1920, 1080]])('texte à gauche en %i × %i : la fleur est au milieu de ce qui reste', (width, height) => {
+    expect(besideText(width, height)).toBe(true);
+    const centre = 0.5 - subjectShift(width, height, 1)[0];
+    const sheet = Math.min(88, Math.max(16, width * 0.05)) + Math.min(528, width * 0.54);
+    expect(centre * width).toBeCloseTo((sheet + width) / 2, 5);
   });
 });

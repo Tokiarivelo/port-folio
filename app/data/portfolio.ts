@@ -3,11 +3,11 @@
  * Chaque fait vient du CV (octobre 2026) ou du README du dépôt public. Règles : .claude/rules/contenu.md.
  */
 export const categories = {
-  projet: { label: 'Projets', color: '#45ddf2' },
-  experience: { label: 'Expériences', color: '#ffd36a' },
-  competence: { label: 'Compétences', color: '#b99bff' },
-  creation: { label: 'Créations', color: '#ff9ccb' },
-  parcours: { label: 'Parcours', color: '#8be0a3' },
+  projet: { label: 'Projets', color: '#78dbfe' },
+  experience: { label: 'Expériences', color: '#ebc321' },
+  competence: { label: 'Compétences', color: '#9991fd' },
+  creation: { label: 'Créations', color: '#f97294' },
+  parcours: { label: 'Parcours', color: '#d3fec0' },
 } as const;
 
 export type Category = keyof typeof categories;

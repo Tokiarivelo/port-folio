@@ -19,17 +19,22 @@ export const BONES_WIDE = 128;
 /**
  * L'arbre plus jeune. `uBones` (views/bones.ts) dit où est chaque nœud du squelette à cet âge : première moitié, sa place et son épaisseur ;
  * seconde moitié, sa place adulte et son allongement. `axis` est un point d'axe adulte ; `thick` reçoit la part d'épaisseur.
+ * `flow` : sens du bois. En travers, l'écart suit l'épaisseur, sinon les cordes d'un jeune tronc s'écartent comme celles d'un vieux. Zéro : sans objet.
  */
 export const BONE_GLSL = /* glsl */ `
 uniform highp sampler2D uBones; uniform vec2 uLeaf; attribute float bone;
-vec3 wtBone(vec3 axis, out float thick) {
+vec3 wtBone(vec3 axis, vec3 flow, out float thick) {
   thick = 1.0;
   if (uGrowth >= 1.0) return axis;
   int id = int(bone + 0.5);
   ivec2 slot = ivec2(id % ${BONES_WIDE}, id / ${BONES_WIDE});
   vec4 now = texelFetch(uBones, slot, 0), rest = texelFetch(uBones, slot + ivec2(0, textureSize(uBones, 0).y / 2), 0);
   thick = now.w;
-  return now.xyz + (axis - rest.xyz) * rest.w;
+  vec3 off = (axis - rest.xyz) * rest.w;
+  float has = dot(flow, flow);
+  if (has < 0.01) return now.xyz + off;
+  vec3 along = flow * dot(off, flow) / has;
+  return now.xyz + along + (off - along) * min(1.0, thick / max(rest.w, 1e-4));
 }
 /** Taille d'une grappe : les premières sorties sont tirées au sort (rank de 0 à 1). */
 float wtLeafOut(float rank) { return uLeaf.y * smoothstep(0.0, 0.12, uLeaf.x * 1.12 - rank); }

@@ -18,8 +18,14 @@ export interface Skeleton {
   readonly root: Uint8Array;
   /** Hauteur du sol au pied. */
   readonly foot: number;
+  /** Retard de chaque branche sur la première sortie : un bourgeon s'ouvre après l'autre, jamais tous ensemble. */
+  readonly late: Float32Array;
   /** Nœud de chaque point donné à `buildSkeleton`, dans l'ordre. */
   readonly nodeOf: Uint32Array;
+  /** Les nœuds du tronc, du pied à sa fourche : la ligne que suit la tige de la plantule. */
+  readonly leader: readonly number[];
+  /** Longueur adulte de cette ligne, en mètres. */
+  readonly trunk: number;
 }
 
 /** Points d'axe : x, y, z, instant de pousse, longueur depuis le pied, puis le sens de la pousse (x, y, z). */
@@ -118,21 +124,60 @@ export function buildSkeleton(points: AxisPoints, foot: number): Skeleton {
     root[slot] = parent[slot]! < 0 ? Number(y > foot + 1) : root[parent[slot]!]!;
     placed.add(x, y, z, slot);
   });
-  return { count, parent, rest, grow, root, foot, nodeOf: raw.map((id) => rank[id]!) };
+  const line = leaderOf(count, parent, rest, grow, root);
+  return { count, parent, rest, grow, root, foot, nodeOf: raw.map((id) => rank[id]!), ...line, late: lateness(count, parent, line.leader) };
+}
+
+/** Le tronc n'attend pas ; à chaque fourche, une branche continue et les autres partent un peu plus tard. */
+function lateness(count: number, parent: Int32Array, leader: readonly number[]): Float32Array {
+  const late = new Float32Array(count);
+  const main = new Set(leader);
+  const continued = new Uint8Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const p = parent[i]!;
+    if (main.has(i)) {
+      if (p >= 0) continued[p] = 1;
+      continue;
+    }
+    const first = p >= 0 && !continued[p] && !(main.has(p) && p !== leader[leader.length - 1]);
+    if (first) continued[p] = 1;
+    const draw = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+    late[i] = Math.min(0.34, (p < 0 ? 0 : late[p]!) + (first ? 0 : 0.05 + 0.16 * Math.abs(draw)));
+  }
+  return late;
+}
+
+/** Le tronc : on part du nœud le plus haut avant la fourche, et on redescend de parent en parent. */
+function leaderOf(count: number, parent: Int32Array, rest: Float32Array, grow: Float32Array, root: Uint8Array): Pick<Skeleton, 'leader' | 'trunk'> {
+  let tip = -1;
+  for (let i = 0; i < count; i += 1) if (root[i] === 0 && grow[i]! < (FORK[0] + FORK[1]) / 2 && (tip < 0 || rest[i * 3 + 1]! > rest[tip * 3 + 1]!)) tip = i;
+  const leader: number[] = [];
+  let trunk = 0;
+  for (let i = tip; i >= 0; i = parent[i]!) {
+    leader.unshift(i);
+    const p = parent[i]!;
+    if (p >= 0) trunk += Math.hypot(rest[i * 3]! - rest[p * 3]!, rest[i * 3 + 1]! - rest[p * 3 + 1]!, rest[i * 3 + 2]! - rest[p * 3 + 2]!);
+  }
+  return { leader, trunk };
 }
 
 /** Taille de l'arbre (part de l'adulte) selon l'âge : une plante double, double encore, puis ralentit. */
 const SIZE = [[0, 0.10], [0.12, 0.165], [0.32, 0.29], [0.55, 0.53], [0.78, 0.82], [1, 1]] as const;
 export const sizeAt = (age: number): number => curve(SIZE, age);
 
+/** Le tronc est la tige de la plantule : à l'âge 0 il a déjà sa longueur, en mètres, sans une branche. */
+export const WHIP = 2.4;
+/** Instants de pousse entre lesquels on passe du tronc à ses branches. */
+const FORK = [0.18, 0.32] as const;
 /** Part de l'arbre déjà ramifiée : les bourgeons s'ouvrent bien avant que le bois ait sa taille. */
 const FRONT_SOFT = 0.34;
 /** Le bois naît dans la tige verte de la plantule : sans épaisseur au premier instant. */
-const BIRTH = 0.05;
-/** Âges entre lesquels les grappes prennent la taille de leur arbre. Avant, la cime est encore dans la tige de la plantule : une feuille la percerait. */
-const LEAFING = [0.062, 0.137] as const;
-const REACH = [[0, 0.26], [0.2, 0.72], [0.8, 1]] as const;
-const front = (age: number): number => (1 + FRONT_SOFT) * curve(REACH, age);
+const BIRTH = 0.09;
+/** Âges entre lesquels les premières grappes sortent, une à une : avant, la plante porte encore les feuilles de la plantule. */
+const LEAFING = [0.015, 0.16] as const;
+/** Jusqu'où la pousse est arrivée, en instant de pousse : d'abord le tronc seul, puis les branches sortent de son bourgeon. */
+const REACH = [[0, 0.30], [0.05, 0.42], [0.2, 0.92], [0.8, 1 + FRONT_SOFT]] as const;
+const front = (age: number): number => curve(REACH, age);
 
 /** Un arbre à un âge donné, rangé comme la texture que lit le shader : quatre nombres par nœud dans chaque tableau. */
 export interface Pose {
@@ -166,7 +211,7 @@ export function carrier({ count, rest, grow, root }: Skeleton, x: number, y: num
  * Place chaque nœud pour cet âge (0 : la plantule vient de se lignifier ; 1 : l'arbre adulte, exactement celui du modèle).
  * Une jeune tige file droit vers la lumière ; ses branches s'ouvrent et retombent en prenant du poids.
  */
-export function poseAt({ count, parent, rest, grow, root, foot }: Skeleton, age: number, pose: Pose): void {
+export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: Skeleton, age: number, pose: Pose): void {
   const u = clamp01(age);
   const size = sizeAt(u);
   const reached = front(u);
@@ -174,11 +219,17 @@ export function poseAt({ count, parent, rest, grow, root, foot }: Skeleton, age:
   const spread = size ** 1.4;
   const buried = 0.14 * (1 - u) ** 4; // de jeunes racines sont sous terre ; elles affleurent avec l'âge
   const born = smooth(u / BIRTH);
+  // Le tronc ne repart pas de rien : il a la longueur de la tige, puis gagne le reste.
+  const whip = Math.min(1, WHIP / trunk);
+  const stretch = u >= 1 ? 1 : whip + (1 - whip) * ((size - SIZE[0][1]) / (1 - SIZE[0][1])) ** 0.55;
+  const waiting = 1 - smooth(u / 0.7);
+  const soft = 0.12 + (FRONT_SOFT - 0.12) * smooth(u / 0.3);
   const { at, rest: held } = pose;
   for (let i = 0; i < count; i += 1) {
     const g = grow[i]!;
     const p = parent[i]!;
-    const open = u >= 1 ? 1 : smooth((reached - g) / FRONT_SOFT);
+    const bough = smooth((g - FORK[0]) / (FORK[1] - FORK[0])); // 0 sur le tronc, 1 sur une branche
+    const open = u >= 1 ? 1 : smooth((reached - g - late[i]! * waiting * bough) / soft);
     at[i * 4 + 3] = u >= 1 ? 1 : size ** 1.6 * (0.10 + 0.94 * open) * born;
     if (root[i] === 1 || p < 0) {
       // Les racines gardent leur dessin et s'étendent autour du pied : elles restent posées au sol.
@@ -189,14 +240,14 @@ export function poseAt({ count, parent, rest, grow, root, foot }: Skeleton, age:
       continue;
     }
     // Le tronc gagne d'abord en hauteur, la couronne s'étale ensuite.
-    const long = u >= 1 ? 1 : size ** (0.62 + 0.30 * g) * open;
+    const long = u >= 1 ? 1 : (stretch + (size ** (0.62 + 0.30 * g) - stretch) * bough) * open;
     held[i * 4 + 3] = long;
     let x = rest[i * 3]! - rest[p * 3]!;
     let y = rest[i * 3 + 1]! - rest[p * 3 + 1]!;
     let z = rest[i * 3 + 2]! - rest[p * 3 + 2]!;
     if (rising > 0) {
       const length = Math.hypot(x, y, z);
-      const lean = rising * (1 - 0.62 * g);
+      const lean = rising * (1 - 0.55 * bough); // la tige file droit, une branche s'écarte dès sa sortie
       x *= 1 - lean;
       y = y * (1 - lean) + length * lean;
       z *= 1 - lean;
@@ -214,5 +265,5 @@ export function poseAt({ count, parent, rest, grow, root, foot }: Skeleton, age:
 /** Le feuillage à cet âge : part des grappes sorties, et taille de chacune. */
 export const leavesAt = (age: number): { readonly share: number; readonly size: number } => {
   const size = sizeAt(clamp01(age));
-  return age >= 1 ? { share: 1, size: 1 } : { share: size ** 1.15, size: size ** 0.62 * smooth((age - LEAFING[0]) / (LEAFING[1] - LEAFING[0])) };
+  return age >= 1 ? { share: 1, size: 1 } : { share: size ** 1.15 * smooth((age - LEAFING[0]) / (LEAFING[1] - LEAFING[0])), size: size ** 0.62 };
 };

@@ -3,19 +3,25 @@
  * Chargé à la demande (`import('~/engine/host')`) : three n'est jamais dans le JavaScript initial.
  */
 import {
-  Color, DirectionalLight, HalfFloatType, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  Color, CustomToneMapping, DepthTexture, DirectionalLight, HalfFloatType, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
 import { bakeSky, CALM, loadClouds, MOOD, MOON_DIR } from './air';
 import { bakeBark, loadBark } from './bark';
-import { AXIS, CameraRig, overviewReach, viewOf, type Blocker, type Pose } from './camera';
+import { AXIS, besideText, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
 import { WORLD_SEED } from './island';
 import { lookOf, type LookId } from './looks';
 import type { Post } from './post';
 import { FrameGovernor, lighter, TIER_SETTINGS, tierForDevice, type Load, type Tier } from './quality';
-import { nextPhase, sceneAt, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
+import { nextPhase, sceneAt, smooth, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
-import { createFireflies, createGlow, createGrass, createMist, createSeed, SEED_AT } from './views/life';
+import { INK_AND_GOLD, loadFilm } from './film';
+import { CAUSTICS, LAKE } from './shallows';
+import { createFireflies, createGlow, createGrass, createMist, type FirefliesView, type MistView } from './views/life';
+import { createRays, raysThrough, type RaysView } from './views/rays';
+import { createRuins } from './views/ruins';
+import { createUndergrowth, type UndergrowthView } from './views/undergrowth';
+import { createSeed, SEED_AT } from './views/seed';
 import { createLand } from './views/land';
 import { createSprout, type SproutView } from './views/sprout';
 import { createSky } from './views/sky';
@@ -41,6 +47,8 @@ export interface WorldOptions {
   /** Raconter la croissance depuis le début, ou figer cet instant du récit (images de contrôle). Absent : l'arbre est déjà grand. */
   readonly story?: 'play' | number;
   readonly focus?: string | null;
+  /** Avancement réel du chargement, de 0 à 1, sans jamais reculer. */
+  readonly onProgress?: (share: number) => void;
   readonly onTier?: (tier: Tier) => void;
   readonly onPhase?: (phase: Phase) => void;
 }
@@ -72,6 +80,8 @@ export interface World {
   focus(id: string | null): void;
   /** Allume une fleur ; `category` met les autres catégories en veille. */
   light(id: string | null, category?: string | null): void;
+  /** Fait respirer plus fort une fleur bien en vue, jusqu'au premier choix du visiteur. */
+  beckon(on: boolean): void;
   /** La fleur visible sous ce point (pixels depuis le coin du décor), dans une zone d'au moins 44 px. */
   pick(x: number, y: number): string | null;
   /** Regard de -1 à 1 : le décor se décale à peine, pour donner la profondeur. */
@@ -92,22 +102,34 @@ const CLOSE = 4.7;
 const LEAF_RADIUS = 0.85;
 const WOOD_RADIUS = 0.55;
 const SKIP_MS = 600;
+/** Part de chaque étape dans le chargement : les fichiers, l'arbre surtout, puis le montage et les shaders. */
+const SHARE = { sky: 0.06, bark: 0.04, tree: 0.62, scene: 0.10 } as const;
 
 export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptions): Promise<World> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = NeutralToneMapping;
+  loadFilm(INK_AND_GOLD);
+  renderer.toneMapping = CustomToneMapping;
   renderer.info.autoReset = false;
 
   /** L'arbre et son écorce. Sans eux, la graine reste : le décor n'est jamais vide. */
-  const loadModel = (id: LookId): Promise<TreeModel | null> => loadTree(options.treeUrl(lookOf(id).tree)).catch((error: unknown) => {
+  const loadModel = (id: LookId, onShare?: (share: number) => void): Promise<TreeModel | null> => loadTree(options.treeUrl(lookOf(id).tree), onShare).catch((error: unknown) => {
     console.warn('Arbre indisponible, la graine reste.', error);
     return null;
   });
   let look = lookOf(options.look);
   /** Niveau de l'eau. */
   let lake = look.lake ?? 0;
-  const [clouds, firstTree, relief] = await Promise.all([loadClouds(options.cloudsUrl), loadModel(options.look), loadBark(options.barkUrl)]);
+  const done = { sky: 0, bark: 0, tree: 0, scene: 0 };
+  const report = (step: keyof typeof SHARE, share: number): void => {
+    done[step] = Math.max(done[step], share);
+    options.onProgress?.(SHARE.sky * done.sky + SHARE.bark * done.bark + SHARE.tree * done.tree + SHARE.scene * done.scene);
+  };
+  const [clouds, firstTree, relief] = await Promise.all([
+    loadClouds(options.cloudsUrl).finally(() => report('sky', 1)),
+    loadModel(options.look, (share) => report('tree', share)).finally(() => report('tree', 1)),
+    loadBark(options.barkUrl).finally(() => report('bark', 1)),
+  ]);
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.3, 2000);
   camera.layers.enable(NOT_MIRRORED);
@@ -143,7 +165,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   let tree: TreeModel | null = firstTree;
   let flowers: FlowersView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
-  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders> } | null = null;
+  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView; mist: MistView | null } | null = null;
+  let fireflies: FirefliesView | null = null;
+  /** Ce qui attire les lucioles : la dernière fleur survolée ou choisie, et de combien, sans à-coup. */
+  const lure = { at: new Vector3(), now: 0, to: 0 };
   /** Centres des grappes et points du bois : ce qui peut cacher une fleur. */
   let blockers: Blocker[] = [];
   let bark: WebGLRenderTarget | null = null;
@@ -170,6 +195,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   /** La dernière fleur approchée : le feuillage se referme sur elle quand on repart. */
   const gazed = new Vector3();
   let lit: { id: string | null; category: string | null } = { id: null, category: null };
+  let beckoning = false;
 
   let told = typeof options.story === 'number' ? options.story : null;
   let phase: Phase = 'loading';
@@ -194,16 +220,17 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     if (!focused) rig.settle();
     reach = wanted;
     water?.resize(width, height);
+    grown?.undergrowth.frame(wanted, !besideText(width, height));
   }
 
   /** Le texte occupe la gauche sur grand écran, le bas sur téléphone : le sujet se décale à l'opposé, un peu plus face à une fleur. */
   function compose(): void {
     if (near === framed) return;
     framed = near;
-    const wide = camera.aspect > 1.15;
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);
-    camera.setViewOffset(width, height, width * (wide ? -0.17 - 0.04 * near : 0), height * (wide ? 0.02 - 0.02 * near : 0.16 + 0.18 * near), width, height);
+    const [x, y] = subjectShift(width, height, near);
+    camera.setViewOffset(width, height, width * x, height * y, width, height);
   }
 
   function place(time: number): void {
@@ -219,8 +246,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     const sway = (Math.sin(time * 0.05) * 0.045 + pointer.x * 0.05) * free;
     const lift = (pointer.y * 0.5 + Math.sin(time * 0.07) * 0.15) * free;
     if (telling) {
-      // Un écran étroit recule plus : d'autant plus que le plan est large.
-      const stretch = 1 + (reach / 39 - 1) * Math.min(1, frame.distance / 30);
+      // Un écran étroit recule plus : la plantule tient dans n'importe quelle largeur, l'arbre non.
+      const stretch = 1 + (reach / 39 - 1) * smooth((frame.distance - 10) / 20);
       const angle = frame.turn + sway;
       camera.position.set(frame.lookX + Math.sin(angle) * frame.distance * stretch, frame.eyeY + lift, Math.cos(angle) * frame.distance * stretch);
       camera.lookAt(frame.lookX, frame.lookY, 0);
@@ -240,11 +267,14 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown.grass.grow(growth);
     grown.grass.wave(storyTime < STORY_END ? frame.dust : -1);
     grown.wonders.grow(growth);
+    grown.undergrowth.grow(growth);
+    grown.rays.grow(growth);
+    grown.mist?.grow(growth);
     grown.glow.follow(tree ? frame.seedLift : 0, growth, tree ? frame.seed : 1);
     const shown = tree ? frame : sceneAt(WAITING);
     grown.seed.tell(shown);
-    grown.sprout.tell(shown);
-    flowers?.bloom(frame.bloom);
+    grown.sprout.tell(shown, growth > 0 && growth < 1 ? grown.tree?.spine() ?? null : null);
+    flowers?.bloom(frame.bloom, growth, grown.tree?.socket);
     // L'ombre se redessine par paliers de croissance, puis plus du tout.
     if (moonlight.castShadow && Math.abs(growth - shadowAt) > (growth === 1 ? 0 : 0.012)) {
       shadowAt = growth;
@@ -265,12 +295,26 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     move('end');
   }
 
+  /** Celle qui regarde le plus le visiteur, parmi celles qu'on met en avant ; à droite de préférence, loin du texte. */
+  function hostess(): string | null {
+    const chosen = options.flowers.filter(({ featured }) => featured);
+    const facing = flowers?.anchors.filter(({ id }) => chosen.some((flower) => flower.id === id)) ?? [];
+    return facing.reduce<(typeof facing)[number] | null>((best, one) => (!best || one.out.z + one.at.x * 0.08 > best.out.z + best.at.x * 0.08 ? one : best), null)?.id ?? null;
+  }
+
   function attend(): void {
+    flowers?.beckon(beckoning && !focused && !lit.id ? hostess() : null);
     const category = lit.category;
     const known = flowers?.anchors as readonly { id: string }[] | undefined;
     const of = new Map(options.flowers.map((flower) => [flower.id, flower.category]));
     flowers?.mark(lit.id ?? focused, focused && !lit.id ? (id) => id === focused : category && known ? (id) => of.get(id) === category : null);
+    const wanted = flowers?.anchors.find(({ id }) => id === (lit.id ?? focused));
+    // Une lueur déjà partie vers une fleur la quitte avant d'aller à la suivante, sinon l'essaim se téléporte.
+    if (wanted && (lure.now < 0.05 || still)) lure.at.copy(wanted.at).addScaledVector(wanted.out, 0.3);
+    lure.to = wanted && lure.at.distanceTo(wanted.at) < 1 ? 1 : 0;
     if (still) {
+      lure.now = lure.to;
+      fireflies?.lure(lure.at, lure.now);
       flowers?.ease(9);
       draw(clock);
     }
@@ -298,6 +342,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown?.tree?.clear(camera.position, gazed, near);
     for (const view of views) view.update?.(time);
     renderer.info.reset();
+    post?.aim(camera.position.distanceTo(gazed), near);
     if (post) post.composer.render();
     else renderer.render(scene, camera);
   }
@@ -320,6 +365,11 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     const toNear = rig.focused ? 1 : 0;
     if (near !== toNear) near = Math.abs(toNear - near) < 0.002 ? toNear : near + (toNear - near) * (1 - Math.exp(-dt / 0.32));
     flowers?.ease(dt);
+    if (lure.now !== lure.to) {
+      lure.now = Math.abs(lure.to - lure.now) < 0.004 ? lure.to : lure.now + (lure.to - lure.now) * (1 - Math.exp(-dt / 0.9));
+      fireflies?.lure(lure.at, lure.now);
+      if (lure.now < 0.05 && !lure.to) attend();
+    }
     draw(clock);
     if (delta < 500) frameMs += (delta - frameMs) * 0.08;
     if (!locked && options.at === undefined && governor.frame(delta) === 'lower') {
@@ -347,6 +397,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     }
     views = [];
     grown = null;
+    fireflies = null;
     flowers = null;
     water = null;
     environment?.dispose();
@@ -366,7 +417,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     clear();
     MOOD.value = look.mood;
     CALM.value = look.calm ? 1 : 0;
-    lake = look.lake ?? 0;
+    lake = LAKE.value = look.lake ?? 0;
+    CAUSTICS.value = settings.caustics ? 1 : 0;
     moonlight.color.copy(new Color(0xa9c8e8)).lerp(new Color(0xffe2c4), look.mood * 0.55);
     moonlight.intensity = look.calm ? 1.5 : 2.7;
     moonlight.castShadow = tree !== null && settings.shadow > 0;
@@ -385,23 +437,27 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     if (tree) bark = bakeBark(renderer, relief, 1024);
     grown = {
       tree: tree && bark && createTree(tree, bark.texture, settings, look), seed: createSeed(), sprout: createSprout(), glow: createGlow(), wonders: createWonders(tree !== null, look.calm ?? false),
+      undergrowth: createUndergrowth(settings, look), rays: createRays(tree ? raysThrough(leafCentres(tree), settings.rays) : [], look.rays, lake), mist: settings.mist ? createMist(settings.mist, lake) : null,
       grass: createGrass(Math.round(settings.grass * (look.grass ?? 1)), tree && leafCentres(tree)),
     };
-    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false), water, grown.grass, grown.glow, createFireflies(settings.fireflies, look.calm ?? false, lake), grown.wonders, grown.seed, grown.sprout];
+    fireflies = createFireflies(settings.fireflies, look.calm ?? false, lake);
+    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false, lake), water, grown.grass, grown.undergrowth, grown.rays, grown.glow, fireflies, grown.wonders, grown.seed, grown.sprout];
     if (grown.tree) views.push(grown.tree);
     if (tree) {
       flowers = createFlowers(options.flowers, tree.sockets, look.flower);
       views.push(flowers);
     }
+    if (settings.ruins) views.push(createRuins(look));
+    if (grown.mist) views.push(grown.mist);
     shadowAt = -1;
     tellStory();
-    if (settings.mist) views.push(createMist(settings.mist));
     for (const view of views) scene.add(view.object);
-    if (bloom) post = bloom.createComposer(renderer, scene, camera, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }), new Vector2(1, 1));
+    if (bloom) post = bloom.createComposer(renderer, scene, camera, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1) }), new Vector2(1, 1));
     resize();
     attend();
     flowers?.ease(9);
     place(clock);
+    report('scene', 1);
     await renderer.compileAsync(scene, camera); // les shaders se compilent sans figer la page
     if (mine === job) building = false;
   }
@@ -446,6 +502,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     rig.settle();
     near = rig.focused ? 1 : 0;
   }
+  options.onProgress?.(1);
   move(storyTime < STORY_END ? 'ready' : 'ready-grown');
   if (still) draw(clock);
   const spot = new Vector3();
@@ -522,6 +579,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     light: (id, category = null) => {
       if (lit.id === id && lit.category === category) return;
       lit = { id, category };
+      attend();
+    },
+    beckon: (on) => {
+      beckoning = on;
       attend();
     },
     pick: (x, y) => {

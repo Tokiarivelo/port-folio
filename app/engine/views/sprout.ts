@@ -1,27 +1,32 @@
 /**
  * La plantule. Elle sort de la noix en crosse, se redresse, ouvre ses deux cotylédons, puis déroule ses feuilles paire après paire
- * depuis le bourgeon. Sa forme à chaque instant vient de `timeline.ts` ; ici, on la dessine. L'arbre prend le relais dans sa tige.
+ * depuis le bourgeon. Sa forme à chaque instant vient de `timeline.ts` ; ici, on la dessine.
+ * Ensuite, sa tige suit la ligne du tronc (`growth.ts`) : c'est elle qui se lignifie, et l'arbre s'ouvre dans son bourgeon.
  */
 import {
   BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial,
   Quaternion, Vector3,
 } from 'three';
 import { groundHeight } from '../island';
-import { pairAt, SPROUT_PAIRS, stemAt, type SproutLeaf, type StoryFrame } from '../timeline';
+import { pairAt, smooth, SPROUT_PAIRS, stemAt, type SproutLeaf, type StoryFrame } from '../timeline';
 import type { View } from './view';
 
 export interface SproutView extends View {
-  /** Pose la plantule pour cet instant du récit. */
-  tell(frame: StoryFrame): void;
+  /** Pose la plantule pour cet instant du récit. `spine` : la ligne du tronc (x, y, z par point), dès que le bois existe. */
+  tell(frame: StoryFrame, spine: Float32Array | null): void;
 }
 
 /** La noix brûle à un mètre : sans frein, la plantule serait jaune et brûlée au lieu d'être verte. */
 const SHADE_GLSL = '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vec3(0.30, 0.52, 0.62); reflectedLight.directSpecular *= 0.35;';
+/** Longueur de tige prise dans la crosse, en mètres. */
+const HOOK = 0.56;
 const RINGS = 40;
 const SIDES = 10;
 const FOOT = groundHeight(0, 0) - 0.12;
 /** Fin de l'histoire de la plantule, en secondes depuis la fente. */
-const GONE = 8.4;
+const GONE = 9.5;
+/** Secondes où la tige rejoint la ligne du tronc. À la première, les deux ont la même longueur. */
+const JOIN = [4.0, 5.2] as const;
 
 /** Grille d'une feuille : u en travers (-1 à 1), v de l'attache au bout (0 à 1). Le shader lui donne son contour et sa courbure. */
 function leafGeometry(): BufferGeometry {
@@ -107,6 +112,25 @@ function stemMaterial(): MeshStandardMaterial {
   return material;
 }
 
+/** Rapproche une ligne d'une autre (`toward`, x, y, z par point), à égale part de leurs longueurs. */
+function follow(line: Float32Array, toward: Float32Array, amount: number): void {
+  const last = toward.length / 3 - 1;
+  const leg = (k: number): number => Math.hypot(toward[k * 3 + 3]! - toward[k * 3]!, toward[k * 3 + 4]! - toward[k * 3 + 1]!, toward[k * 3 + 5]! - toward[k * 3 + 2]!);
+  let total = 0;
+  for (let k = 0; k < last; k += 1) total += leg(k);
+  let k = 0;
+  let passed = 0;
+  for (let j = 0; j < RINGS; j += 1) {
+    const want = (total * j) / (RINGS - 1);
+    while (k < last - 1 && passed + leg(k) < want) { passed += leg(k); k += 1; }
+    const part = Math.min(1, (want - passed) / Math.max(leg(k), 1e-6));
+    for (let c = 0; c < 3; c += 1) {
+      const there = toward[k * 3 + c]! + (toward[k * 3 + 3 + c]! - toward[k * 3 + c]!) * part;
+      line[j * 3 + c]! += (there - line[j * 3 + c]!) * amount;
+    }
+  }
+}
+
 export function createSprout(): SproutView {
   const time = { value: 0 };
   const position = new BufferAttribute(new Float32Array(RINGS * SIDES * 3), 3).setUsage(DynamicDrawUsage) as BufferAttribute;
@@ -129,7 +153,7 @@ export function createSprout(): SproutView {
   const object = new Group().add(stem, leaves);
 
   // Rien n'est créé pendant le récit : tout se réécrit dans ces objets.
-  const line = new Float32Array(RINGS * 2); // la tige reste dans un plan : écart, hauteur
+  const line = new Float32Array(RINGS * 3);
   const angles = new Float32Array(RINGS);
   const leaf: SproutLeaf = { stem: 0, size: 0, open: 0, roll: 0 };
   const matrix = new Matrix4();
@@ -144,7 +168,7 @@ export function createSprout(): SproutView {
   return {
     object,
     update: (now) => { time.value = now; },
-    tell: ({ sprout: age }) => {
+    tell: ({ sprout: age }, spine) => {
       object.visible = age > 0.05 && age < GONE;
       if (!object.visible) return;
       const { length, hook, radius } = stemAt(age);
@@ -153,24 +177,29 @@ export function createSprout(): SproutView {
       let y = 0;
       for (let j = 0; j < RINGS; j += 1) {
         const s = j / (RINGS - 1);
-        // La crosse occupe le dernier demi-mètre ; ailleurs, la tige ondule à peine : rien de vivant n'est tout droit.
-        const back = Math.max(0, 1 - ((1 - s) * length) / 0.74);
-        const angle = hook * 3.0 * back * back * (3 - 2 * back) + 0.07 * Math.sin(s * 4.2 + 0.4) * (1 - hook);
+        // La crosse occupe le dernier demi-mètre, serrée : elle tient entre les valves. La tige s'écarte un peu pour qu'elle passe au milieu. Ailleurs, la tige ondule à peine : rien de vivant n'est tout droit.
+        const back = Math.max(0, 1 - ((1 - s) * length) / HOOK);
+        const angle = hook * (3.0 * back * back * (3 - 2 * back) - 0.20 * (1 - back)) + 0.07 * Math.sin(s * 4.2 + 0.4) * (1 - hook);
         if (j) {
           x += Math.sin(angle) * step;
           y += Math.cos(angle) * step;
         }
-        line[j * 2] = x;
-        line[j * 2 + 1] = y;
+        line[j * 3] = x;
+        line[j * 3 + 1] = FOOT + y;
+        line[j * 3 + 2] = 0;
+      }
+      if (spine) follow(line, spine, smooth((age - JOIN[0]) / (JOIN[1] - JOIN[0])));
+      for (let j = 0; j < RINGS; j += 1) {
+        const [low, high] = [Math.max(0, j - 1) * 3, Math.min(RINGS - 1, j + 1) * 3];
+        const angle = Math.atan2(line[high]! - line[low]!, line[high + 1]! - line[low + 1]!);
         angles[j] = angle;
-        const thick = radius * (1 - (0.30 + 0.28 * (1 - hook)) * s) * (j === RINGS - 1 ? 0.2 : 1);
+        const thick = radius * (1 - (0.30 + 0.28 * (1 - hook)) * (j / (RINGS - 1))) * (j === RINGS - 1 ? 0.2 : 1);
         for (let i = 0; i < SIDES; i += 1) {
           const a = (i / SIDES) * Math.PI * 2;
-          const side = Math.cos(a);
-          const nx = Math.cos(angle) * side;
-          const ny = -Math.sin(angle) * side;
+          const nx = Math.cos(angle) * Math.cos(a);
+          const ny = -Math.sin(angle) * Math.cos(a);
           const nz = Math.sin(a);
-          position.setXYZ(j * SIDES + i, x + nx * thick, FOOT + y + ny * thick, nz * thick);
+          position.setXYZ(j * SIDES + i, line[j * 3]! + nx * thick, line[j * 3 + 1]! + ny * thick, line[j * 3 + 2]! + nz * thick);
           normal.setXYZ(j * SIDES + i, nx, ny, nz);
         }
       }
@@ -183,7 +212,7 @@ export function createSprout(): SproutView {
           const slot = pair * 2 + side;
           const around = pair * 1.63 + side * Math.PI + 0.35;
           const wide = pair === 0 ? 1.15 : 0.92 + 0.08 * side - 0.05 * pair;
-          at.set(line[j * 2]!, FOOT + line[j * 2 + 1]!, 0);
+          at.set(line[j * 3]!, line[j * 3 + 1]!, line[j * 3 + 2]!);
           // Dans le repère de la tige : autour d'elle, puis écartée d'elle.
           turn.setFromAxisAngle(Z, -angles[j]!).multiply(tilt.setFromAxisAngle(Y, around)).multiply(tilt.setFromAxisAngle(X, -((pair === 0 ? 0.30 * leaf.roll : 0.06) + leaf.open * wide)));
           size.setScalar(Math.max(leaf.size * (1 - 0.07 * side), 1e-4));

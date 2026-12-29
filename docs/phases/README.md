@@ -12,10 +12,10 @@ Une phase = un résultat qu'on peut ouvrir et montrer. On ne commence la suivant
 | [5. Les fleurs](05-fleurs.md) | 29 fleurs, cinq espèces, on en choisit une | 3 | Faite, reste l'essai au doigt |
 | [6. La croissance](06-croissance.md) | De la noix qui tombe à l'arbre en fleurs, 20 s | 4, 5 | Faite |
 | [7. La caméra](07-camera.md) | Tourner autour, plonger vers une fleur, revenir | 5 | Faite |
-| [8. L'almanach](08-interface.md) | Panneaux, chargement, navigation, clavier | 7 | **La prochaine** |
-| [9. Le monde](09-monde.md) | Ruines, racines dans l'eau, caustiques, rayons de lune | 4 | |
-| [10. L'image finale](10-image-finale.md) | Étalonnage, courbe, halos, pollen | 6, 9 | |
-| [11. Performance](11-performance.md) | Budgets tenus sur de vrais appareils | 10 | |
+| [8. L'almanach](08-interface.md) | Panneaux, chargement, navigation, clavier | 7 | Faite, reste un vrai lecteur d'écran |
+| [9. Le monde](09-monde.md) | Ruines, racines dans l'eau, caustiques, rayons de lune | 4 | Faite |
+| [10. L'image finale](10-image-finale.md) | Étalonnage, courbe, halos, pollen | 6, 9 | Faite |
+| [11. Performance](11-performance.md) | Budgets tenus sur de vrais appareils | 10 | **La prochaine** |
 | [12. Le son](12-son.md) | Ambiance, croissance, fleurs (facultatif) | 6 | |
 | [13. Publication](13-publication.md) | Le site en ligne | 8, 11 | |
 

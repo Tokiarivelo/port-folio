@@ -2,6 +2,13 @@
 import { categories, flowersOf, person, type Category } from '~/data/portfolio';
 
 const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label: categories[id].label, items: flowersOf(id) }));
+
+// Au retour d'une fleur, la liste se rouvre à sa page, et le clavier reprend là où il était.
+const { last } = useVisitor();
+const reopened = groups.find(({ items }) => items.some(({ id }) => id === last.value))?.id;
+onMounted(() => {
+  if (reopened && !useNuxtApp().isHydrating) document.querySelector<HTMLElement>(`.home a[href="/fleur/${last.value}"]`)?.focus({ preventScroll: true });
+});
 </script>
 
 <template>
@@ -13,7 +20,7 @@ const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label:
     </header>
 
     <nav aria-label="Contenu du portfolio">
-      <details v-for="group in groups" :key="group.id" name="almanach" :data-category="group.id">
+      <details v-for="group in groups" :key="group.id" name="almanach" :data-category="group.id" :open="group.id === reopened">
         <summary>
           <CategoryGlyph :category="group.id" />
           <span>{{ group.label }}</span>
@@ -29,8 +36,8 @@ const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label:
 
     <footer>
       <a :href="`mailto:${person.email}`" class="button">M’écrire</a>
-      <a v-for="link in person.links" :key="link.url" :href="link.url">{{ link.label }}</a>
-      <NuxtLink to="/parcours">Tout lire sur une page</NuxtLink>
+      <a v-for="link in person.links" :key="link.url" class="tap" :href="link.url">{{ link.label }}</a>
+      <NuxtLink to="/parcours" class="tap">Tout lire sur une page</NuxtLink>
     </footer>
   </main>
 </template>
@@ -41,9 +48,10 @@ const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label:
   flex-direction: column;
   gap: clamp(1.25rem, 3vh, 2.25rem);
   justify-content: center;
-  width: min(29rem, 100%);
+  width: min(29rem, 52vw);
   min-height: 100svh;
   margin-left: clamp(0rem, 4vw, 4.5rem);
+  view-transition-name: accueil;
   padding: 2rem var(--gutter);
 }
 
@@ -120,11 +128,22 @@ footer {
   align-items: center;
 }
 
-@media (max-width: 47.99rem) {
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem), (pointer: coarse) {
+  li a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   .home {
     justify-content: flex-start;
-    margin-left: 0;
+    width: min(34rem, 100%);
+    margin-inline: auto;
     padding-top: 46svh;
+    /* Le papier monte avec le texte : en défilant, la liste ne passe jamais à nu sur les feuilles. */
+    background: linear-gradient(transparent 38svh, rgb(7 17 31 / 0.55) 46svh, rgb(7 17 31 / 0.93) 58svh);
   }
 }
 </style>

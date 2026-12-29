@@ -26,11 +26,6 @@ vec3 wtSlope(vec2 p) {
 }
 `;
 
-/** Un demi-pas de bruit avant la quantification : sans lui, un dégradé de nuit montre des bandes. */
-export const DITHER_GLSL = /* glsl */ `
-vec3 wtDither(vec3 c) { return c + (wtHash(gl_FragCoord.xy) - 0.5) * 0.009 * pow(max(c, vec3(0.0015)), vec3(0.58)); }
-`;
-
 /** L'humeur du ciel, partagée par tout ce qui se fond dans l'horizon : 0 nuit de cosmos, 1 crépuscule lavande (voir `Look.mood`). */
 export const MOOD = { value: 0 };
 /** 1 : la nuit calme de `Look.calm`. */
@@ -56,10 +51,15 @@ vec3 wtHorizon(vec3 d, float h) {
 
 /**
  * Sortie des matériaux additifs. Le rendu direct additionne en sRGB, le post-traitement en linéaire : la pente de la courbe
- * près du noir corrige le premier, donc un halo garde sa couleur et sa taille sur tous les paliers.
+ * près du noir corrige le premier, et la valeur y est tassée sans blanchir, donc un halo garde sa couleur et sa taille sur tous les paliers.
  */
 export const ADDITIVE_OUTPUT_GLSL = /* glsl */ `
 gl_FragColor.rgb *= (linearToOutputTexel(vec4(0.061)).r - linearToOutputTexel(vec4(0.059)).r) / 0.002;
+#ifdef TONE_MAPPING
+// Rendu direct : la carte graphique coupe à 1, canal par canal, et une braise devient blanche. On tasse la valeur, la teinte reste.
+float wtPeak = max(max(gl_FragColor.r, gl_FragColor.g), max(gl_FragColor.b, 1e-4));
+gl_FragColor.rgb *= (1.0 - exp(-wtPeak)) / wtPeak;
+#endif
 `;
 
 /** Galaxies : cap et hauteur en radians, taille, inclinaison, sens. Placées pour encadrer la couronne sans la toucher. */
@@ -114,7 +114,7 @@ void main() {
   float belt = dot(d, normalize(vec3(0.55, 0.62, 0.35)));
   float gas = wtFbm(vec2(atan(d.x, -d.z) * 2.2 + d.y * 3.0, d.y * 4.0 + 9.0));
   c += (vec3(0.110, 0.036, 0.170) * smoothstep(0.42, 0.85, gas) + vec3(0.020, 0.055, 0.105) * exp(-belt * belt * 16.0) * (0.3 + gas)) * smoothstep(0.02, 0.4, d.y) * 0.75 * (1.0 - 0.62 * uMood) * (1.0 - uCalm);
-${GALAXIES.map(([az, up, size, tilt, way]) => `  c += wtGalaxy(d, vec2(${az.toFixed(2)}, ${up.toFixed(2)}), ${size.toFixed(3)}, ${tilt.toFixed(2)}, ${way.toFixed(1)}) * (1.0 - 0.75 * uMood) * (1.0 - uCalm);`).join('\n')}
+${GALAXIES.map(([az, up, size, tilt, way]) => `  c += wtGalaxy(d, vec2(${az.toFixed(2)}, ${up.toFixed(2)}), ${size.toFixed(3)}, ${tilt.toFixed(2)}, ${way.toFixed(1)}) * 0.7 * (1.0 - 0.75 * uMood) * (1.0 - uCalm);`).join('\n')}
   c += wtAurora(d) * mix(1.15, 0.16, uMood) * (1.0 - uCalm);
   c += vec3(0.36, 0.40, 0.58) * (0.10 * pow(mu, 10.0) + 0.30 * pow(mu, 90.0) + 0.55 * pow(mu, 900.0)) * (1.0 - uCalm);
   // Des bancs de brume sarcelle, sans contour.
