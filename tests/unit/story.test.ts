@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flowers, journey } from '../../app/data/portfolio';
-import { besideText, CameraRig, filmShift, FLIGHT_SECONDS, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
+import { besideText, CameraRig, filmShift, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
 import { DEFAULT_LOOK, LOOK_IDS, parseLook } from '../../app/engine/choices';
 import { LOOKS } from '../../app/engine/looks';
 import { bloomAt, captioned, faceAt, FILM_AT, headAt, joinAt, lateBloomAt, leapAt, nextPhase, OPENING, pairAt, raysAt, sceneAt, SPROUT_PAIRS, stemAt, STOP_SECONDS, STOPS, STORY_END } from '../../app/engine/timeline';
@@ -144,7 +144,7 @@ describe('caméra', () => {
     rig.flyTo({ ...FLOWER, yaw: -1 });
     rig.update(1 / 60);
     rig.flyBack();
-    for (let i = 0; i < 60 * FLIGHT_SECONDS + 2; i += 1) rig.update(1 / 60);
+    for (let i = 0; i < 60 * 3; i += 1) rig.update(1 / 60);
     for (const key of Object.keys(left) as (keyof Pose)[]) expect(rig.pose[key]).toBeCloseTo(left[key], 4);
   });
 

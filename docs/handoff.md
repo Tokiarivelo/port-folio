@@ -12,10 +12,12 @@
 - **Publication** (`modules/publication.ts`, `vercel.json`) : politique de sécurité dans chaque page, plan du site, licences. L'adresse est dans `app/data/site.ts`.
 - **Le moteur tourne dans un worker** (D40), dans la page là où le navigateur ne sait pas faire (`?fil=page` force ce cas).
 - L'arbre existe en cinq versions (`?version=1..5`), « Lucioles » par défaut.
+- **La plongée vers une fleur** (D62) : une fois arrivée, la caméra ne repart plus. `tests/unit/plunge.test.ts` la suit sur les cinq arbres. « Izi-R » et « Safe Driving », version 5, se voient de face (D63).
 - **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
 
 ## Contrôles du 29 décembre
 
+- **Les plongées (D62, D63)**, en rendu logiciel : `pnpm check`, `pnpm look` (25 vues, et `--fleurs` en versions 4 et 5, 28 sur 28), `pnpm visit` (sauf `langue` et `son`), `pnpm run access` (`fiche`, `parcours`, `versions`, `clavier`) passés. **Pas refait** : `pnpm firefox`, `pnpm webkit`, une vraie carte graphique, un vrai téléphone.
 - **Le film, posé sur `main`** : `pnpm check` (tests, poids), `pnpm visit` et `pnpm run access` en entier, `pnpm son`, 140 fleurs sur 140 au clic dans les cinq versions ; `pnpm mesure croissance` : 497 000 triangles et 92 appels au pire ; 195 Mo de mémoire vidéo. Moteur 231 Ko sur 235. **Pas refait** : `pnpm firefox`, `pnpm webkit`, un vrai téléphone, l'oreille.
 - **Le sol et le film ensemble**, sur une vraie carte : `pnpm check`, `pnpm look`, `pnpm visit`, `pnpm firefox`, `pnpm webkit` passés. Une boule blanche en `high`, venue des nouveaux pétales, a été corrigée (`flowers.ts`). JavaScript initial 89,1 Ko sur 90.
 - Les lignes suivantes datent d'avant le film.
@@ -35,12 +37,12 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 - Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
 - Le Chromium de contrôle joue dans une sortie simulée : avec celle de la machine, l'horloge du son reste figée.
 - Dans un script, `await __world.record(0)` avant toute capture. Téléphone par adb : fin de `.claude/skills/verify-scene/SKILL.md`.
-- Artefacts privés : « The World Tree » (`pnpm artefact`), « The World Tree, sol du récit » (essai du sol seul, sans le film), « Écoute du son » (`pnpm son`, `build/ecoute`).
+- Artefacts : « The World Tree » (`pnpm artefact`, public ; pas encore refait avec D62 et D63), et, privés, « The World Tree, essai des plongées », « The World Tree, sol du récit » (essai du sol seul, sans le film), « Écoute du son » (`pnpm son`, `build/ecoute`).
 - Refaire un arbre : `~/.venvs/bpy/bin/python scripts/blender/build_tree.py lucioles`, puis `node scripts/pack-tree.mjs build/lucioles.glb public/models/lucioles.glb`.
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D61. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D63. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
@@ -52,7 +54,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## En attente
 
-- « Izi-R » et « Safe Driving », version 5 : fiche ouverte, la fleur se voit presque de profil, le tronc est devant. À régler par leur ancrage (`build_tree.py`).
+- D'autres fleurs se voient encore de biais ou près du bois : « TikLivePro » et « Architecture » en version 4, « Architecture » et la maîtrise de physique en version 5. Même remède (`TURNED`, `build_tree.py`), en vérifiant que `plant` ne déplace rien.
 - Fluidité de Firefox et de WebKit : ils n'ont tourné qu'en rendu logiciel.
 - Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit.
 - Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.

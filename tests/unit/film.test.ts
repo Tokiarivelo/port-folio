@@ -1,8 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { NodeIO, type Mesh } from '@gltf-transform/core';
-import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { MeshoptDecoder } from 'meshoptimizer';
-import { BufferAttribute, BufferGeometry, Quaternion, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { flowers, journey } from '../../app/data/portfolio';
 import { along, createSpot, createTake, eyeOf, takeAt, type Spot } from '../../app/engine/chase';
@@ -13,35 +9,11 @@ import { atOnce } from '../../app/engine/pace';
 import { FILM_AT, FINALE_AT, sceneAt, stopAt, STOPS } from '../../app/engine/timeline';
 import { createBones } from '../../app/engine/views/bones';
 import { createFlowers } from '../../app/engine/views/flowers';
-import type { TreeModel } from '../../app/engine/views/tree';
+import { loadTree } from './orchard';
 
 const STEP = 1 / 12;
 const START = FILM_AT - 3.2;
 const END = FINALE_AT + 4.6;
-
-/** L'arbre tel que le site le reçoit, sans le dessiner. */
-async function load(file: string): Promise<TreeModel> {
-  await MeshoptDecoder.ready;
-  const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-  const root = (await io.readBinary(readFileSync(`public/models/${file}`))).getRoot();
-  const part = (name: string): BufferGeometry => {
-    const primitive = (root.listMeshes().find((mesh) => mesh.getName() === name) as Mesh).listPrimitives()[0]!;
-    const geometry = new BufferGeometry();
-    for (const key of primitive.listSemantics()) {
-      const accessor = primitive.getAttribute(key)!;
-      const values = Array.from({ length: accessor.getCount() }, (_, i) => accessor.getElement(i, [])).flat();
-      geometry.setAttribute(key.toLowerCase().replace(/^_/, ''), new BufferAttribute(new Float32Array(values), accessor.getElementSize()));
-    }
-    return geometry;
-  };
-  const wood = part('WT_Tree_Wood');
-  const nodes = root.listNodes();
-  return {
-    wood, woodLow: wood, twigs: part('WT_Tree_Twigs'), leaves: part('WT_Tree_Leaves'), lights: new BufferGeometry(),
-    scale: nodes.find((node) => node.getName() === 'WT_Tree_Wood')!.getScale()[0]!,
-    sockets: nodes.filter((node) => node.getName().startsWith('WT_Tree_FlowerSocket_')).map((node) => ({ position: new Vector3(...node.getTranslation()), turn: new Quaternion(...node.getRotation()), grow: Number(node.getExtras().grow) })),
-  };
-}
 
 const wide = createSpot();
 const wideAt = (time: number): Spot => {
@@ -56,7 +28,7 @@ describe.each(LOOKS.map((look) => ({ look, label: look.label })))('film des bran
   const frames: { readonly time: number; readonly eye: Vector3; readonly aim: Vector3; readonly gaze: Vector3; readonly far: number; readonly wood: number; readonly petal: number }[] = [];
 
   beforeAll(async () => {
-    const model = await load(look.tree);
+    const model = await loadTree(look.tree);
     const bones = createBones(model);
     actor = { follow: bones.follow, reach: bones.reach, road: bones.road, timber: bones.timber, grow: bones.pose };
     const seeds = flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined }));

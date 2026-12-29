@@ -46,6 +46,8 @@ paths:
 - Changer la taille d'une toile l'efface : le faire avant une attente (`warm`) montre un écran noir. Seul `fit()` le fait, juste avant de dessiner.
 - Le navigateur accepte des images d'avance tant qu'on lui en donne, puis tout se fige. `tick` attend la carte (`fenceSync`, `QUEUE`).
 - Une médiane d'images cache les gels. Juger sur la moyenne (`FrameGovernor`, `paceOf`).
+- Un cap se compare à un tour près. Finir un trajet au plus court, puis amortir vers la consigne brute, fait refaire à l'œil le tour de l'arbre : à l'arrivée, la pose **devient** la consigne (`CameraRig.update`).
+- Tourner un ancrage (`out`) change la part tournée vers le visiteur, donc la place d'autres fleurs (`plant`). Comparer les places avant et après.
 - Une fleur peut en cacher une autre : au clic, celle qui est sous le doigt et la plus proche de l'œil gagne (`pick`).
 - Un commentaire dans un shader est retiré à l'assemblage, sauf si sa ligne ferme la chaîne.
 - Comparer deux versions sur un téléphone : à tour de rôle, même arbre forcé (`?version=5`). Il chauffe, et la seconde mesure perd toujours.

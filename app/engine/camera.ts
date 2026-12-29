@@ -1,7 +1,7 @@
 /**
  * La caméra du visiteur. Tout est pur ou presque : `update(dt)` donne la même trajectoire à 30 et à 120 images/s,
  * car l'amorti est exponentiel exact et une plongée ne dépend que du temps écoulé.
- * Les poses sont en cylindrique autour du tronc : aller d'une fleur à l'autre contourne l'arbre au lieu de le traverser.
+ * Les poses sont en cylindrique autour du tronc : c'est ainsi que le visiteur tourne. Une plongée, elle, tourne autour de ce que l'œil regarde.
  */
 import { curve, smooth } from './timeline';
 
@@ -18,7 +18,9 @@ export interface Pose {
 }
 
 export const LIMITS = { near: 15, far: 76, low: 1.3, high: 24 } as const;
+/** Durée d'une plongée tout droit ; elle s'allonge avec le demi-tour à faire, pour que le regard ne file jamais. */
 export const FLIGHT_SECONDS = 1.4;
+const TURN_SECONDS = 0.45;
 /** L'axe autour duquel on tourne : sous la couronne penchée. */
 export const AXIS = { x: 1.3, z: 0 } as const;
 const EASE = 0.16;
@@ -27,18 +29,84 @@ const clamp = (x: number, low: number, high: number): number => Math.min(high, M
 const turnTo = (from: number, to: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const quint = (s: number): number => s ** 3 * (s * (s * 6 - 15) + 10);
 
-export function blend(a: Readonly<Pose>, b: Readonly<Pose>, s: number, out: Pose): Pose {
+/** Une pose vue de ce qu'elle regarde : cap, hauteur en radians, recul en mètres. */
+interface Aim { yaw: number; pitch: number; far: number }
+const [start, stop]: [Aim, Aim] = [{ yaw: 0, pitch: 0, far: 1 }, { yaw: 0, pitch: 0, far: 1 }];
+
+function aimOf({ yaw, reach, height, lookX, lookY, lookZ }: Readonly<Pose>, out: Aim): Aim {
+  const x = AXIS.x + Math.sin(yaw) * reach - lookX;
+  const y = height - lookY;
+  const z = AXIS.z + Math.cos(yaw) * reach - lookZ;
+  const flat = Math.hypot(x, z);
+  out.yaw = Math.atan2(x, z);
+  out.pitch = Math.atan2(y, flat);
+  out.far = Math.max(0.1, Math.hypot(flat, y));
+  return out;
+}
+
+/** Par où passer : l'angle que fait l'œil autour du sujet, puis ce qu'il prend de recul (en logarithme) et de hauteur à mi-chemin. */
+export interface Route { readonly turn: number; readonly away: number; readonly rise: number }
+
+/**
+ * Entre deux poses. Le point regardé glisse d'un sujet à l'autre, et l'œil tourne autour de lui : il ne dépasse jamais la fleur pour se
+ * retourner ensuite, même quand sa place est tout près du tronc.
+ */
+export function blend(a: Readonly<Pose>, b: Readonly<Pose>, { turn, away, rise }: Route, s: number, out: Pose): Pose {
   const e = quint(clamp(s, 0, 1));
-  const to = turnTo(a.yaw, b.yaw);
-  // Plus le détour est grand, plus la caméra s'écarte à mi-chemin : elle passe autour de la couronne.
-  const detour = Math.min(1, Math.abs(to - a.yaw) / 1.6) * Math.max(0, 19 - Math.min(a.reach, b.reach));
-  out.yaw = a.yaw + (to - a.yaw) * e;
-  out.reach = a.reach + (b.reach - a.reach) * e + detour * Math.sin(Math.PI * e);
-  out.height = a.height + (b.height - a.height) * e;
+  const from = aimOf(a, start);
+  const to = aimOf(b, stop);
+  const half = Math.sin(Math.PI * e);
+  const far = Math.exp(Math.log(from.far) + (Math.log(to.far) - Math.log(from.far)) * e + away * half);
+  const yaw = from.yaw + turn * e;
+  const pitch = from.pitch + (to.pitch - from.pitch) * e + rise * half;
   out.lookX = a.lookX + (b.lookX - a.lookX) * e;
   out.lookY = a.lookY + (b.lookY - a.lookY) * e;
   out.lookZ = a.lookZ + (b.lookZ - a.lookZ) * e;
+  const x = out.lookX + Math.sin(yaw) * Math.cos(pitch) * far - AXIS.x;
+  const z = out.lookZ + Math.cos(yaw) * Math.cos(pitch) * far - AXIS.z;
+  out.yaw = Math.atan2(x, z);
+  out.reach = Math.hypot(x, z);
+  out.height = Math.max(LIMITS.low, out.lookY + Math.sin(pitch) * far);
   return out;
+}
+
+/** Places de l'œil vérifiées le long d'un trajet. */
+const CHECKS = 26;
+
+/**
+ * Choisit le trajet : le plus court, sauf si du bois ou une fleur (`solid`) est sur le chemin de l'œil. Il recule alors davantage, monte, ou passe de l'autre côté.
+ */
+export function routeBetween(a: Readonly<Pose>, b: Readonly<Pose>, solid: readonly Blocker[] = []): Route {
+  const from = aimOf(a, start);
+  const short = turnTo(from.yaw, aimOf(b, stop).yaw) - from.yaw;
+  const middle = Math.sqrt(from.far * stop.far);
+  const travel = Math.hypot(b.lookX - a.lookX, b.lookY - a.lookY, b.lookZ - a.lookZ);
+  const need = Math.min(1, Math.abs(short) / 1.6 + travel / 14);
+  const at: Pose = { ...a };
+  let best: Route = { turn: short, away: 0, rise: 0 };
+  let least = Infinity;
+  for (const turn of Math.abs(short) > 1.7 ? [short, short - Math.sign(short) * Math.PI * 2] : [short]) {
+    for (const wide of [9, 12, 15, 19, 24]) for (const rise of [0, 0.3, -0.2, 0.6]) {
+      const route: Route = { turn, away: Math.max(0, Math.log(wide / middle)) * need, rise: rise * need };
+      let cost = 0.5 * (Math.abs(turn) - Math.abs(short)) + 0.03 * Math.abs(wide - 13) + 0.5 * Math.abs(rise);
+      for (let i = 1; i < CHECKS && cost < least; i += 1) {
+        // À pas égal de chemin, pas de temps : les bouts, que `quint` ralentit, seraient vérifiés dix fois.
+        blend(a, b, route, 0.12 + (0.76 * i) / CHECKS, at);
+        const x = AXIS.x + Math.sin(at.yaw) * at.reach;
+        const z = AXIS.z + Math.cos(at.yaw) * at.reach;
+        // Plus près de la fleur qu'à l'arrivée : il faudrait ensuite reculer.
+        cost += 0.5 * Math.max(0, 1 - Math.hypot(b.lookX - x, b.lookY - at.height, b.lookZ - z) / (0.95 * stop.far));
+        let gap = 1;
+        for (const [bx, by, bz, radius] of solid) {
+          const d = ((bx - x) ** 2 + (by - at.height) ** 2 + (bz - z) ** 2) / (radius + 0.5) ** 2;
+          if (d < gap) gap = d;
+        }
+        cost += 1.6 * (1 - gap);
+      }
+      if (cost < least) [least, best] = [cost, route];
+    }
+  }
+  return best;
 }
 
 export class CameraRig {
@@ -47,6 +115,8 @@ export class CameraRig {
   private readonly target: Pose;
   /** D'où l'on est parti : c'est là que ramène « Retour à l'arbre ». */
   private readonly kept: Pose;
+  private route: Route = { turn: 0, away: 0, rise: 0 };
+  private lasts = FLIGHT_SECONDS;
   private elapsed = FLIGHT_SECONDS;
   focused = false;
 
@@ -58,7 +128,12 @@ export class CameraRig {
   }
 
   get flying(): boolean {
-    return this.elapsed < FLIGHT_SECONDS;
+    return this.elapsed < this.lasts;
+  }
+
+  /** Avancée de la plongée, de 0 à 1, avec la même douceur qu'elle. */
+  get progress(): number {
+    return quint(clamp(this.elapsed / this.lasts, 0, 1));
   }
 
   /** Fait tourner, monter ou approcher. Prend la main à tout moment, même en pleine plongée. */
@@ -66,41 +141,46 @@ export class CameraRig {
     if (this.focused) return;
     if (this.flying) {
       Object.assign(this.target, this.pose);
-      this.elapsed = FLIGHT_SECONDS;
+      this.elapsed = this.lasts;
     }
     this.target.yaw += yaw;
     this.target.reach = clamp(this.target.reach * zoom, LIMITS.near, LIMITS.far);
     this.target.height = clamp(this.target.height + height, LIMITS.low, LIMITS.high);
   }
 
-  flyTo(pose: Readonly<Pose>): void {
+  /** `solid` : ce que l'œil doit contourner en chemin. */
+  flyTo(pose: Readonly<Pose>, solid?: readonly Blocker[]): void {
     if (!this.focused && !this.flying) Object.assign(this.kept, this.target);
     this.focused = true;
-    this.depart(pose);
+    this.depart(pose, solid);
   }
 
-  flyBack(): void {
+  flyBack(solid?: readonly Blocker[]): void {
     if (!this.focused) return;
     this.focused = false;
-    this.depart(this.kept);
+    this.depart(this.kept, solid);
   }
 
-  private depart(pose: Readonly<Pose>): void {
+  private depart(pose: Readonly<Pose>, solid?: readonly Blocker[]): void {
     Object.assign(this.from, this.pose);
     Object.assign(this.target, pose);
+    this.route = routeBetween(this.from, this.target, solid);
+    this.lasts = FLIGHT_SECONDS + TURN_SECONDS * Math.max(0, Math.abs(this.route.turn) - 0.6);
     this.elapsed = 0;
   }
 
   /** Sans mouvement : la pose d'arrivée tout de suite (mouvement réduit, arrivée directe, images de contrôle). */
   settle(): void {
-    this.elapsed = FLIGHT_SECONDS;
+    this.elapsed = this.lasts;
     Object.assign(this.pose, this.target);
   }
 
   update(dt: number): void {
     if (this.flying) {
-      this.elapsed = Math.min(FLIGHT_SECONDS, this.elapsed + dt);
-      blend(this.from, this.target, this.elapsed / FLIGHT_SECONDS, this.pose);
+      this.elapsed = Math.min(this.lasts, this.elapsed + dt);
+      // Arrivée : la pose voulue, au cap près. Un tour d'écart entre les deux, et l'amorti qui suit ferait refaire à l'œil le tour de l'arbre.
+      if (this.flying) blend(this.from, this.target, this.route, this.elapsed / this.lasts, this.pose);
+      else Object.assign(this.pose, this.target);
       return;
     }
     const k = 1 - Math.exp(-dt / EASE);
@@ -146,6 +226,23 @@ export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], 
   return {
     yaw: Math.atan2(best.ex - AXIS.x, best.ez - AXIS.z), reach: Math.hypot(best.ex - AXIS.x, best.ez - AXIS.z), height: best.ey, lookX: x, lookY: y, lookZ: z,
   };
+}
+
+/** Recul face à une fleur, en mètres. */
+const CLOSE = 4.7;
+/** Ce que coûte de ne pas voir la corolle : sans lui, une fleur entourée de feuilles se présentait par la tranche. */
+const FACING = 0.9;
+/** Rayon qui cache, en mètres : une grappe de feuilles, un point du bois. */
+export const LEAF_RADIUS = 0.85;
+export const WOOD_RADIUS = 0.55;
+
+interface Bloom { readonly at: { readonly x: number; readonly y: number; readonly z: number }; readonly out: { readonly x: number; readonly y: number; readonly z: number }; readonly size: number }
+
+/** La place devant une fleur ouverte, parmi les autres : de plus loin si elle est grande. */
+export function portrait(flower: Bloom, flowers: readonly Bloom[], blockers: readonly Blocker[]): Pose {
+  const others = flowers.filter((one) => one !== flower).map(({ at, out, size }): Blocker => [at.x + out.x * size * 0.4, at.y + out.y * size * 0.4, at.z + out.z * size * 0.4, size]);
+  const { at, out, size } = flower;
+  return viewOf([at.x, at.y, at.z], [out.x, out.y, out.z], [...blockers, ...others], CLOSE * (0.6 + 0.55 * size), FACING);
 }
 
 /** Texte à gauche du décor, ou dessous ? Le même critère que la mise en page : `(max-aspect-ratio: 23/20), (max-width: 34.99rem)`. */

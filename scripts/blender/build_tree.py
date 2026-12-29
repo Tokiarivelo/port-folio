@@ -732,6 +732,9 @@ leaf_tree = cKDTree(leaves)
 #: D'où le visiteur peut regarder (phase 7) : 24 caps, deux hauteurs, à 28 m.
 EYES = [np.array([1.2 + np.cos(a) * 28, y, np.sin(a) * 28]) for a in np.arange(24) / 24 * 2 * np.pi for y in (3.0, 9.0)]
 FRONT = np.array([1.2, 3.0, 40.0])
+#: Ancrages tournés à la main (numéro, puis cap de la fleur). Au bord du nuage, la feuille regardait le bois : la caméra ne trouvait de place que de profil.
+#: Le site range les fleurs selon la part de `out` tournée vers le visiteur (z) : la changer beaucoup en déplacerait d'autres (`plant`, flowers.ts).
+TURNED = {'lucioles': {15: (-0.88, 0.36, -0.30), 25: (0.94, -0.15, 0.34)}}.get(SHEET, {})
 
 
 def sees(eye, point):
@@ -770,6 +773,8 @@ def sockets():
     log(f'{FLOWERS} ancrages, {int(front[chosen].sum())} visibles de face, écart {gap:.1f} m')
     # Vers le dehors, et un peu vers le visiteur pour celles qu'il voit d'abord : une fleur se regarde de face.
     out = unit(leaf_out[outer][chosen] + np.where(front[chosen], 0.75, 0.0)[:, None] * [0, 0.1, 1])
+    for number, way in TURNED.items():
+        out[number - 1] = unit(np.array(way))
     return p[chosen], out, leaf_grow[outer][chosen]
 
 
