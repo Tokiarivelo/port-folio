@@ -23,7 +23,7 @@ description: Travailler le paysage nocturne de The World Tree (ciel, lune, nuage
 - **Herbe** : touffes et vides, jamais un gazon. Plus haute au centre des touffes. Vent faible.
 - **Collines** : une lisière irrégulière, le pied dissous dans la brume, la crête nette.
 - **Brume** : basse, lente, jamais devant le texte ni devant une fleur.
-- **Ruines** (phase 9) : une arche et quelques fûts à demi enfouis, mousse sur le dessus. Elles racontent l'âge du lieu, sans rivaliser avec l'arbre.
-- **Caustiques** (phase 9) : seulement sur les pierres et racines immergées près de la rive.
+- **Ruines** (`views/ruins.ts`, place par version dans `looks.ts`) : une arche et quelques fûts à demi enfouis, mousse sur le dessus. Elles racontent l'âge du lieu, sans rivaliser avec l'arbre.
+- **Caustiques** (`shallows.ts`) : seulement sur les pierres et racines immergées près de la rive.
 
 Vérifier avec le skill `verify-scene`.

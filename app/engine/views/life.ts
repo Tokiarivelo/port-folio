@@ -1,9 +1,9 @@
 /** Ce qui bouge au-dessus de l'île : herbe, lucioles, brume, et la lumière d'or du pied. Tout le mouvement est dans les shaders. */
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry,
-  PointLight, Points, ShaderMaterial, type Material, type Vector3,
+  PointLight, Points, ShaderMaterial, Vector4, type Material, type Vector3,
 } from 'three';
-import { ADDITIVE_OUTPUT_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
+import { ADDITIVE_OUTPUT_GLSL, CALM, MOON_DIR, NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { stream, uniform } from '../prng';
 import { SEED_AT } from './seed';
@@ -129,10 +129,19 @@ void main() {
   return { object: mesh, update: (now) => { time.value = now; }, grow: (value) => { growth.value = value; }, wave: (seconds) => { wave.value = seconds; }, dispose: () => disposeAll([mesh]) };
 }
 
+export interface FirefliesView extends View {
+  /** Ce qui les attire, et de combien (0 à 1). */
+  lure(at: Vector3, amount: number): void;
+}
+
+/** Lucioles que chaque fleur survolée attire, quel que soit le palier. */
+const SWARM = 16;
+
 /** Points animés par le GPU ; aucune vraie lumière par luciole. */
 /** `calm` : une seule couleur, et l'essaim monte jusqu'à la couronne. */
-export function createFireflies(count: number, calm: boolean, lake: number): View {
+export function createFireflies(count: number, calm: boolean, lake: number): FirefliesView {
   const time: Time = { value: 0 };
+  const lure = { value: new Vector4(0, 0, 0, 0) };
   const rng = stream(WORLD_SEED, 'lucioles');
   const position = new Float32Array(count * 3);
   const look = new Float32Array(count * 3); // phase, taille, teinte
@@ -147,17 +156,23 @@ export function createFireflies(count: number, calm: boolean, lake: number): Vie
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { uTime: time, uScale: { value: 1 }, uCool: { value: calm ? 0 : 1 }, uLake: { value: lake } },
-    vertexShader: `uniform float uTime, uScale, uCool, uLake; attribute vec3 look; varying vec3 vColor;
+    uniforms: { uTime: time, uLure: lure, uShare: { value: SWARM / count }, uScale: { value: 1 }, uCool: { value: calm ? 0 : 1 }, uLake: { value: lake } },
+    vertexShader: `uniform float uTime, uScale, uCool, uLake; uniform float uShare; uniform vec4 uLure; attribute vec3 look; varying vec3 vColor;
 void main() {
   float t = uTime * 0.22 + look.x;
   vec3 at = position + vec3(sin(t * 1.3) + 0.5 * sin(t * 2.9), 0.45 * sin(t * 1.9 + 1.0), cos(t * 1.1) + 0.5 * cos(t * 2.3)) * 1.1;
   at.y = max(at.y, uLake + 0.2);
+  // Quelques-unes quittent leur ronde et viennent tourner autour de la fleur, chacune à son heure ; les autres n'ont rien vu.
+  float a = uTime * (0.5 + 0.5 * look.z) + look.x * 7.0, r = 0.85 + 0.75 * fract(look.x * 3.7);
+  vec3 round = uLure.xyz + r * vec3(cos(a) * 0.95, 0.55 * sin(a * 1.3 + look.x) + 0.1, sin(a));
+  float drawn = step(fract(look.x * 13.7), uShare) * smoothstep(0.6 * fract(look.x * 1.9), 1.0, uLure.w);
+  at = mix(at, round, drawn);
   float pulse = smoothstep(-0.35, 0.9, sin(uTime * 0.9 + look.x * 7.0));
+  pulse = mix(pulse, 0.55 + 0.45 * pulse, drawn);
   vColor = mix(vec3(1.0, 0.62, 0.20), vec3(0.45, 0.95, 0.90), step(0.82, look.z) * uCool) * pulse;
   vec4 view = modelViewMatrix * vec4(at, 1.0);
   gl_Position = projectionMatrix * view;
-  gl_PointSize = clamp(uScale * 0.30 * look.y / -view.z, 2.0, 46.0);
+  gl_PointSize = clamp(uScale * 0.30 * look.y * (1.0 + 0.7 * drawn) / -view.z, 2.0, 46.0);
 }`,
     fragmentShader: `varying vec3 vColor;
 void main() {
@@ -174,37 +189,71 @@ void main() {
     material.uniforms.uScale!.value = height * camera.projectionMatrix.elements[5]! * 0.5;
     material.uniformsNeedUpdate = true;
   };
-  return { object: points, update: (now) => { time.value = now; }, dispose: () => disposeAll([points]) };
+  return {
+    object: points,
+    update: (now) => { time.value = now; },
+    lure: ({ x, y, z }, amount) => { lure.value.set(x, y, z, amount); },
+    dispose: () => disposeAll([points]),
+  };
+}
+
+export interface MistView extends View {
+  /** L'arbre pousse, la brume se lève : d'abord une nappe épaisse au ras de l'eau, puis des bancs clairs. */
+  grow(value: number): void;
 }
 
 /** Quelques nappes basses et larges : la brume du lac, sans volume calculé. */
-export function createMist(count: number): View {
+export function createMist(count: number, lake: number): MistView {
   const time: Time = { value: 0 };
+  const growth = { value: 1 };
   const rng = stream(WORLD_SEED, 'brume');
   const geometry = new PlaneGeometry(1, 1);
-  const material = new ShaderMaterial({
+  /** `strength` : opacité, une expression de `uGrowth`. Au ras de l'eau la nappe s'efface, sinon le lac la coupe d'un trait. */
+  const sheets = (strength: string): ShaderMaterial => new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { uTime: time },
-    vertexShader: 'varying vec2 vAt; varying vec3 vWorld; void main() { vAt = uv; vec4 at = modelMatrix * vec4(position, 1.0); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }',
-    fragmentShader: `${NOISE_GLSL} uniform float uTime; varying vec2 vAt; varying vec3 vWorld;
+    uniforms: { uTime: time, uGrowth: growth, uLake: { value: lake }, uCalm: CALM },
+    vertexShader: 'uniform float uGrowth, uLake; varying vec2 vAt; varying vec3 vWorld; void main() { vAt = uv; vec4 at = modelMatrix * vec4(position, 1.0); at.y = uLake + (at.y - uLake) * mix(0.55, 1.0, uGrowth); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }',
+    fragmentShader: `${NOISE_GLSL} uniform float uTime, uGrowth, uLake, uCalm; varying vec2 vAt; varying vec3 vWorld;
 void main() {
-  float edge = smoothstep(0.0, 0.32, vAt.x) * smoothstep(1.0, 0.68, vAt.x) * smoothstep(0.0, 0.22, vAt.y) * smoothstep(1.0, 0.25, vAt.y);
+  float edge = smoothstep(0.0, 0.32, vAt.x) * smoothstep(1.0, 0.68, vAt.x) * smoothstep(0.0, 0.22, vAt.y) * smoothstep(1.0, 0.25, vAt.y) * smoothstep(0.0, 0.7, vWorld.y - uLake);
   float body = wtFbm(vec2(vWorld.x * 0.055 + uTime * 0.035, vWorld.y * 0.42 + vWorld.z)) * wtFbm(vec2(vWorld.x * 0.13 - uTime * 0.02, vWorld.y * 0.7 - vWorld.z));
-  gl_FragColor = vec4(vec3(0.085, 0.140, 0.195), edge * smoothstep(0.10, 0.42, body) * 0.50);
+  gl_FragColor = vec4(mix(vec3(0.085, 0.140, 0.195), vec3(0.030, 0.155, 0.175), uCalm), edge * smoothstep(0.10 * uGrowth, 0.42, body) * ${strength});
   ${OUTPUT}
 }`,
   });
+  const material = sheets('mix(0.88, 0.50, uGrowth)');
   const object = new Group();
   for (let i = 0; i < count; i += 1) {
     const sheet = new Mesh(geometry, material);
     const width = uniform(rng, 60, 110);
     sheet.scale.set(width, uniform(rng, 3.5, 7), 1);
-    sheet.position.set(uniform(rng, -34, 34), sheet.scale.y * 0.42 - 0.6, -18 - i * uniform(rng, 9, 13));
+    sheet.position.set(uniform(rng, -34, 34), lake + sheet.scale.y * 0.42 - 0.6, -18 - i * uniform(rng, 9, 13));
     sheet.layers.set(NOT_MIRRORED);
     object.add(sheet);
   }
-  return { object, update: (now) => { time.value = now; }, dispose: () => disposeAll([{ geometry, material }]) };
+  // Celles-ci n'existent qu'au début : elles cachent le large derrière la noix, et se dissipent.
+  const veil = sheets('0.95 * smoothstep(0.75, 0.0, uGrowth)');
+  const low = [-6.5, -11].map((z, i) => {
+    const sheet = new Mesh(geometry, veil);
+    sheet.scale.set(46, 3.4 + i, 1);
+    sheet.position.set(i ? 5 : -4, lake + 1.6, z);
+    sheet.layers.set(NOT_MIRRORED);
+    object.add(sheet);
+    return sheet;
+  });
+  return {
+    object,
+    update: (now) => { time.value = now; },
+    grow: (value) => {
+      growth.value = value;
+      for (const sheet of low) sheet.visible = value < 0.75;
+    },
+    dispose: () => {
+      disposeAll([{ geometry, material }]);
+      veil.dispose();
+    },
+  };
 }
 
 export interface GlowView extends View {

@@ -8,8 +8,9 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { NOISE_GLSL } from '../air';
+import { CALM, NOISE_GLSL } from '../air';
 import { groundHeight } from '../island';
+import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
 import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { TierSettings } from '../quality';
 import type { Look } from '../looks';
@@ -85,13 +86,13 @@ const TILE = 1 / 1.1;
 function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms & BoneUniforms): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, life, { uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
+    Object.assign(shader.uniforms, life, SHALLOWS_UNIFORMS, { uCalm: CALM, uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
     shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
 vec3 wtNow = wtBone(wtAxis, vThick);
 vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
-    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}\n${shader.fragmentShader}`
+    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}${SHALLOWS_GLSL}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `
 vec3 wtN = normalize(vUp), wtT = normalize(vFlow - wtN * dot(vFlow, wtN) + 1e-5), wtB = cross(wtT, wtN);
 float wtLong = vGrow.y * 40.0 * ${TILE.toFixed(4)};
@@ -111,7 +112,7 @@ wtWood = mix(wtWood, wtWood * vec3(0.80, 0.92, 1.10) + 0.012, smoothstep(0.45, 0
 float wtShade = dot(wtN, normalize(vec3(-0.35, 0.0, 0.9))) * 0.5 + 0.5;
 float wtMossy = smoothstep(0.52, 0.86, wtN.y * 0.42 + wtShade * 0.20 + wtLarge * 0.62 + (1.0 - wtHigh) * 0.12) * smoothstep(9.5, 4.0, vAt.y) * smoothstep(0.12, 0.5, vAt.y);
 vec3 wtMoss = mix(vec3(0.012, 0.034, 0.015), vec3(0.026, 0.070, 0.028), wtFine * 0.8 + 0.3 * wtHigh);
-float wtWet = 1.0 - smoothstep(0.02, 0.42, vAt.y);
+float wtWet = 1.0 - smoothstep(0.02, 0.42, vAt.y - uLake);
 float wtShut = min(wtCave, 1.0) * mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z));
 float wtDead = 0.0;
 ${look.deadwood ? `// Bois mort : les branches nues (longueur au-delà de 27 m), et une bande qui tourne autour du tronc. Fibres longues, gris d'argent.
@@ -165,7 +166,9 @@ float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0), wtRise = 0.55 + 0.45 *
 totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}
 ${look.grain ? 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.76, 0.62) * (0.07 + 0.46 * pow(max(dot(wtN, normalize(vec3(0.45, 0.35, 0.8))), 0.0), 1.5)); // tout un essaim éclaire le tronc de face' : ''}
 // La lueur des braises de la couronne, cuite dans le modèle : trois cents lumières pour le prix d'une addition.
-totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);`);
+totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);
+totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * wtN.y) * 7.0;`)
+      .replace('#include <opaque_fragment>', 'outgoingLight *= wtDrown(vAt);\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => `wt-ecorce-${look.id}`;
   return material;

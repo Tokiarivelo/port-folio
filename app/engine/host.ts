@@ -8,14 +8,18 @@ import {
 } from 'three';
 import { bakeSky, CALM, loadClouds, MOOD, MOON_DIR } from './air';
 import { bakeBark, loadBark } from './bark';
-import { AXIS, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
+import { AXIS, besideText, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
 import { WORLD_SEED } from './island';
 import { lookOf, type LookId } from './looks';
 import type { Post } from './post';
 import { FrameGovernor, lighter, TIER_SETTINGS, tierForDevice, type Load, type Tier } from './quality';
 import { nextPhase, sceneAt, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
-import { createFireflies, createGlow, createGrass, createMist } from './views/life';
+import { CAUSTICS, LAKE } from './shallows';
+import { createFireflies, createGlow, createGrass, createMist, type FirefliesView, type MistView } from './views/life';
+import { createRays, raysThrough, type RaysView } from './views/rays';
+import { createRuins } from './views/ruins';
+import { createUndergrowth, type UndergrowthView } from './views/undergrowth';
 import { createSeed, SEED_AT } from './views/seed';
 import { createLand } from './views/land';
 import { createSprout, type SproutView } from './views/sprout';
@@ -159,7 +163,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   let tree: TreeModel | null = firstTree;
   let flowers: FlowersView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
-  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders> } | null = null;
+  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView; mist: MistView | null } | null = null;
+  let fireflies: FirefliesView | null = null;
+  /** Ce qui attire les lucioles : la dernière fleur survolée ou choisie, et de combien, sans à-coup. */
+  const lure = { at: new Vector3(), now: 0, to: 0 };
   /** Centres des grappes et points du bois : ce qui peut cacher une fleur. */
   let blockers: Blocker[] = [];
   let bark: WebGLRenderTarget | null = null;
@@ -211,6 +218,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     if (!focused) rig.settle();
     reach = wanted;
     water?.resize(width, height);
+    grown?.undergrowth.frame(wanted, !besideText(width, height));
   }
 
   /** Le texte occupe la gauche sur grand écran, le bas sur téléphone : le sujet se décale à l'opposé, un peu plus face à une fleur. */
@@ -257,6 +265,9 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown.grass.grow(growth);
     grown.grass.wave(storyTime < STORY_END ? frame.dust : -1);
     grown.wonders.grow(growth);
+    grown.undergrowth.grow(growth);
+    grown.rays.grow(growth);
+    grown.mist?.grow(growth);
     grown.glow.follow(tree ? frame.seedLift : 0, growth, tree ? frame.seed : 1);
     const shown = tree ? frame : sceneAt(WAITING);
     grown.seed.tell(shown);
@@ -295,7 +306,13 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     const known = flowers?.anchors as readonly { id: string }[] | undefined;
     const of = new Map(options.flowers.map((flower) => [flower.id, flower.category]));
     flowers?.mark(lit.id ?? focused, focused && !lit.id ? (id) => id === focused : category && known ? (id) => of.get(id) === category : null);
+    const wanted = flowers?.anchors.find(({ id }) => id === (lit.id ?? focused));
+    // Une lueur déjà partie vers une fleur la quitte avant d'aller à la suivante, sinon l'essaim se téléporte.
+    if (wanted && (lure.now < 0.05 || still)) lure.at.copy(wanted.at).addScaledVector(wanted.out, 0.3);
+    lure.to = wanted && lure.at.distanceTo(wanted.at) < 1 ? 1 : 0;
     if (still) {
+      lure.now = lure.to;
+      fireflies?.lure(lure.at, lure.now);
       flowers?.ease(9);
       draw(clock);
     }
@@ -345,6 +362,11 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     const toNear = rig.focused ? 1 : 0;
     if (near !== toNear) near = Math.abs(toNear - near) < 0.002 ? toNear : near + (toNear - near) * (1 - Math.exp(-dt / 0.32));
     flowers?.ease(dt);
+    if (lure.now !== lure.to) {
+      lure.now = Math.abs(lure.to - lure.now) < 0.004 ? lure.to : lure.now + (lure.to - lure.now) * (1 - Math.exp(-dt / 0.9));
+      fireflies?.lure(lure.at, lure.now);
+      if (lure.now < 0.05 && !lure.to) attend();
+    }
     draw(clock);
     if (delta < 500) frameMs += (delta - frameMs) * 0.08;
     if (!locked && options.at === undefined && governor.frame(delta) === 'lower') {
@@ -372,6 +394,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     }
     views = [];
     grown = null;
+    fireflies = null;
     flowers = null;
     water = null;
     environment?.dispose();
@@ -391,7 +414,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     clear();
     MOOD.value = look.mood;
     CALM.value = look.calm ? 1 : 0;
-    lake = look.lake ?? 0;
+    lake = LAKE.value = look.lake ?? 0;
+    CAUSTICS.value = settings.caustics ? 1 : 0;
     moonlight.color.copy(new Color(0xa9c8e8)).lerp(new Color(0xffe2c4), look.mood * 0.55);
     moonlight.intensity = look.calm ? 1.5 : 2.7;
     moonlight.castShadow = tree !== null && settings.shadow > 0;
@@ -410,17 +434,20 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     if (tree) bark = bakeBark(renderer, relief, 1024);
     grown = {
       tree: tree && bark && createTree(tree, bark.texture, settings, look), seed: createSeed(), sprout: createSprout(), glow: createGlow(), wonders: createWonders(tree !== null, look.calm ?? false),
+      undergrowth: createUndergrowth(settings, look), rays: createRays(tree ? raysThrough(leafCentres(tree), settings.rays) : [], look.rays, lake), mist: settings.mist ? createMist(settings.mist, lake) : null,
       grass: createGrass(Math.round(settings.grass * (look.grass ?? 1)), tree && leafCentres(tree)),
     };
-    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false), water, grown.grass, grown.glow, createFireflies(settings.fireflies, look.calm ?? false, lake), grown.wonders, grown.seed, grown.sprout];
+    fireflies = createFireflies(settings.fireflies, look.calm ?? false, lake);
+    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false, lake), water, grown.grass, grown.undergrowth, grown.rays, grown.glow, fireflies, grown.wonders, grown.seed, grown.sprout];
     if (grown.tree) views.push(grown.tree);
     if (tree) {
       flowers = createFlowers(options.flowers, tree.sockets, look.flower);
       views.push(flowers);
     }
+    if (settings.ruins) views.push(createRuins(look));
+    if (grown.mist) views.push(grown.mist);
     shadowAt = -1;
     tellStory();
-    if (settings.mist) views.push(createMist(settings.mist));
     for (const view of views) scene.add(view.object);
     if (bloom) post = bloom.createComposer(renderer, scene, camera, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }), new Vector2(1, 1));
     resize();

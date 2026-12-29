@@ -12,7 +12,7 @@ import { NOT_MIRRORED, type View } from './view';
 const OUTPUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
 /** Cap (0 = droit derrière l'arbre, positif à droite), distance, altitude, rayon. */
 const ISLES = [[-0.46, 300, 62, 25], [0.262, 230, 50, 15], [-0.215, 420, 58, 17], [0.375, 330, 38, 16], [1.6, 240, 50, 26], [-1.7, 240, 46, 24]] as const;
-const AROUND = 96;
+const AROUND = 64;
 const DOWN = 18;
 
 function isles(): { rock: BufferGeometry; falls: BufferGeometry } {

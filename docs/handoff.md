@@ -1,14 +1,15 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 8 faites. Prochaine : **phase 9, le monde** (`docs/phases/09-monde.md`).
+**29 décembre 2026.** Phases 0 à 9 faites. Prochaine : **phase 10, l'image finale** (`docs/phases/10-image-finale.md`).
 
 ## État
 
 - L'arbre existe en cinq versions (`app/engine/looks.ts`), choisies dans les réglages ou par `?version=1..5`. **Version 5, « Lucioles », par défaut.** 29 fleurs, une par entrée du portfolio.
 - Croissance de 20 s, celle d'une vraie plante. **Le cocon est maintenant un volume creux** (`views/seed.ts`) : il se fend du haut, la crosse sort d'entre ses deux valves, qui se couchent puis rentrent sous terre.
+- **Le monde** (phase 9) : ruines (`views/ruins.ts`), eau claire et caustiques près de la rive (`shallows.ts`), rayons de lune (`views/rays.ts`), fougères, fleurs sauvages et roseaux (`views/undergrowth.ts`), lucioles attirées et brume qui se lève (`views/life.ts`). Place des ruines, force des rayons et densité des plantes : par version dans `looks.ts`. Tout se coupe dans `TIER_SETTINGS`.
 - **Almanach** : fiche à double filet d'or avec la planche de l'espèce ; sur téléphone, une feuille à trois hauteurs ; réglages derrière un seul bouton ; graine de chargement ; invitation à la première visite ; transitions de page.
 - Contrôles passés le 29 décembre : `pnpm check` ; `pnpm access`, sept écrans et le clavier ; `pnpm visit` ; `pnpm look`, 16 vues regardées.
-- JavaScript initial 82,8 Ko sur 90 ; moteur 205,6 sur 230. La vue la plus lourde est la version 2 en `high` : 76 appels, 489 000 triangles.
+- JavaScript initial 83,0 Ko sur 90 ; moteur 213,4 sur 230. La vue la plus lourde est la version 2 en `high` : 83 appels, 493 000 triangles. Il ne reste presque rien pour un nouvel objet.
 
 ## Téléphone d'abord
 
@@ -28,18 +29,18 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D30. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D34. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
-1. Phase 9, tâche 1.
+1. Phase 10, tâche 1 : comparer PBR Neutral et AgX sur cinq vues.
 2. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
 ## En attente
 
 - **Jamais essayé sur un vrai téléphone**, ni sur une vraie carte graphique, ni dans Firefox ou Safari. Coins creusés (`corner-shape`) et transitions : là où ils manquent, coins droits et changement simple.
 - Un passage avec un vrai lecteur d'écran (`docs/accessibilite.md`).
-- `references/interface/almanach-panneaux-jeu.jpeg` n'est pas dans le dépôt : la fiche n'a pas été comparée à ce modèle.
+- `references/interface/` et `references/environnement/` ne sont pas dans le dépôt : ni la fiche ni les ruines n'ont été comparées à ces modèles.
 - Vers 2 s du récit, le sol tout près de la caméra montre des taches très sombres. Le texte les couvre sur téléphone.
 - Palier `high` pendant la croissance : 653 000 triangles sur les images où l'ombre se redessine, budget 500 000. Pour la phase 11.
 - Choix de la version à garder par défaut, et relecture du contenu (`app/data/portfolio.ts`).

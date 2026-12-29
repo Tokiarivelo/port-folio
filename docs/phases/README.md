@@ -13,8 +13,8 @@ Une phase = un résultat qu'on peut ouvrir et montrer. On ne commence la suivant
 | [6. La croissance](06-croissance.md) | De la noix qui tombe à l'arbre en fleurs, 20 s | 4, 5 | Faite |
 | [7. La caméra](07-camera.md) | Tourner autour, plonger vers une fleur, revenir | 5 | Faite |
 | [8. L'almanach](08-interface.md) | Panneaux, chargement, navigation, clavier | 7 | Faite, reste un vrai lecteur d'écran |
-| [9. Le monde](09-monde.md) | Ruines, racines dans l'eau, caustiques, rayons de lune | 4 | **La prochaine** |
-| [10. L'image finale](10-image-finale.md) | Étalonnage, courbe, halos, pollen | 6, 9 | |
+| [9. Le monde](09-monde.md) | Ruines, racines dans l'eau, caustiques, rayons de lune | 4 | Faite |
+| [10. L'image finale](10-image-finale.md) | Étalonnage, courbe, halos, pollen | 6, 9 | **La prochaine** |
 | [11. Performance](11-performance.md) | Budgets tenus sur de vrais appareils | 10 | |
 | [12. Le son](12-son.md) | Ambiance, croissance, fleurs (facultatif) | 6 | |
 | [13. Publication](13-publication.md) | Le site en ligne | 8, 11 | |
