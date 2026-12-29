@@ -1,121 +1,196 @@
 // Se comporte comme un visiteur sur le site produit et vérifie ce qui casse sans bruit : mémoire, pause, navigation, perte du GPU.
-//   pnpm visit            site produit        pnpm visit http://localhost:3000   serveur de développement
-import { launch } from './browser.mjs';
+//   pnpm visit                     tout, deux parties à la fois
+//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard
+//   pnpm visit http://localhost:3000   serveur de développement
+import { inWorker, launch } from './browser.mjs';
 import { serve } from './serve.mjs';
 
-const url = process.argv[2];
+const args = process.argv.slice(2);
+const url = args.find((arg) => arg.startsWith('http'));
+const PARTS = { qualite, parcours, versions, retard };
+const wanted = args.filter((arg) => arg !== url);
+const unknown = wanted.filter((name) => !PARTS[name]);
+if (unknown.length) throw new Error(`Partie inconnue : ${unknown.join(', ')}. Choix : ${Object.keys(PARTS).join(', ')}`);
+
 const server = url ? null : await serve('.output/public', 0);
 const base = url ?? `http://127.0.0.1:${server.address().port}`;
 const browser = await launch();
-const page = await (await browser.newContext({ viewport: { width: 880, height: 550 } })).newPage(); // petit : on compte la mémoire, pas les pixels
-const errors = [];
-page.on('pageerror', (error) => errors.push(error.message));
-page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
 let failed = false;
 const check = (name, ok, detail = '') => {
   failed ||= !ok;
   console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${name}${detail && ` (${detail})`}`);
 };
-const stats = () => page.evaluate(() => window.__world.stats());
-/** Une durée fixe mesurerait la machine : on attend des images dessinées, donc des textures envoyées au GPU. */
-const frames = (count) => page.evaluate((left) => new Promise((done) => {
-  const step = () => { left -= 1; if (left < 0) done(); else requestAnimationFrame(step); };
-  step();
-}), count);
-const moves = async () => {
+const appears = (locator, timeout = 8000) => locator.waitFor({ timeout }).then(() => true, () => false);
+
+/** Un visiteur neuf. Palier léger : sans carte graphique, une image en palier haut prend deux secondes et fausse la durée mesurée. */
+async function arrive(width, height, before) {
+  const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await before?.(page);
+  await page.goto(`${base}/?qualite=performance`);
+  return { page, errors, set: (name, value) => page.locator(`input[name="${name}"][value="${value}"]`).check() };
+}
+const stats = (page) => page.evaluate(() => window.__world.stats());
+/** Une durée fixe mesurerait la machine : on attend des images dessinées (trois), donc des textures envoyées au GPU. */
+const frames = (page) => page.evaluate(() => window.__world.record(0));
+const moves = async (page) => {
   const before = await page.screenshot();
   await page.waitForTimeout(500);
+  await frames(page); // immobile, il répond aussitôt
   return !before.equals(await page.screenshot());
 };
+/** Passe le récit et ouvre les réglages. Petite fenêtre : ces parties comptent la mémoire, pas les pixels. */
+async function settle() {
+  const visitor = await arrive(320, 240);
+  await visitor.page.getByRole('button', { name: 'Passer' }).click({ timeout: 30000 });
+  await visitor.page.getByRole('button', { name: 'Réglages' }).click({ timeout: 10000 });
+  return visitor;
+}
 
-// Palier léger au départ : sans carte graphique, une image en palier haut prend deux secondes et fausse la durée mesurée.
-await page.goto(`${base}/?qualite=performance`);
-const waiting = () => page.evaluate(() => getComputedStyle(document.querySelector('.stage')).backgroundImage);
-check('première visite : l’image d’attente est l’île nue, pas l’arbre adulte', (await waiting()).includes('aube.webp'));
-await page.waitForFunction(() => window.__world, null, { timeout: 30000 });
+async function parcours() {
+  // Le contexte graphique du décor, pour le lui retirer plus loin : le dernier créé, après celui de l'essai.
+  const { page, errors } = await arrive(880, 550, (fresh) => inWorker(fresh, () => {
+    const real = OffscreenCanvas.prototype.getContext;
+    OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
+      const context = real.call(this, kind, ...rest);
+      if (kind === 'webgl2') self.__gl = context;
+      return context;
+    };
+  }));
+  const waiting = () => page.evaluate(() => getComputedStyle(document.querySelector('.stage')).backgroundImage);
+  check('première visite : l’image d’attente est l’île nue, pas l’arbre adulte', (await waiting()).includes('aube.webp'));
+  await page.waitForFunction(() => window.__world, null, { timeout: 30000 });
 
-// Première visite : l'arbre pousse. On met en pause, on reprend, on passe.
-await page.getByRole('button', { name: 'Pause' }).click();
-check('« Pause » propose de reprendre', await page.getByRole('button', { name: 'Reprendre' }).isVisible());
-await page.getByRole('button', { name: 'Reprendre' }).click();
-const asked = Date.now();
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Réglages' }).waitFor({ timeout: 8000 });
-check('Échap passe la croissance', Date.now() - asked < 4000, `${Date.now() - asked} ms sur cette machine`);
-check('l’arbre grand, l’image de fond redevient la sienne', (await waiting()).includes('nuit.webp'));
-check('la croissance ne se joue qu’une fois', await page.evaluate(() => localStorage.getItem('world-tree.croissance') !== null));
+  // Première visite : l'arbre pousse. On met en pause, on reprend, on passe. Le worker répond entre deux images, longues sans carte graphique.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  check('« Pause » propose de reprendre', await appears(page.getByRole('button', { name: 'Reprendre' }), 3000));
+  await page.getByRole('button', { name: 'Reprendre' }).click();
+  const asked = Date.now();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Réglages' }).waitFor({ timeout: 8000 });
+  check('Échap passe la croissance', Date.now() - asked < 4000, `${Date.now() - asked} ms sur cette machine`);
+  check('l’arbre grand, l’image de fond redevient la sienne', (await waiting()).includes('nuit.webp'));
+  check('la croissance ne se joue qu’une fois', await page.evaluate(() => localStorage.getItem('world-tree.croissance') !== null));
+  check('sans choix fait, une ligne invite à ouvrir une fleur', await page.locator('.hint').isVisible());
 
-check('sans choix fait, une ligne invite à ouvrir une fleur', await page.locator('.hint').isVisible());
-await page.getByRole('button', { name: 'Réglages' }).click();
-const set = (name, value) => page.locator(`input[name="${name}"][value="${value}"]`).check();
-const rounds = [];
-for (let round = 0; round < 3; round += 1) {
-  const textures = [];
-  for (const tier of ['high', 'performance', 'balanced']) {
-    await set('qualite', tier);
-    await page.waitForFunction((wanted) => window.__world.stats().tier === wanted, tier);
-    await page.waitForTimeout(450);
-    await frames(3);
-    textures.push((await stats()).textures);
+  await page.getByRole('button', { name: 'Réglages' }).click();
+  const animated = page.getByLabel('Décor animé');
+  await animated.uncheck();
+  await frames(page);
+  check('« Décor animé » décoché arrête le décor', !(await moves(page)));
+  await animated.check();
+  await frames(page);
+  check('coché, il le relance', await moves(page));
+  await page.keyboard.press('Escape');
+  check('Échap ferme les réglages sans quitter la page', await page.locator(':popover-open').count() === 0 && page.url().includes('/?'));
+
+  await page.evaluate(() => { window.__same = window.__world; });
+  await page.getByText('Projets', { exact: true }).click();
+  await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
+  await page.waitForURL('**/fleur/melodiscape');
+  check('ouvrir une fleur garde le même décor', await page.evaluate(() => window.__same === window.__world && document.querySelectorAll('canvas').length === 1));
+  check('le clavier arrive sur le titre de la fiche', await page.evaluate(() => document.activeElement?.tagName === 'H1'));
+  check('l’invitation a disparu pour de bon', await page.evaluate(() => localStorage.getItem('world-tree.fleur') !== null) && await page.locator('.hint').count() === 0);
+  await page.goBack();
+  await page.waitForFunction(() => location.pathname === '/' && document.querySelector('.home'));
+  await page.waitForFunction(() => document.activeElement?.getAttribute('href') === '/fleur/melodiscape', null, { timeout: 5000 }).catch(() => {});
+  check('le bouton Retour revient à l’arbre, sur la fleur quittée', await page.evaluate(() => document.activeElement?.getAttribute('href') === '/fleur/melodiscape'));
+
+  const thread = page.workers()[0];
+  check('le décor tourne hors du fil de la page', Boolean(thread));
+  await thread.evaluate(() => {
+    const lost = self.__gl.getExtension('WEBGL_lose_context');
+    lost.loseContext();
+    setTimeout(() => lost.restoreContext(), 300);
+  });
+  await page.waitForTimeout(1000);
+  await frames(page); // le décor se reconstruit : on attend ses images, pas une durée
+  check('le décor revient après une perte du GPU', await moves(page));
+  check('aucune erreur dans la console du parcours', errors.length === 0, errors.join(' | ').slice(0, 300));
+
+  // En dernier : le navigateur note lui-même la réponse 404 dans la console.
+  if (!base.includes('localhost')) {
+    const missing = await page.goto(`${base}/fleur/nexiste-pas`);
+    const told = await appears(page.getByRole('heading', { name: 'Rien ne pousse ici' }));
+    check('une adresse inconnue répond 404 et le dit', missing.status() === 404 && told, `statut ${missing.status()}`);
   }
-  rounds.push(textures.join('/'));
+  await page.context().close();
 }
-check('changer de qualité ne perd pas de mémoire', new Set(rounds).size === 1, `textures ${rounds.join(', ')}`);
 
-await set('qualite', 'high');
-await set('qualite', 'performance');
-await page.waitForTimeout(1200);
-check('deux changements rapprochés gardent le dernier', (await stats()).tier === 'performance');
-
-const kinds = [];
-for (let round = 0; round < 2; round += 1) {
-  for (const id of ['bonsai', 'cosmos']) {
-    await set('version', id);
-    await page.waitForFunction(() => !document.querySelector('.looks').disabled, null, { timeout: 30000 });
-    await frames(3);
-    kinds.push((await stats()).textures);
+async function qualite() {
+  const { page, errors, set } = await settle();
+  const rounds = [];
+  for (let round = 0; round < 3; round += 1) {
+    const textures = [];
+    for (const tier of ['high', 'performance', 'balanced']) {
+      await set('qualite', tier);
+      await page.waitForFunction((wantedTier) => { const { tier: now, calls } = window.__world.stats(); return now === wantedTier && calls > 0; }, tier);
+      await frames(page);
+      textures.push((await stats(page)).textures);
+    }
+    rounds.push(textures.join('/'));
   }
-}
-check('changer de version ne perd pas de mémoire', kinds[0] === kinds[2] && kinds[1] === kinds[3], `textures ${kinds.join(', ')}`);
-
-const animated = page.getByLabel('Décor animé');
-await animated.uncheck();
-await page.waitForTimeout(200);
-check('« Décor animé » décoché arrête le décor', !(await moves()));
-await animated.check();
-check('coché, il le relance', await moves());
-await page.keyboard.press('Escape');
-check('Échap ferme les réglages sans quitter la page', await page.locator(':popover-open').count() === 0 && page.url().includes('/?'));
-
-await page.evaluate(() => { window.__same = window.__world; });
-await page.getByText('Projets', { exact: true }).click();
-await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
-await page.waitForURL('**/fleur/melodiscape');
-check('ouvrir une fleur garde le même décor', await page.evaluate(() => window.__same === window.__world && document.querySelectorAll('canvas').length === 1));
-check('le clavier arrive sur le titre de la fiche', await page.evaluate(() => document.activeElement?.tagName === 'H1'));
-check('l’invitation a disparu pour de bon', await page.evaluate(() => localStorage.getItem('world-tree.fleur') !== null) && await page.locator('.hint').count() === 0);
-await page.goBack();
-await page.waitForFunction(() => location.pathname === '/' && document.querySelector('.home'));
-await page.waitForFunction(() => document.activeElement?.getAttribute('href') === '/fleur/melodiscape', null, { timeout: 5000 }).catch(() => {});
-check('le bouton Retour revient à l’arbre, sur la fleur quittée', await page.evaluate(() => document.activeElement?.getAttribute('href') === '/fleur/melodiscape'));
-
-await page.evaluate(() => {
-  const lost = document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
-  lost.loseContext();
-  setTimeout(() => lost.restoreContext(), 300);
-});
-await page.waitForTimeout(2500);
-check('le décor revient après une perte du GPU', await moves());
-check('aucune erreur dans la console', errors.length === 0, errors.join(' | ').slice(0, 300));
-
-// En dernier : le navigateur note lui-même la réponse 404 dans la console.
-if (!base.includes('localhost')) {
-  const missing = await page.goto(`${base}/fleur/nexiste-pas`);
-  const told = await page.getByRole('heading', { name: 'Rien ne pousse ici' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
-  check('une adresse inconnue répond 404 et le dit', missing.status() === 404 && told, `statut ${missing.status()}`);
+  check('changer de qualité ne perd pas de mémoire', new Set(rounds).size === 1, `textures ${rounds.join(', ')}`);
+  await set('qualite', 'high');
+  await set('qualite', 'performance');
+  await page.waitForTimeout(1200);
+  await frames(page);
+  check('deux changements rapprochés gardent le dernier', (await stats(page)).tier === 'performance');
+  check('aucune erreur dans la console des qualités', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
 }
 
+async function versions() {
+  const { page, errors, set } = await settle();
+  const kinds = [];
+  for (let round = 0; round < 2; round += 1) {
+    for (const id of ['bonsai', 'cosmos']) {
+      await set('version', id);
+      await page.waitForFunction(() => !document.querySelector('.looks').disabled, null, { timeout: 30000 });
+      await frames(page);
+      const { textures, geometries } = await stats(page);
+      kinds.push(`${textures}/${geometries}`);
+    }
+  }
+  check('changer de version ne perd pas de mémoire', kinds[0] === kinds[2] && kinds[1] === kinds[3], `textures/formes ${kinds.join(', ')}`);
+  check('aucune erreur dans la console des versions', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
+}
+
+/** Un arbre long à télécharger n'arrête personne : la graine tombe déjà, et « Passer » ou une fleur attendent l'arbre sans se perdre. */
+async function retard() {
+  const late = async (name, act, landed) => {
+    let free;
+    const held = new Promise((done) => { free = done; });
+    const { page } = await arrive(720, 450, (fresh) => fresh.route('**/models/*.glb', async (route) => { await held; await route.continue(); }));
+    await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 30000 });
+    const alone = !(await stats(page)).tree;
+    await act(page);
+    free();
+    const ok = await page.waitForFunction(() => window.__world.stats().tree, null, { timeout: 20000 }).then(() => landed(page), () => false);
+    check(name, alone && ok);
+    await page.context().close();
+  };
+  await late('le récit commence sans attendre l’arbre, qui le rejoint', (page) => page.waitForTimeout(1500), (page) => page.getByRole('button', { name: 'Passer' }).isVisible());
+  await late('passer avant l’arrivée de l’arbre mène à l’arbre grand', (page) => page.getByRole('button', { name: 'Passer' }).click(), (page) => appears(page.getByRole('button', { name: 'Réglages' })));
+  await late('ouvrir une fleur avant l’arrivée de l’arbre y mène aussi', async (page) => {
+    await page.getByText('Projets', { exact: true }).click();
+    await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
+    await page.waitForURL('**/fleur/melodiscape');
+  }, (page) => page.evaluate(async () => {
+    for (let i = 0; i < 20; i += 1) {
+      await window.__world.record(300);
+      if (await window.__world.pick(innerWidth * 0.71, innerHeight * 0.5) === 'melodiscape') return true;
+    }
+    return false;
+  }));
+}
+
+const jobs = Object.keys(PARTS).filter((name) => !wanted.length || wanted.includes(name));
+await Promise.all([0, 1].map(async () => { while (jobs.length) await PARTS[jobs.shift()](); }));
 await browser.close();
 server?.close();
 process.exit(failed ? 1 : 0);

@@ -15,9 +15,13 @@ const chunks = readdirSync(join(ROOT, '_nuxt')).filter((name) => name.endsWith('
 const hasEngine = (path) => readFileSync(join(ROOT, path), 'utf8').includes('WEBGL_debug_renderer_info') || readFileSync(join(ROOT, path), 'utf8').includes('PMREM');
 const sum = (paths) => paths.reduce((total, path) => total + gzip(join(ROOT, path)), 0);
 
+// Le moteur existe deux fois : pour le worker (son entrée va chercher `host-…`), et pour la page si le navigateur ne sait pas faire. Un visiteur n'en télécharge qu'un.
+const engines = chunks.filter((path) => !initial.includes(path) && hasEngine(path));
+const mine = (path) => sum([path, ...chunks.filter((other) => /\/(post|world\.worker)-/.test(other) && /\/host-/.test(path))]);
+
 const measured = {
   initialJs: sum(initial),
-  engineJs: sum(chunks.filter((path) => !initial.includes(path) && hasEngine(path))),
+  engineJs: Math.max(0, ...engines.map(mine)),
   html: gzip(join(ROOT, 'index.html')),
   css: sum(styles),
   poster: statSync(join(ROOT, 'nuit.webp')).size,

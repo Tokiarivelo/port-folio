@@ -62,7 +62,7 @@ function fans(model: TreeModel, count: number, life: LifeUniforms): Mesh<Instanc
     way.set(x * 0.13 + uniform(rng, -0.2, 0.2), 0.10, z > 0 ? 1 : -1).normalize();
     face.set([way.x, way.y, way.z, rng() * 6.28], i * 4);
   });
-  const mesh = new Mesh(instanced(grid(56, 8), count, { root: [root, 4], face: [face, 4] }), new ShaderMaterial({
+  const mesh = new Mesh(instanced(grid(42, 6), count, { root: [root, 4], face: [face, 4] }), new ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: DoubleSide,

@@ -1,6 +1,6 @@
 // L'interface se lit et se manie partout : largeurs de téléphone, cibles au doigt, contraste sur les vraies images, clavier, zoom à 200 %.
 //   pnpm access            tout (4 min en rendu logiciel)
-//   pnpm access clavier    une partie : accueil, fiche, parcours, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
+//   pnpm access clavier    une partie : accueil, fiche, parcours, mesure, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
 // Mouvement réduit : le décor est une image fixe, donc la mesure est la même à chaque passage.
 import { launch } from './browser.mjs';
 import { serve } from './serve.mjs';
@@ -15,7 +15,7 @@ const SCREENS = [
   // Un navigateur zoomé à 200 % donne à la page la moitié de sa largeur : c'est la même chose, vue de la page.
   { id: 'zoom 200 %', width: 640, height: 400 },
 ];
-const PAGES = { accueil: '/', fiche: '/fleur/mitsinjo-grid', parcours: '/parcours' };
+const PAGES = { accueil: '/', fiche: '/fleur/mitsinjo-grid', parcours: '/parcours', mesure: '/?mesure' };
 const parts = process.argv.slice(2);
 const wants = (part) => !parts.length || parts.includes(part);
 
@@ -34,6 +34,8 @@ async function open(screen, path) {
   const page = await context.newPage();
   await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}qualite=performance`);
   await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 60000 });
+  if (path.includes('mesure')) await page.locator('.gauge').waitFor();
+  await page.evaluate(() => window.__world.record(0)); // le contraste se mesure sur le décor, pas sur l'image d'attente
   await page.waitForTimeout(300);
   return page;
 }

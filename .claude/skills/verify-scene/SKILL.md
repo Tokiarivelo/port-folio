@@ -21,6 +21,7 @@ Images dans `tests/visual/out/`. **Les ouvrir et les regarder**, en grand sur la
 pnpm check    # types, lint, tests ensemble, puis génération et poids
 pnpm look     # toutes les vues, sur le site produit
 pnpm access   # téléphone, contraste, clavier, zoom
+pnpm visit    # parcours, mémoire, arbre en retard ; découpable : pnpm visit parcours
 ```
 
 | Vue | Ce qu'on y contrôle |
@@ -31,6 +32,7 @@ pnpm access   # téléphone, contraste, clavier, zoom
 | `fleur`, `texte` | Texte lisible sur le décor |
 | `sans-webgl` | Image fixe, tout le contenu présent |
 | `calme` | Rien ne bouge |
+| `mesure` | Panneau `?mesure` entier, sous l'arbre |
 
 ## Grille de lecture
 
@@ -42,4 +44,6 @@ pnpm access   # téléphone, contraste, clavier, zoom
 
 ## Fluidité
 
-`pnpm look` donne le temps par image de cette machine, plafonné à 16,7 ms par l'écran : bon pour repérer une régression, pas pour promettre 60 images/s ailleurs. Pour un vrai téléphone : ouvrir le site sur le réseau local et lire `__world.stats()` dans l'inspecteur distant. Noter l'appareil, le palier et le résultat dans la phase.
+`pnpm look` donne le temps par image de cette machine, plafonné à 16,7 ms par l'écran : bon pour repérer une régression, pas pour promettre 60 images/s ailleurs. `pnpm mesure` compte ce qui ne dépend pas de la carte graphique : `croissance`, `video`, `poids`, `veille`, `chargement`.
+
+Pour un vrai téléphone : ouvrir le site avec `?mesure`, lancer « Mesurer les trois qualités », copier le résultat dans la phase. Il dit aussi ce qui retient les images.

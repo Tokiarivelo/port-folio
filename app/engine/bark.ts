@@ -3,12 +3,13 @@
  * rouge et vert = pente, bleu = occlusion du sillon, alpha = hauteur. Des normales compressées avec perte se verraient en blocs.
  */
 import {
-  LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RepeatWrapping, ShaderMaterial, TextureLoader,
+  LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RepeatWrapping, ShaderMaterial,
   WebGLRenderTarget, type Texture, type WebGLRenderer,
 } from 'three';
+import { loadTexture } from './pixels';
 
 export async function loadBark(url: string): Promise<Texture> {
-  const texture = await new TextureLoader().loadAsync(url);
+  const texture = await loadTexture(url);
   texture.colorSpace = NoColorSpace;
   texture.wrapS = texture.wrapT = RepeatWrapping;
   return texture;

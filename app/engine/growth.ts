@@ -4,6 +4,7 @@
  * et les feuilles voyagent au bout des rameaux. À tout instant, c'est un petit arbre entier, pas un morceau du grand.
  * Pur : ni three, ni DOM.
  */
+import { atOnce } from './pace';
 import { clamp01, curve, smooth } from './timeline';
 
 export interface Skeleton {
@@ -52,32 +53,47 @@ class Grid {
     else this.cells.set(key, [id]);
   }
   near(x: number, y: number, z: number, reach: number, visit: (id: number) => void): void {
-    const [a, b, c] = [Math.floor(x / this.size), Math.floor(y / this.size), Math.floor(z / this.size)];
+    const a = Math.floor(x / this.size);
+    const b = Math.floor(y / this.size);
+    const c = Math.floor(z / this.size);
     for (let i = -reach; i <= reach; i += 1) for (let j = -reach; j <= reach; j += 1) for (let k = -reach; k <= reach; k += 1) {
       const cell = this.cells.get(pack(a + i, b + j, c + k));
-      if (cell) for (const id of cell) visit(id);
+      if (cell) for (let n = 0; n < cell.length; n += 1) visit(cell[n]!);
     }
   }
 }
 
+/** `Math.hypot` se protège de débordements impossibles ici, et coûte dix fois plus : il se compte en centaines de milliers d'appels. */
+const far = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
+
 /** Retrouve les nœuds et leurs parents : le long d'une branche, la distance entre deux nœuds égale l'écart de leurs longueurs. */
-export function buildSkeleton(points: AxisPoints, foot: number): Skeleton {
+export const buildSkeleton = (points: AxisPoints, foot: number): Skeleton => atOnce(skeletonSteps(points, foot));
+
+/** Le même travail, en étapes d'une fraction de milliseconde. */
+export function* skeletonSteps(points: AxisPoints, foot: number): Generator<void, Skeleton> {
   const total = points.length / AXIS_WIDTH;
   const merge = new Grid(MERGE);
   const nodes: number[] = []; // x, y, z, pousse, longueur
   const source: number[] = []; // un point de chaque nœud, pour son sens de pousse
   const raw = new Uint32Array(total);
   for (let i = 0; i < total; i += 1) {
-    const [x, y, z, g, along] = [0, 1, 2, 3, 4].map((k) => points[i * AXIS_WIDTH + k]!) as [number, number, number, number, number];
+    if (i % 512 === 511) yield;
+    const from = i * AXIS_WIDTH;
+    const x = points[from]!;
+    const y = points[from + 1]!;
+    const z = points[from + 2]!;
+    const along = points[from + 4]!;
     let found = -1;
     let best = MERGE;
     merge.near(x, y, z, 1, (id) => {
-      const d = Math.hypot(nodes[id * 5]! - x, nodes[id * 5 + 1]! - y, nodes[id * 5 + 2]! - z);
-      if (d < best && Math.abs(nodes[id * 5 + 4]! - along) < 0.3) [best, found] = [d, id];
+      const d = far(nodes[id * 5]! - x, nodes[id * 5 + 1]! - y, nodes[id * 5 + 2]! - z);
+      if (d >= best || Math.abs(nodes[id * 5 + 4]! - along) >= 0.3) return;
+      best = d;
+      found = id;
     });
     if (found < 0) {
       found = nodes.length / 5;
-      nodes.push(x, y, z, g, along);
+      nodes.push(x, y, z, points[from + 3]!, along);
       source.push(i);
       merge.add(x, y, z, found);
     }
@@ -93,7 +109,9 @@ export function buildSkeleton(points: AxisPoints, foot: number): Skeleton {
   const grow = new Float32Array(count);
   const root = new Uint8Array(count);
   const placed = new Grid(CELL);
-  order.forEach((id, slot) => {
+  for (let slot = 0; slot < count; slot += 1) {
+    if (slot % 64 === 63) yield;
+    const id = order[slot]!;
     const [x, y, z, g, along] = nodes.slice(id * 5, id * 5 + 5) as [number, number, number, number, number];
     rest.set([x, y, z], slot * 3);
     grow[slot] = g;
@@ -102,28 +120,32 @@ export function buildSkeleton(points: AxisPoints, foot: number): Skeleton {
     // D'abord tout près, puis plus loin.
     for (let reach = 1; reach <= (along < START ? 1 : 3) && best === Infinity; reach += 1) {
       placed.near(x, y, z, reach, (other) => {
-        const [dx, dy, dz] = [x - rest[other * 3]!, y - rest[other * 3 + 1]!, z - rest[other * 3 + 2]!];
-        const d = Math.hypot(dx, dy, dz);
+        const dx = x - rest[other * 3]!;
+        const dy = y - rest[other * 3 + 1]!;
+        const dz = z - rest[other * 3 + 2]!;
+        const d = far(dx, dy, dz);
         // Un parent est derrière soi : sans cela, le tronc qui monte s'accroche à une racine qui descend.
         if (dx * fx + dy * fy + dz * fz < 0.3 * d - 0.05) return;
         if (root[other] === 1 && fy > 0.35 && y > foot + 0.8) return; // une racine ne monte pas : c'est le tronc
         const off = Math.abs(along - nodes[order[other]! * 5 + 4]! - d);
         const cost = d + off * 3;
-        if (off <= SAME * reach && cost < best) [best, parent[slot]] = [cost, other];
+        if (off > SAME * reach || cost >= best) return;
+        best = cost;
+        parent[slot] = other;
       });
     }
     // Rien de cohérent : un départ (le tronc, ou une racine qui se détache de lui), sinon le nœud le plus proche de la même famille.
     const low = Number(y < foot + 1 && fy < 0.2);
     if (parent[slot]! < 0 && along >= START) {
       for (let other = 0; other < slot; other += 1) {
-        const d = Math.hypot(rest[other * 3]! - x, rest[other * 3 + 1]! - y, rest[other * 3 + 2]! - z);
+        const d = far(rest[other * 3]! - x, rest[other * 3 + 1]! - y, rest[other * 3 + 2]! - z);
         if (root[other] === low && d < best) [best, parent[slot]] = [d, other];
       }
     }
     // Les racines partent du haut du tronc et redescendent ; le tronc, lui, part du sol.
     root[slot] = parent[slot]! < 0 ? Number(y > foot + 1) : root[parent[slot]!]!;
     placed.add(x, y, z, slot);
-  });
+  }
   const line = leaderOf(count, parent, rest, grow, root);
   return { count, parent, rest, grow, root, foot, nodeOf: raw.map((id) => rank[id]!), ...line, late: lateness(count, parent, line.leader) };
 }
@@ -195,16 +217,50 @@ export function createPose({ count, rest }: Skeleton, room = count): Pose {
   return pose;
 }
 
-/** Le nœud qui porte un point (une grappe de feuilles) : le plus proche, du même âge que lui. */
-export function carrier({ count, rest, grow, root }: Skeleton, x: number, y: number, z: number, born: number): number {
-  let best = Infinity;
-  let found = 0;
+/** Côté d'une cellule de recherche, en mètres : quelques nœuds chacune dans la couronne. */
+const SEEK = 1;
+
+/**
+ * Trouve le nœud qui porte un point (une grappe de feuilles) : le plus proche, du même âge que lui.
+ * On cherche par coquilles de cellules, de plus en plus loin, et l'on s'arrête quand la distance seule dépasse déjà le meilleur coût.
+ */
+export function carriers({ count, rest, grow, root }: Skeleton): (x: number, y: number, z: number, born: number) => number {
+  const cells = new Map<number, number[]>();
+  const cell = (v: number): number => Math.floor(v / SEEK);
+  let widest = 0;
   for (let i = 0; i < count; i += 1) {
     if (root[i] === 1) continue;
-    const cost = Math.hypot(rest[i * 3]! - x, rest[i * 3 + 1]! - y, rest[i * 3 + 2]! - z) + Math.abs(grow[i]! - born) * 1.5;
-    if (cost < best) [best, found] = [cost, i];
+    const [a, b, c] = [cell(rest[i * 3]!), cell(rest[i * 3 + 1]!), cell(rest[i * 3 + 2]!)];
+    widest = Math.max(widest, Math.abs(a) + 1, Math.abs(b) + 1, Math.abs(c) + 1);
+    const known = cells.get(pack(a, b, c));
+    if (known) known.push(i);
+    else cells.set(pack(a, b, c), [i]);
   }
-  return found;
+  return (x, y, z, born) => {
+    let best = Infinity;
+    let found = 0;
+    const a = cell(x);
+    const b = cell(y);
+    const c = cell(z);
+    const end = widest + Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
+    for (let shell = 0; shell <= end && (shell - 1) * SEEK <= best; shell += 1) {
+      for (let i = -shell; i <= shell; i += 1) for (let j = -shell; j <= shell; j += 1) {
+        const step = Math.abs(i) === shell || Math.abs(j) === shell ? 1 : Math.max(1, shell * 2); // seulement la surface du cube
+        for (let k = -shell; k <= shell; k += step) {
+          const known = cells.get(pack(a + i, b + j, c + k));
+          if (!known) continue;
+          for (let n = 0; n < known.length; n += 1) {
+            const id = known[n]!;
+            const cost = far(rest[id * 3]! - x, rest[id * 3 + 1]! - y, rest[id * 3 + 2]! - z) + Math.abs(grow[id]! - born) * 1.5;
+            if (cost > best || (cost === best && id > found)) continue;
+            best = cost;
+            found = id;
+          }
+        }
+      }
+    }
+    return found;
+  };
 }
 
 /**
@@ -246,12 +302,12 @@ export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: S
     let y = rest[i * 3 + 1]! - rest[p * 3 + 1]!;
     let z = rest[i * 3 + 2]! - rest[p * 3 + 2]!;
     if (rising > 0) {
-      const length = Math.hypot(x, y, z);
+      const length = far(x, y, z);
       const lean = rising * (1 - 0.55 * bough); // la tige file droit, une branche s'écarte dès sa sortie
       x *= 1 - lean;
       y = y * (1 - lean) + length * lean;
       z *= 1 - lean;
-      const scale = length / Math.max(1e-6, Math.hypot(x, y, z));
+      const scale = length / Math.max(1e-6, far(x, y, z));
       x *= scale;
       y *= scale;
       z *= scale;

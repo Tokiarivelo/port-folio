@@ -1,18 +1,20 @@
 /**
- * Le moteur : possède le renderer, la boucle et les vues. Vue ne connaît que `createWorld` et l'interface `World`.
- * Chargé à la demande (`import('~/engine/host')`) : three n'est jamais dans le JavaScript initial.
+ * Le moteur : possède le renderer, la boucle et les vues. La page ne connaît que `openWorld` (remote.ts) et l'interface `World`.
+ * Il ne touche jamais au DOM : il tourne dans un worker, ou dans la page si le navigateur ne sait pas faire.
  */
 import {
-  Color, CustomToneMapping, DepthTexture, DirectionalLight, HalfFloatType, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
-  WebGLRenderTarget,
+  Color, CustomToneMapping, DepthTexture, DirectionalLight, LessEqualCompare, LinearFilter, Object3D, PCFShadowMap, PerspectiveCamera, PMREMGenerator, RedFormat, Scene, SRGBColorSpace,
+  UnsignedIntType, Vector3, WebGLRenderer, WebGLRenderTarget, type Layers,
 } from 'three';
 import { bakeSky, CALM, loadClouds, MOOD, MOON_DIR } from './air';
 import { bakeBark, loadBark } from './bark';
 import { AXIS, besideText, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
 import { WORLD_SEED } from './island';
 import { lookOf, type LookId } from './looks';
+import { breathe } from './pace';
+import { blankCanvas } from './pixels';
 import type { Post } from './post';
-import { FrameGovernor, lighter, TIER_SETTINGS, tierForDevice, type Load, type Tier } from './quality';
+import { FrameGovernor, lighter, pixelRatioFor, TIER_SETTINGS, tierForDevice, type Load, type Tier, type TierSettings } from './quality';
 import { nextPhase, sceneAt, smooth, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
 import { INK_AND_GOLD, loadFilm } from './film';
@@ -23,11 +25,13 @@ import { createRuins } from './views/ruins';
 import { createUndergrowth, type UndergrowthView } from './views/undergrowth';
 import { createSeed, SEED_AT } from './views/seed';
 import { createLand } from './views/land';
+import { bonesReady, prepareBones } from './views/bones';
 import { createSprout, type SproutView } from './views/sprout';
 import { createSky } from './views/sky';
 import { createTree, leafCentres, loadTree, type TreeModel, type TreeView } from './views/tree';
-import { NOT_MIRRORED, type View } from './views/view';
+import { MIRROR_ONLY, NOT_MIRRORED, type View } from './views/view';
 import { createWater, type WaterView } from './views/water';
+import type { Viewport } from './viewport';
 import { createWonders } from './views/wonders';
 
 export interface WorldOptions {
@@ -38,9 +42,10 @@ export interface WorldOptions {
   readonly at?: number;
   /** Caméra figée (position, puis point regardé), pour les plans de contrôle. */
   readonly eye?: readonly number[];
+  readonly viewport: Viewport;
   readonly cloudsUrl: string;
-  /** Adresse d'un modèle d'arbre d'après son nom de fichier. */
-  readonly treeUrl: (file: string) => string;
+  /** Début de l'adresse des modèles d'arbre ; le nom du fichier vient à la suite. */
+  readonly treesUrl: string;
   readonly barkUrl: string;
   readonly look: LookId;
   readonly flowers: readonly FlowerSeed[];
@@ -51,6 +56,8 @@ export interface WorldOptions {
   readonly onProgress?: (share: number) => void;
   readonly onTier?: (tier: Tier) => void;
   readonly onPhase?: (phase: Phase) => void;
+  /** Après chaque image dessinée. */
+  readonly onFrame?: () => void;
 }
 
 export interface WorldStats {
@@ -63,17 +70,23 @@ export interface WorldStats {
   readonly geometries: number;
   readonly textures: number;
   readonly frameMs: number;
+  /** Part de cette durée passée dans notre calcul ; le reste attend la carte graphique ou l'écran. */
+  readonly workMs: number;
+  /** Pixels réellement dessinés, et la carte qui les dessine. */
+  readonly pixels: number;
+  readonly card: string;
 }
 
 export interface World {
-  setTier(tier: Tier): void;
+  /** `scale` : part de la résolution du palier. Résolue quand le nouveau palier est à l'écran. */
+  setTier(tier: Tier, scale?: number): Promise<void>;
   setStill(still: boolean): void;
   /** Change de version : autre arbre, autre ciel. Résolue quand la nouvelle est à l'écran. */
   setLook(look: LookId): Promise<void>;
   /** Récit de la croissance. Sans effet si l'état ne s'y prête pas. */
   tell(event: 'pause' | 'resume' | 'skip' | 'replay'): void;
   /** Fige le récit à cet instant, en secondes (images de contrôle). */
-  tellAt(second: number): void;
+  tellAt(second: number): Promise<void>;
   /** Tourner (radians), monter (mètres), approcher (facteur). */
   orbit(yaw: number, rise: number, zoom?: number): void;
   /** La caméra plonge vers une fleur, ou revient d'où elle est partie. */
@@ -83,9 +96,16 @@ export interface World {
   /** Fait respirer plus fort une fleur bien en vue, jusqu'au premier choix du visiteur. */
   beckon(on: boolean): void;
   /** La fleur visible sous ce point (pixels depuis le coin du décor), dans une zone d'au moins 44 px. */
-  pick(x: number, y: number): string | null;
+  pick(x: number, y: number): Promise<string | null>;
   /** Regard de -1 à 1 : le décor se décale à peine, pour donner la profondeur. */
   look(x: number, y: number): void;
+  /** La page a changé de taille, s'est cachée ou revient. */
+  view(viewport: Viewport): void;
+  /**
+   * Durées des images dessinées pendant ce temps, trois au moins : la page ne peut pas les compter, elle a sa propre cadence.
+   * Décor immobile : rend une liste vide, une fois sa dernière image à l'écran.
+   */
+  record(ms: number): Promise<number[]>;
   stats(): WorldStats;
   dispose(): void;
 }
@@ -102,18 +122,48 @@ const CLOSE = 4.7;
 const LEAF_RADIUS = 0.85;
 const WOOD_RADIUS = 0.55;
 const SKIP_MS = 600;
+/** Le récit attend l'arbre ici, la plantule bien ouverte, si le téléchargement n'est pas fini : le bois commence à 6,9 s (timeline.ts). */
+const HOLD_AT = 6.6;
+/** Le ciel qui éclaire est flou : toutes nos matières sont rugueuses. À la taille du ciel visible, il pèserait 64 Mo de plus. */
+const AMBIENT_SIZE = 256;
 /** Part de chaque étape dans le chargement : les fichiers, l'arbre surtout, puis le montage et les shaders. */
 const SHARE = { sky: 0.06, bark: 0.04, tree: 0.62, scene: 0.10 } as const;
 
-export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptions): Promise<World> {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+/** Ce que voit la caméra du reflet (views/water.ts). */
+const MIRROR_LAYERS = new Object3D().layers;
+MIRROR_LAYERS.enable(MIRROR_ONLY);
+
+function nameOf(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
+/** Le nom de la carte graphique, lu sur une toile jetée aussitôt. */
+function cardName(): string {
+  const gl = blankCanvas(1).getContext('webgl2') as WebGL2RenderingContext | null;
+  if (!gl) return '';
+  const name = nameOf(gl);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return name;
+}
+
+export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, options: WorldOptions): Promise<World> {
+  let page = options.viewport;
+  /** La page à laquelle l'image est ajustée : elle peut changer pendant un chantier. */
+  let fitted: Viewport | null = null;
+  const device = { coarsePointer: page.coarsePointer, cores: navigator.hardwareConcurrency || 4, memory: (navigator as { deviceMemory?: number }).deviceMemory };
+  // Le palier `high` lisse ses bords dans sa propre image : un écran à quatre échantillons serait payé pour rien. Le nom de la carte ne se lit
+  // que si le reste de la machine permet ce palier.
+  const first = options.tier ?? tierForDevice({ ...device, renderer: tierForDevice({ ...device, renderer: '' }) === 'high' ? cardName() : '' });
+  const sharpScreen = first !== 'high';
+  const renderer = new WebGLRenderer({ canvas, antialias: sharpScreen, powerPreference: 'high-performance', stencil: false });
   renderer.outputColorSpace = SRGBColorSpace;
   loadFilm(INK_AND_GOLD);
   renderer.toneMapping = CustomToneMapping;
   renderer.info.autoReset = false;
 
   /** L'arbre et son écorce. Sans eux, la graine reste : le décor n'est jamais vide. */
-  const loadModel = (id: LookId, onShare?: (share: number) => void): Promise<TreeModel | null> => loadTree(options.treeUrl(lookOf(id).tree), onShare).catch((error: unknown) => {
+  const loadModel = (id: LookId, onShare?: (share: number) => void): Promise<TreeModel | null> => loadTree(options.treesUrl + lookOf(id).tree, onShare).catch((error: unknown) => {
     console.warn('Arbre indisponible, la graine reste.', error);
     return null;
   });
@@ -125,10 +175,14 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     done[step] = Math.max(done[step], share);
     options.onProgress?.(SHARE.sky * done.sky + SHARE.bark * done.bark + SHARE.tree * done.tree + SHARE.scene * done.scene);
   };
-  const [clouds, firstTree, relief] = await Promise.all([
+  const treeFile = loadModel(options.look, (share) => { if (!awaited) report('tree', share); });
+  /** L'arbre est en route et le récit a commencé sans lui : la graine tombe pendant que le modèle se télécharge. */
+  let awaited = options.story === 'play';
+  if (awaited) report('tree', 1);
+  const [clouds, relief, firstTree] = await Promise.all([
     loadClouds(options.cloudsUrl).finally(() => report('sky', 1)),
-    loadModel(options.look, (share) => report('tree', share)).finally(() => report('tree', 1)),
     loadBark(options.barkUrl).finally(() => report('bark', 1)),
+    awaited ? null : treeFile.finally(() => report('tree', 1)),
   ]);
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.3, 2000);
@@ -141,19 +195,13 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   moonlight.shadow.normalBias = 0.05;
   moonlight.shadow.bias = -0.0006;
   moonlight.shadow.radius = 2.5;
+  moonlight.shadow.camera.layers.set(MIRROR_ONLY); // la lune voit l'arbre léger, celui du reflet
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   scene.add(moonlight, moonlight.target);
 
-  const gl = renderer.getContext();
-  const debug = gl.getExtension('WEBGL_debug_renderer_info');
-  const device = {
-    renderer: String(debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)),
-    coarsePointer: matchMedia('(pointer: coarse)').matches,
-    cores: navigator.hardwareConcurrency || 4,
-    memory: (navigator as { deviceMemory?: number }).deviceMemory,
-  };
-  let load: Load = { tier: options.tier ?? tierForDevice(device), scale: 1 };
+  const card = nameOf(renderer.getContext());
+  let load: Load = { tier: options.tier ?? tierForDevice({ ...device, renderer: card }), scale: 1 };
   let locked = options.tier !== null;
   let still = options.still;
   let views: View[] = [];
@@ -165,7 +213,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   let tree: TreeModel | null = firstTree;
   let flowers: FlowersView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
-  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView; mist: MistView | null } | null = null;
+  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView | null; mist: MistView | null } | null = null;
   let fireflies: FirefliesView | null = null;
   /** Ce qui attire les lucioles : la dernière fleur survolée ou choisie, et de combien, sans à-coup. */
   const lure = { at: new Vector3(), now: 0, to: 0 };
@@ -176,6 +224,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   /** Numéro du dernier chantier demandé : un chantier dépassé s'arrête de lui-même. */
   let job = 0;
   let building = false;
+  /** Des étapes de l'arbre se glissent entre les images : leur durée ne dit rien de la machine. */
+  let grafting = false;
 
   const governor = new FrameGovernor();
   const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
@@ -183,6 +233,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   let clock = options.at ?? (still ? STILL_AT : 0);
   let last = 0;
   let frameMs = 0;
+  let workMs = 0;
+  let recording: { readonly from: number; readonly ms: number; readonly deltas: number[]; readonly done: (deltas: number[]) => void } | null = null;
   let raf = 0;
 
   const home: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
@@ -199,15 +251,17 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
 
   let told = typeof options.story === 'number' ? options.story : null;
   let phase: Phase = 'loading';
-  let storyTime = options.story === undefined || !tree ? STORY_END : (told ?? 0);
+  let storyTime = options.story === undefined || (!tree && !awaited) ? STORY_END : (told ?? 0);
   let frame: StoryFrame = sceneAt(storyTime);
   let shadowAt = -1;
-  let skipTimer = 0;
+  let skipTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Allure du récit : elle tombe à 0 en douceur quand il faut attendre l'arbre. */
+  let pace = 1;
 
   function resize(): void {
-    const width = Math.max(1, canvas.clientWidth);
-    const height = Math.max(1, canvas.clientHeight);
-    const ratio = Math.min(devicePixelRatio || 1, TIER_SETTINGS[load.tier].pixelRatio) * load.scale;
+    fitted = page;
+    const { width, height } = page;
+    const ratio = pixelRatioFor(load, width, height, page.ratio);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     post?.composer.setPixelRatio(ratio);
@@ -227,8 +281,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   function compose(): void {
     if (near === framed) return;
     framed = near;
-    const width = Math.max(1, canvas.clientWidth);
-    const height = Math.max(1, canvas.clientHeight);
+    const { width, height } = page;
     const [x, y] = subjectShift(width, height, near);
     camera.setViewOffset(width, height, width * x, height * y, width, height);
   }
@@ -268,10 +321,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown.grass.wave(storyTime < STORY_END ? frame.dust : -1);
     grown.wonders.grow(growth);
     grown.undergrowth.grow(growth);
-    grown.rays.grow(growth);
+    grown.rays?.grow(growth);
     grown.mist?.grow(growth);
-    grown.glow.follow(tree ? frame.seedLift : 0, growth, tree ? frame.seed : 1);
-    const shown = tree ? frame : sceneAt(WAITING);
+    const shown = tree || awaited ? frame : sceneAt(WAITING);
+    grown.glow.follow(tree || awaited ? frame.seedLift : 0, growth, shown === frame ? frame.seed : 1);
     grown.seed.tell(shown);
     grown.sprout.tell(shown, growth > 0 && growth < 1 ? grown.tree?.spine() ?? null : null);
     flowers?.bloom(frame.bloom, growth, grown.tree?.socket);
@@ -343,12 +396,14 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     for (const view of views) view.update?.(time);
     renderer.info.reset();
     post?.aim(camera.position.distanceTo(gazed), near);
-    if (post) post.composer.render();
+    if (post) post.render();
     else renderer.render(scene, camera);
+    options.onFrame?.();
   }
 
   function tick(now: number): void {
     raf = requestAnimationFrame(tick);
+    const began = performance.now();
     const delta = now - last;
     last = now;
     const ease = 1 - Math.exp(-Math.min(delta, 100) / 420);
@@ -357,7 +412,9 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     const dt = Math.min(delta, 100) / 1000;
     if (options.at === undefined) clock += dt;
     if (phase === 'growing' && told === null) {
-      storyTime = Math.min(STORY_END, storyTime + dt);
+      const waiting = awaited && storyTime > HOLD_AT - 0.8;
+      pace += ((waiting ? 0 : 1) - pace) * (1 - Math.exp(-dt / 0.35));
+      storyTime = Math.min(awaited ? HOLD_AT : STORY_END, storyTime + dt * pace);
       if (storyTime >= STORY_END) finish();
       else tellStory();
     }
@@ -371,8 +428,14 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
       if (lure.now < 0.05 && !lure.to) attend();
     }
     draw(clock);
+    workMs += (performance.now() - began - workMs) * 0.08;
     if (delta < 500) frameMs += (delta - frameMs) * 0.08;
-    if (!locked && options.at === undefined && governor.frame(delta) === 'lower') {
+    recording?.deltas.push(delta);
+    if (recording && recording.deltas.length > 2 && now - recording.from > recording.ms) {
+      recording.done(recording.deltas);
+      recording = null;
+    }
+    if (!locked && !grafting && options.at === undefined && governor.frame(delta) === 'lower') {
       const next = lighter(load);
       if (next) void apply(next);
       else locked = true;
@@ -382,7 +445,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   /** La boucle tourne seulement si quelqu'un regarde ; en mouvement réduit, une image suffit. */
   function wake(): void {
     cancelAnimationFrame(raf);
-    if (disposed || building || document.hidden) return;
+    if (disposed || building || page.hidden) return;
+    if (page !== fitted) resize();
     if (still) draw(clock);
     else {
       last = performance.now();
@@ -408,12 +472,97 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     post = null;
   }
 
+  /** La carte d'ombre, sur un octet de couleur que personne ne lit : three en réserverait quatre. */
+  function shadowMap(size: number): WebGLRenderTarget {
+    const map = new WebGLRenderTarget(size, size, { format: RedFormat });
+    map.depthTexture = new DepthTexture(size, size, UnsignedIntType);
+    map.depthTexture.compareFunction = LessEqualCompare;
+    map.depthTexture.minFilter = map.depthTexture.magFilter = LinearFilter;
+    return map;
+  }
+
+  /**
+   * Compile les shaders d'avance, pour les sorties où ils serviront : un même matériau donne un autre programme à l'écran, dans le reflet
+   * et dans l'image HDR du palier `high`. Sans cela, la première image les attend tous, et la page se fige.
+   * `all` : aussi ce qui est caché pour l'instant (la noix, la plantule), quand le récit va le montrer.
+   */
+  async function warm(root: Object3D, all: boolean): Promise<void> {
+    const seenBy = (layers: Layers): Object3D => Object.assign(new Object3D(), { traverse: (each: (object: Object3D) => void) => root[all ? 'traverse' : 'traverseVisible']((object) => { if (object.layers.test(layers)) each(object); }) });
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(post?.drawn ?? null);
+    renderer.compile(seenBy(camera.layers), camera, scene);
+    renderer.setRenderTarget(before);
+    await breathe();
+    if (disposed) return;
+    if (water?.mirror) {
+      renderer.setRenderTarget(water.mirror);
+      renderer.compile(seenBy(MIRROR_LAYERS), camera, scene);
+      renderer.setRenderTarget(before);
+      await breathe();
+    }
+    // Le premier usage d'un programme attend sa compilation. Un par un, avec une pause entre deux : d'un bloc, la page se figeait deux secondes
+    // là où le navigateur ne sait pas compiler en parallèle (`isReady` y répond toujours oui).
+    for (const program of [...renderer.info.programs!] as unknown as { isReady(): boolean; getUniforms(): unknown; usedTimes: number }[]) {
+      while (!disposed && !program.isReady()) await breathe();
+      if (disposed) return;
+      const began = performance.now();
+      if (program.usedTimes > 0) program.getUniforms();
+      if (performance.now() - began > 3) await breathe(); // déjà prêt, il ne coûte rien : pas de pause
+    }
+  }
+
+  interface Grove {
+    readonly views: readonly View[];
+    readonly bark: WebGLRenderTarget;
+    readonly tree: TreeView;
+    readonly rays: RaysView;
+    readonly flowers: FlowersView;
+  }
+
+  /** Tout ce qui dépend du modèle d'arbre, monté par étapes sans rien montrer. `null` : ce chantier est dépassé. */
+  async function raise(model: TreeModel, settings: TierSettings, stale: () => boolean): Promise<Grove | null> {
+    const wood = bakeBark(renderer, relief, 1024);
+    const made: View[] = [];
+    const drop = (): null => {
+      for (const view of made) view.dispose();
+      wood.dispose();
+      return null;
+    };
+    const keep = <T extends View>(view: T): T => { made.push(view); return view; };
+    await breathe();
+    if (stale()) return drop();
+    const clumps = leafCentres(model);
+    const trunk = keep(createTree(model, wood.texture, settings, look));
+    await breathe();
+    if (stale()) return drop();
+    const beams = keep(createRays(raysThrough(clumps, settings.rays), look.rays, lake));
+    await breathe();
+    if (stale()) return drop();
+    const blossoms = keep(createFlowers(options.flowers, model.sockets, look.flower));
+    await breathe();
+    if (stale()) return drop();
+    return { views: made, bark: wood, tree: trunk, rays: beams, flowers: blossoms };
+  }
+
+  /** Met l'arbre dans la scène, à l'âge où en est le récit. */
+  function adopt(grove: Grove): void {
+    if (!grown) return;
+    bark = grove.bark;
+    grown.tree = grove.tree;
+    grown.rays = grove.rays;
+    flowers = grove.flowers;
+    views.push(...grove.views);
+    for (const view of grove.views) scene.add(view.object);
+    shadowAt = -1;
+  }
+
   async function build(tier: Tier): Promise<void> {
     const mine = ++job;
+    const stale = (): boolean => disposed || mine !== job;
     building = true;
     const settings = TIER_SETTINGS[tier];
-    const bloom = settings.bloom ? await import('./post') : null;
-    if (disposed || mine !== job) return;
+    const effects = settings.bloom || !sharpScreen ? await import('./post') : null;
+    if (stale()) return;
     clear();
     MOOD.value = look.mood;
     CALM.value = look.calm ? 1 : 0;
@@ -421,45 +570,118 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     CAUSTICS.value = settings.caustics ? 1 : 0;
     moonlight.color.copy(new Color(0xa9c8e8)).lerp(new Color(0xffe2c4), look.mood * 0.55);
     moonlight.intensity = look.calm ? 1.5 : 2.7;
-    moonlight.castShadow = tree !== null && settings.shadow > 0;
+    moonlight.castShadow = settings.shadow > 0; // même sans arbre encore : l'allumer plus tard recompilerait le sol
     renderer.shadowMap.enabled = moonlight.castShadow;
+    moonlight.shadow.map?.depthTexture?.dispose();
     moonlight.shadow.map?.dispose();
-    moonlight.shadow.map = null;
+    moonlight.shadow.map = settings.shadow ? shadowMap(settings.shadow) : null;
     moonlight.shadow.mapSize.setScalar(settings.shadow || 1);
+    moonlight.shadow.camera.updateProjectionMatrix();
     const sky = bakeSky(renderer, clouds, settings.skySize);
     releaseSky = sky.dispose;
+    await breathe();
+    if (stale()) return;
+    const ambient = bakeSky(renderer, clouds, AMBIENT_SIZE);
+    await breathe();
+    if (stale()) return ambient.dispose();
     const pmrem = new PMREMGenerator(renderer);
-    environment = pmrem.fromCubemap(sky.texture);
+    environment = pmrem.fromCubemap(ambient.texture);
     pmrem.dispose();
+    ambient.dispose();
     scene.environment = environment.texture;
     scene.environmentIntensity = 2.6;
-    water = createWater(sky.texture, SEED_AT, settings, renderer, lake, look.calm ? 0 : 1);
-    if (tree) bark = bakeBark(renderer, relief, 1024);
-    grown = {
-      tree: tree && bark && createTree(tree, bark.texture, settings, look), seed: createSeed(), sprout: createSprout(), glow: createGlow(), wonders: createWonders(tree !== null, look.calm ?? false),
-      undergrowth: createUndergrowth(settings, look), rays: createRays(tree ? raysThrough(leafCentres(tree), settings.rays) : [], look.rays, lake), mist: settings.mist ? createMist(settings.mist, lake) : null,
-      grass: createGrass(Math.round(settings.grass * (look.grass ?? 1)), tree && leafCentres(tree)),
-    };
-    fireflies = createFireflies(settings.fireflies, look.calm ?? false, lake);
-    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false, lake), water, grown.grass, grown.undergrowth, grown.rays, grown.glow, fireflies, grown.wonders, grown.seed, grown.sprout];
-    if (grown.tree) views.push(grown.tree);
-    if (tree) {
-      flowers = createFlowers(options.flowers, tree.sockets, look.flower);
-      views.push(flowers);
+
+    /** Une vue faite est aussitôt rangée : si ce chantier est dépassé, le suivant la libère. */
+    const put = <T extends View>(view: T): T => { views.push(view); return view; };
+    const made: Partial<NonNullable<typeof grown>> = { tree: null, rays: null, mist: null };
+    const calm = look.calm ?? false;
+    const steps: readonly (() => void)[] = [
+      () => put(createSky(sky.texture, clouds, WORLD_SEED, calm)),
+      () => put(createLand(calm, lake)),
+      () => { water = put(createWater(sky.texture, SEED_AT, settings, renderer, lake, calm ? 0 : 1)); },
+      () => { made.grass = put(createGrass(Math.round(settings.grass * (look.grass ?? 1)))); },
+      () => { made.undergrowth = put(createUndergrowth(settings, look)); },
+      () => {
+        made.glow = put(createGlow());
+        fireflies = put(createFireflies(settings.fireflies, calm, lake));
+        if (settings.mist) made.mist = put(createMist(settings.mist, lake));
+      },
+      () => { made.wonders = put(createWonders(tree !== null, calm)); },
+      () => { made.seed = put(createSeed()); },
+      () => { made.sprout = put(createSprout()); },
+      () => { if (settings.ruins) put(createRuins(look)); },
+    ];
+    for (const step of steps) {
+      await breathe();
+      if (stale()) return;
+      step();
     }
-    if (settings.ruins) views.push(createRuins(look));
-    if (grown.mist) views.push(grown.mist);
+    grown = made as NonNullable<typeof grown>;
+    if (tree) {
+      if (storyTime < STORY_END) await prepareBones(tree);
+      const grove = stale() ? null : await raise(tree, settings, stale);
+      if (!grove) return;
+      adopt(grove);
+      grown.grass.shelter(leafCentres(tree));
+    }
+    await breathe();
+    if (stale()) return;
     shadowAt = -1;
     tellStory();
     for (const view of views) scene.add(view.object);
-    if (bloom) post = bloom.createComposer(renderer, scene, camera, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1) }), new Vector2(1, 1));
+    if (effects) post = effects.createComposer(renderer, scene, camera, settings.bloom);
     resize();
     attend();
     flowers?.ease(9);
     place(clock);
     report('scene', 1);
-    await renderer.compileAsync(scene, camera); // les shaders se compilent sans figer la page
+    await breathe();
+    if (stale()) return;
+    await warm(scene, storyTime < STORY_END);
+    renderer.info.reset(); // les cuissons ne comptent pas : zéro appel tant que rien n'est à l'écran
     if (mine === job) building = false;
+  }
+
+  /** L'arbre arrive alors que le récit a commencé : il se monte entre deux images, puis prend la suite de la plantule. */
+  async function graft(model: TreeModel | null): Promise<void> {
+    if (disposed) return;
+    const mine = job;
+    const stale = (): boolean => disposed || mine !== job;
+    if (model) {
+      grafting = true;
+      await prepareBones(model);
+      const grove = stale() ? null : await raise(model, TIER_SETTINGS[load.tier], stale);
+      if (disposed) return;
+      if (grove) {
+        const hidden = new Object3D();
+        for (const view of grove.views) hidden.add(view.object);
+        await warm(hidden, true);
+        await breathe();
+        grown?.grass.shelter(leafCentres(model));
+        await breathe();
+      }
+      tree = model;
+      survey();
+      if (grove && !stale()) adopt(grove);
+      else {
+        for (const view of grove?.views ?? []) view.dispose();
+        grove?.bark.dispose();
+        await build(load.tier); // le décor a changé entre-temps
+        wake();
+      }
+      governor.reset();
+      grafting = false;
+    }
+    awaited = false;
+    tellStory();
+    // Passé pendant l'attente, ou pas d'arbre du tout : le récit s'arrête là.
+    if (!model) move('skip');
+    if (phase === 'skipping') finish();
+    if (focused) {
+      depart();
+      rig.settle();
+      near = rig.focused ? 1 : 0;
+    } else attend();
   }
 
   async function apply(next: Load): Promise<void> {
@@ -472,12 +694,6 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     wake();
   }
 
-  const observer = new ResizeObserver(() => {
-    if (building) return;
-    resize();
-    if (still) draw(clock);
-  });
-  document.addEventListener('visibilitychange', wake);
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     cancelAnimationFrame(raf);
@@ -495,7 +711,6 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
 
   survey();
   await apply(load);
-  observer.observe(canvas);
   if (options.focus) {
     focused = options.focus;
     depart();
@@ -504,14 +719,36 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   }
   options.onProgress?.(1);
   move(storyTime < STORY_END ? 'ready' : 'ready-grown');
+  if (awaited) void treeFile.then(graft);
   if (still) draw(clock);
+  function direct(event: 'pause' | 'resume' | 'skip' | 'replay'): void {
+    if ((!tree && !awaited) || told !== null) return;
+    const before = phase;
+    move(event);
+    if (phase === before) return;
+    if (event === 'replay') {
+      focused = null;
+      rig.flyBack();
+      rig.settle();
+      near = 0;
+      storyTime = 0;
+      pace = 1;
+      tellStory();
+    } else if (event === 'skip' && !awaited) { // sinon, `graft` finit le récit dès que l'arbre est là
+      // La page fond le décor vers l'image fixe et revient ; le saut a lieu au milieu, quand rien ne se voit.
+      clearTimeout(skipTimer);
+      skipTimer = setTimeout(() => { storyTime = STORY_END; tellStory(); }, SKIP_MS / 2);
+      setTimeout(() => { if (!disposed && phase === 'skipping') finish(); }, SKIP_MS);
+    }
+  }
+
   const spot = new Vector3();
   const eyeLine = new Vector3();
 
   return {
-    setTier: (tier) => {
+    setTier: (tier, scale = 1) => {
       locked = true;
-      void apply({ tier, scale: 1 });
+      return apply({ tier, scale });
     },
     setStill: (value) => {
       still = value;
@@ -533,30 +770,19 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
       rig.settle();
       wake();
     },
-    tellAt: (second) => {
+    tellAt: async (second) => {
       told = second;
       storyTime = second;
       tellStory();
       if (still) draw(clock);
     },
     tell: (event) => {
-      if (!tree || told !== null) return;
-      const before = phase;
-      move(event);
-      if (phase === before) return;
-      if (event === 'replay') {
-        focused = null;
-        rig.flyBack();
-        rig.settle();
-        near = 0;
-        storyTime = 0;
-        tellStory();
-      } else if (event === 'skip') {
-        // La page fond le décor vers l'image fixe et revient ; le saut a lieu au milieu, quand rien ne se voit.
-        clearTimeout(skipTimer);
-        skipTimer = window.setTimeout(() => { storyTime = STORY_END; tellStory(); }, SKIP_MS / 2);
-        window.setTimeout(() => { if (!disposed && phase === 'skipping') finish(); }, SKIP_MS);
+      if (event === 'replay' && tree && !bonesReady(tree)) {
+        // La première image du récit demande le squelette, la noix et la plantule : tout se prépare d'abord, sans figer la page.
+        void prepareBones(tree).then(() => warm(scene, true)).then(() => { if (!disposed) direct(event); });
+        return;
       }
+      direct(event);
     },
     orbit: (yaw, rise, zoom) => {
       if (phase !== 'exploring') return;
@@ -571,7 +797,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
       focused = id;
       if (phase === 'growing' || phase === 'paused') {
         move('skip');
-        finish();
+        if (!awaited) finish();
       }
       lit = { id: null, category: null };
       depart();
@@ -585,10 +811,9 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
       beckoning = on;
       attend();
     },
-    pick: (x, y) => {
+    pick: async (x, y) => {
       if (!flowers || phase !== 'exploring') return null;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
+      const { width, height } = page;
       let found: string | null = null;
       let best = Infinity;
       for (const { id, at, size } of flowers.anchors) {
@@ -615,6 +840,22 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
       pointer.toX = x;
       pointer.toY = y;
     },
+    view: (next) => {
+      const { width, height, ratio, hidden } = page;
+      const resized = next.width !== width || next.height !== height || next.ratio !== ratio;
+      if (!resized && next.hidden === hidden) return;
+      page = next;
+      if (hidden !== next.hidden) wake();
+      else if (!building) {
+        resize();
+        if (still) draw(clock);
+      }
+    },
+    record: (ms) => new Promise((done) => {
+      if (still) return void requestAnimationFrame(() => requestAnimationFrame(() => done([])));
+      recording?.done(recording.deltas);
+      recording = { from: performance.now(), ms, deltas: [], done };
+    }),
     stats: () => ({
       ...load,
       tree: tree !== null && !building,
@@ -623,13 +864,14 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
       frameMs,
+      workMs,
+      pixels: canvas.width * canvas.height,
+      card,
     }),
     dispose: () => {
       disposed = true;
       clearTimeout(skipTimer);
       cancelAnimationFrame(raf);
-      observer.disconnect();
-      document.removeEventListener('visibilitychange', wake);
       clear();
       clouds.dispose();
       relief.dispose();

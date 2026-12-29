@@ -10,7 +10,7 @@ public/                 ce qui est servi tel quel
 scripts/                outils (contrôle, captures, Blender)
 ```
 
-- **Le moteur ne connaît pas Vue** (ESLint le bloque). `WorldStage.vue` est le seul point de contact, par `createWorld()` et l'interface `World`.
+- **Le moteur ne connaît pas Vue** (ESLint le bloque). `WorldStage.vue` est le seul point de contact, par `openWorld()` et l'interface `World`. Le moteur vit dans un worker quand le navigateur le permet (D40), dans la page sinon ; `?fil=page` force ce second cas.
 - **La route est l'état.** La fleur ouverte est `/fleur/<id>`. Ne pas doubler cet état dans un store : lien partageable, bouton Retour et référencement en dépendent.
 - **Le moteur se charge à la demande**, une fois la page affichée. `three` n'apparaît jamais dans le JavaScript initial (`pnpm check:bundle` échoue sinon).
 - **Le HTML d'abord.** Toute information du décor existe aussi en HTML ; le décor n'est jamais le seul chemin vers un contenu.

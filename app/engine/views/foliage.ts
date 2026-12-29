@@ -11,6 +11,7 @@ import { MOON_DIR } from '../air';
 import { WORLD_SEED } from '../island';
 import { BONE_GLSL, LIFE_GLSL, SIGHT_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { Look } from '../looks';
+import { blankCanvas } from '../pixels';
 import { stream, uniform, type Rng } from '../prng';
 import type { TierSettings } from '../quality';
 import type { Carried } from './bones';
@@ -20,8 +21,10 @@ import { MIRROR_ONLY, NOT_MIRRORED } from './view';
 const MODELS = 4;
 const ATLAS = 1024;
 
+type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 /** Une feuille : contour en deux courbes, moitié plus claire, nervure. Le bleu garde la finesse du limbe, pour le contre-jour. */
-function drawLeaf(pen: CanvasRenderingContext2D, x: number, y: number, angle: number, length: number, tone: number): void {
+function drawLeaf(pen: Pen, x: number, y: number, angle: number, length: number, tone: number): void {
   const wide = length * 0.25;
   const half = (side: number, light: number): void => {
     pen.beginPath();
@@ -46,7 +49,7 @@ function drawLeaf(pen: CanvasRenderingContext2D, x: number, y: number, angle: nu
 }
 
 /** Une fleur de la couronne : cinq pétales ouverts et un cœur clair. */
-function drawBlossom(pen: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number, tone: number): void {
+function drawBlossom(pen: Pen, x: number, y: number, size: number, turn: number, tone: number): void {
   pen.save();
   pen.translate(x, y);
   pen.rotate(turn);
@@ -71,7 +74,7 @@ function drawBlossom(pen: CanvasRenderingContext2D, x: number, y: number, size: 
 }
 
 /** Une touffe : des dizaines de petites feuilles en désordre, sombres au fond, claires devant. Aucun bord droit, aucun rameau visible. */
-function drawPuff(pen: CanvasRenderingContext2D, rng: Rng, cell: number, count: number, small: number): void {
+function drawPuff(pen: Pen, rng: Rng, cell: number, count: number, small: number): void {
   const lobes = Array.from({ length: 5 }, () => [cell * uniform(rng, 0.33, 0.67), cell * uniform(rng, 0.33, 0.67), cell * uniform(rng, 0.14, 0.23)] as const);
   for (let i = 0; i < count; i += 1) {
     const [x, y, size] = lobes[Math.floor(rng() * lobes.length)]!;
@@ -85,7 +88,7 @@ function drawPuff(pen: CanvasRenderingContext2D, rng: Rng, cell: number, count: 
 }
 
 /** Trois grappes de glycine par carreau, larges en haut, en pointe en bas ; chaque fleur est une paire de petits pétales. */
-function drawTrails(pen: CanvasRenderingContext2D, rng: Rng, cell: number): void {
+function drawTrails(pen: Pen, rng: Rng, cell: number): void {
   for (let k = 0; k < 3; k += 1) {
     const x = cell * (0.20 + 0.30 * k + uniform(rng, -0.03, 0.03));
     const long = cell * uniform(rng, 0.62, 0.95);
@@ -106,7 +109,7 @@ function drawTrails(pen: CanvasRenderingContext2D, rng: Rng, cell: number): void
 }
 
 /** Une feuille ronde par carreau (disque, spatule, ovale) : à-plat doux, liseré clair, pétiole court. L'attache est en bas au milieu. */
-function drawDisc(pen: CanvasRenderingContext2D, cell: number, kind: number): void {
+function drawDisc(pen: Pen, cell: number, kind: number): void {
   const [wide, low] = [[0.47, 0.50], [0.43, 0.40], [0.37, 0.46]][kind] as [number, number];
   const at = (x: number, y: number): [number, number] => [cell * (0.5 + x), cell * (0.965 - y * 0.93)];
   const shape = (): void => {
@@ -138,7 +141,7 @@ function drawDisc(pen: CanvasRenderingContext2D, cell: number, kind: number): vo
 }
 
 /** Les brindilles d'une grappe : un buisson de tiges fines qui se ramifient depuis le bas. */
-function drawTwigs(pen: CanvasRenderingContext2D, rng: Rng, cell: number): void {
+function drawTwigs(pen: Pen, rng: Rng, cell: number): void {
   const grow = (x: number, y: number, angle: number, long: number, wide: number, depth: number): void => {
     const [ex, ey] = [x + Math.sin(angle) * long, y - Math.cos(angle) * long];
     const bend = uniform(rng, -0.12, 0.12) * long;
@@ -156,10 +159,9 @@ function drawTwigs(pen: CanvasRenderingContext2D, rng: Rng, cell: number): void 
 }
 
 /** Quatre carreaux dessinés à l'ouverture : rien à télécharger, et des bords nets à toutes les tailles. */
-function drawAtlas(leaf: Look['leaf']): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = ATLAS;
-  const pen = canvas.getContext('2d')!;
+function drawAtlas(leaf: Look['leaf']): CanvasTexture<HTMLCanvasElement | OffscreenCanvas> {
+  const canvas = blankCanvas(ATLAS);
+  const pen = canvas.getContext('2d') as Pen;
   const rng = stream(WORLD_SEED, 'rameaux');
   const cell = ATLAS / 2;
   for (let tile = 0; tile < 4; tile += 1) {
@@ -453,7 +455,7 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
   const meshes: InstancedMesh[] = [];
   const carried: Carried[] = [];
 
-  /** `every` : une grappe sur n, agrandie d'autant ; le reflet du lac n'en demande pas plus. */
+  /** `every` : une grappe sur n, agrandie d'autant ; le reflet du lac et l'ombre n'en demandent pas plus. */
   const plant = (cards: number, every: number, layer: number | null): void => {
     for (let kind = 0; kind < MODELS; kind += 1) {
       const picked: number[] = [];
@@ -475,14 +477,14 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
       mesh.customDepthMaterial = depth;
       mesh.frustumCulled = false;
       if (layer !== null) mesh.layers.set(layer);
-      mesh.castShadow = tier.shadow > 0 && layer !== MIRROR_ONLY;
-      mesh.receiveShadow = mesh.castShadow;
+      mesh.castShadow = tier.shadow > 0 && layer === MIRROR_ONLY;
+      mesh.receiveShadow = tier.shadow > 0 && layer !== MIRROR_ONLY;
       meshes.push(mesh);
       object.add(mesh);
     }
   };
   // Une couronne « souple » a deux fois plus de grappes : moins de cartes chacune, même budget.
-  plant(disc ? Math.round(tier.leafCards * 2.6) : soft ? Math.round(tier.leafCards * 0.62) : tier.leafCards, 1, tier.mirror ? NOT_MIRRORED : null);
+  plant(disc ? Math.round(tier.leafCards * 2.6) : soft ? Math.round(tier.leafCards * 0.58) : tier.leafCards, 1, tier.mirror ? NOT_MIRRORED : null);
   if (tier.mirror) plant(disc ? 14 : soft ? 6 : 9, soft ? 3 : 2, MIRROR_ONLY);
 
   return {

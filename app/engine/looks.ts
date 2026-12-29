@@ -62,14 +62,14 @@ const SHORE = [-10.2, -9.2, 0.30, 0.95] as const;
 
 export const LOOKS = [
   {
-    id: 'cosmos', label: 'Version 1 · Cosmos', tree: 'arbre.glb', mood: 0, leaf: 'rameau',
+    id: 'cosmos', label: 'Version 1 · Cosmos', tree: 'arbre.glb', grass: 0.9, mood: 0, leaf: 'rameau',
     ramp: [[0.055, 0.040, 0.250], [0.185, 0.070, 0.480], [0.430, 0.270, 0.720], [0.760, 0.270, 0.560], [0.640, 0.045, 0.300]],
     hue: (_x, _y, _z, pad) => COSMOS[Math.round(pad * COSMOS.length) % COSMOS.length]!,
     bark: [1, 1, 1], embers: 1, petals: [[0.34, 0.16, 0.62], [0.95, 0.32, 0.52]], fans: 0, strands: 0, butterflies: 0,
     ruins: SHORE, haze: 0.22, rays: [0.260, 0.270, 0.360],
   },
   {
-    id: 'canopee', label: 'Version 2 · Canopée', tree: 'canopee.glb', grass: 0.4, mood: 1, leaf: 'mousse',
+    id: 'canopee', label: 'Version 2 · Canopée', tree: 'canopee.glb', grass: 0.26, mood: 1, leaf: 'mousse',
     ramp: [[0.008, 0.036, 0.075], [0.010, 0.095, 0.105], [0.026, 0.165, 0.060], [0.125, 0.300, 0.040], [0.520, 0.560, 0.100]],
     // La lumière vient de la gauche et du haut : or et vert tendre d'un côté, bleu profond de l'autre.
     hue: (x, y, z, pad) => 0.40 - x * 0.036 + (y - 10) * 0.075 + z * 0.012 + 0.16 * Math.sin(pad * 40),
@@ -77,7 +77,7 @@ export const LOOKS = [
     ruins: SHORE, wild: 0.7, haze: 0.26, rays: [0.400, 0.300, 0.300],
   },
   {
-    id: 'glycine', grass: 0.8, label: 'Version 3 · Glycine', tree: 'glycine.glb', mood: 0.4, leaf: 'glycine',
+    id: 'glycine', grass: 0.74, label: 'Version 3 · Glycine', tree: 'glycine.glb', mood: 0.4, leaf: 'glycine',
     ramp: [[0.050, 0.030, 0.220], [0.190, 0.085, 0.500], [0.440, 0.260, 0.780], [0.820, 0.350, 0.640], [1.000, 0.600, 0.720]],
     hue: (x, y, _z, pad) => 0.46 + 0.24 * Math.sin(pad * 27 + 1) + 0.12 * Math.sin(x * 0.5) - (y - 9) * 0.03,
     bark: [0.92, 0.88, 1.08], embers: 0.8, petals: [[0.45, 0.25, 0.80], [1.00, 0.50, 0.68]], fans: 0, strands: 26, butterflies: 7,

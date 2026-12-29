@@ -3,6 +3,7 @@ import { flowerById, flowers } from '~/data/portfolio';
 import { LOOKS, parseLook, type LookId } from '~/engine/looks';
 import { parseTier } from '~/engine/quality';
 import type { World } from '~/engine/host';
+import { openWorld } from '~/engine/remote';
 import type { Phase } from '~/engine/timeline';
 
 // Le décor derrière toutes les pages. Le HTML est complet et lisible sans lui : il n'arrive qu'une fois la page affichée.
@@ -19,6 +20,8 @@ const progress = ref<number | null>(null);
 const phase = ref<Phase>('loading');
 const still = ref(false);
 const changing = ref(false);
+/** `?mesure` : la cadence et ce qui la retient, relevées sur l'appareil même. */
+const measuring = ref(false);
 /** Nom de la fleur sous le curseur, et où l'écrire. */
 const tag = ref<{ id: string; title: string; x: number; y: number } | null>(null);
 const { shown, restore, choose } = useQuality();
@@ -41,15 +44,15 @@ async function open(): Promise<void> {
   state.value = 'loading';
   progress.value = 0;
   try {
-    const { createWorld } = await import('~/engine/host');
     progress.value = ENGINE_SHARE;
-    // Réservé aux images de contrôle (scripts/look.mjs) : `t` fige l'heure, `recit` le récit, `oeil` la caméra.
+    // Réservé aux images de contrôle (scripts/look.mjs) : `t` fige l'heure, `recit` le récit, `oeil` la caméra, `fil=page` garde le moteur dans la page.
     const query = new URLSearchParams(location.search);
+    measuring.value = query.has('mesure'); // pas dans `onMounted` : l'adresse y est encore sans sa question
     const number = (key: string): number | undefined => (query.has(key) && Number.isFinite(Number(query.get(key))) ? Number(query.get(key)) : undefined);
     const at = number('t');
     const eye = query.get('oeil')?.split(',').map(Number);
-    const first = route.path === '/' && !still.value && at === undefined && !eye && !storySeen();
-    world = await createWorld(canvas.value, {
+    const first = route.path === '/' && !still.value && !measuring.value && at === undefined && !eye && !storySeen();
+    world = await openWorld(canvas.value, {
       tier: restore(parseTier),
       still: still.value,
       at,
@@ -59,7 +62,7 @@ async function open(): Promise<void> {
       focus: flowerId.value,
       flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured })),
       cloudsUrl: '/nuages.webp',
-      treeUrl: (file) => `/models/${file}`,
+      treesUrl: '/models/',
       barkUrl: '/textures/ecorce.webp',
       onProgress: (share) => { progress.value = ENGINE_SHARE + (1 - ENGINE_SHARE) * share; },
       onTier: (tier) => { shown.value = tier; },
@@ -69,7 +72,7 @@ async function open(): Promise<void> {
         if (next === 'skipping' || next === 'exploring') unveil();
         if (next === 'exploring') markStorySeen();
       },
-    });
+    }, query.get('fil') === 'page' ? 'page' : 'worker');
     if (gone) return world.dispose();
     world.focus(flowerId.value); // la page a pu changer pendant le chargement
     invite(!flowerId.value && !hasChosen());
@@ -116,18 +119,21 @@ function gaze(event: PointerEvent): void {
 // Main sur le décor : un doigt ou la souris tourne, deux doigts ou la molette approchent, un appui bref ouvre la fleur.
 const fingers = new Map<number, { x: number; y: number }>();
 let travelled = 0;
+/** Numéro de la dernière question « quelle fleur ? » : une réponse en retard ne compte plus. */
+let asked = 0;
 
-const under = (event: PointerEvent): string | null => world?.pick(event.clientX, event.clientY) ?? null;
+const under = async (event: PointerEvent): Promise<string | null> => await world?.pick(event.clientX, event.clientY) ?? null;
 
 function grab(event: PointerEvent): void {
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (fingers.size === 1) travelled = 0;
+  asked += 1;
 }
 
 function drag(event: PointerEvent): void {
   const finger = fingers.get(event.pointerId);
-  if (!finger) return hover(event);
+  if (!finger) return void hover(event);
   const dx = event.clientX - finger.x;
   const dy = event.clientY - finger.y;
   const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
@@ -142,22 +148,25 @@ function drag(event: PointerEvent): void {
   tag.value = null;
 }
 
-function release(event: PointerEvent): void {
+async function release(event: PointerEvent): Promise<void> {
   const alone = fingers.delete(event.pointerId) && !fingers.size;
   if (!alone || event.type !== 'pointerup' || travelled > 8) return;
-  const id = under(event);
+  const id = await under(event);
   if (id) void navigateTo(`/fleur/${id}`);
 }
 
-function hover(event: PointerEvent): void {
+async function hover(event: PointerEvent): Promise<void> {
   if (event.pointerType !== 'mouse') return;
-  const id = under(event);
+  const mine = ++asked;
+  const id = await under(event);
+  if (mine !== asked) return;
   if (id !== (tag.value?.id ?? null)) world?.light(id);
   const flower = id ? flowerById(id) : null;
   tag.value = flower ? { id: flower.id, title: flower.title, x: event.clientX, y: event.clientY } : null;
 }
 
 function leave(): void {
+  asked += 1;
   if (tag.value) world?.light(null);
   tag.value = null;
 }
@@ -251,6 +260,7 @@ onBeforeUnmount(() => {
       />
     </template>
   </div>
+  <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" />
   <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" />
   <p v-if="inviting && phase === 'exploring' && route.path === '/'" class="hint">Choisissez une fleur, elle s’ouvrira</p>
 </template>
@@ -280,16 +290,10 @@ canvas {
   opacity: 1;
 }
 
-/* Passer le récit : un fondu par l'image fixe, où l'arbre est déjà grand. */
+/* Passer le récit : un fondu par l'image fixe, où l'arbre est déjà grand. Elle reste tant que le vrai n'est pas téléchargé. */
 .skipping canvas {
-  animation: blink 0.6s ease-in-out;
-}
-
-@keyframes blink {
-  45%,
-  55% {
-    opacity: 0;
-  }
+  opacity: 0;
+  transition-duration: 0.3s;
 }
 
 .reach {

@@ -6,7 +6,7 @@
 //   pnpm look --fleurs --version 5       planche des plongées, une par fleur
 //   pnpm look --poster           refait les images fixes public/nuit.webp (arbre grand) et public/aube.webp (avant la noix)
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launch, toWebp } from './browser.mjs';
+import { inWorker, launch, toWebp } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const OUT = 'tests/visual/out';
@@ -27,6 +27,7 @@ const VIEWS = [
   { id: 'canopee', path: '/?qualite=high&t=12&version=2', width: 1440, height: 900 },
   { id: 'glycine', path: '/?qualite=high&t=12&version=3', width: 1440, height: 900 },
   { id: 'bonsai', path: '/?qualite=high&t=12&version=4', width: 1440, height: 900 },
+  { id: 'mesure', path: '/?qualite=performance&t=12&mesure', width: 390, height: 844, mobile: true },
   { id: 'sans-webgl', path: '/', width: 1440, height: 900, noWebgl: true },
   { id: 'calme', path: '/?qualite=balanced', width: 1440, height: 900, calm: true },
   { id: 'texte', path: '/parcours?qualite=performance&t=12', width: 1280, height: 800 },
@@ -39,19 +40,8 @@ const reachable = (page) => page.evaluate(() => {
   return document.elementFromPoint(x + width / 2, y + height / 2) === button;
 });
 
-/** Médiane de 60 images en régime établi (ou de 3 s, si la machine est lente) : la compilation des shaders ne compte pas. */
-const frameTime = (page) => page.evaluate(() => new Promise((done) => {
-  const deltas = [];
-  const began = performance.now();
-  let last = 0;
-  const step = (now) => {
-    if (last) deltas.push(now - last);
-    last = now;
-    if (deltas.length < 60 && (deltas.length < 5 || performance.now() - began < 3000)) requestAnimationFrame(step);
-    else done(deltas.sort((a, b) => a - b)[deltas.length >> 1]);
-  };
-  requestAnimationFrame(step);
-}));
+/** Durée médiane d'une image du décor en régime établi : la compilation des shaders ne compte pas. Immobile, il n'en dessine aucune. */
+const frameTime = (page) => page.evaluate(async () => { const deltas = (await window.__world.record(2000)).sort((a, b) => a - b); return deltas[deltas.length >> 1]; });
 
 /** Deux captures espacées sont identiques si rien ne bouge. */
 async function frozen(page) {
@@ -102,7 +92,7 @@ if (args.includes('--recit')) {
   const page = await openSmall('/?t=12&recit=0', true);
   await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
   for (let second = from; second <= to + 1e-6; second += step) {
-    await page.evaluate((at) => window.__world.tellAt(at), second);
+    await page.evaluate(async (at) => { await window.__world.tellAt(at); await window.__world.record(0); }, second);
     shots.push([`${Number(second.toFixed(2))} s`, await page.screenshot()]);
   }
   await sheet(`recit-${label}`, shots);
@@ -116,9 +106,10 @@ if (args.includes('--fleurs')) {
   await page.addStyleTag({ content: '.home > *, .controls { visibility: hidden }' });
   for (const id of ids) {
     // La fleur doit être au milieu de la partie libre, et répondre au clic à cet endroit.
-    const hit = await page.evaluate((wanted) => {
+    const hit = await page.evaluate(async (wanted) => {
       window.__world.focus(wanted);
-      return window.__world.pick(innerWidth * 0.71, innerHeight * 0.5) === wanted;
+      await window.__world.record(0);
+      return await window.__world.pick(innerWidth * 0.71, innerHeight * 0.5) === wanted;
     }, id);
     if (!hit) lost.push(id);
     shots.push([id, await page.screenshot()]);
@@ -135,7 +126,10 @@ if (args.includes('--recit') || args.includes('--fleurs')) {
 
 for (const view of views) {
   const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, isMobile: view.mobile, hasTouch: view.mobile, deviceScaleFactor: view.mobile ? 2 : 1, reducedMotion: view.calm ? 'reduce' : 'no-preference' });
-  if (view.noWebgl) await context.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  if (view.noWebgl) {
+    await context.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+    await inWorker(context, () => { OffscreenCanvas.prototype.getContext = () => null; });
+  }
   const page = await context.newPage();
   const errors = [];
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !IGNORED.test(message.text())) errors.push(`${message.text().slice(0, 400)} ${message.location().url ?? ""}`); });
@@ -144,10 +138,11 @@ for (const view of views) {
   const ready = !view.noWebgl && await page.waitForFunction(() => window.__world?.stats().tree && window.__world.stats().calls > 0, null, { timeout: 40000 }).then(() => true, () => false);
   await page.addStyleTag({ content: '.stage canvas { transition: none !important }' });
   await page.waitForTimeout(1200);
+  if (ready) await page.evaluate(() => window.__world.record(0)); // la carte rend son image bien après l'ordre de la dessiner
   if (view.bare) await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
   const png = await page.screenshot({ path: `${OUT}/${view.id}.png` });
   const stats = ready ? await page.evaluate(() => window.__world.stats()) : null;
-  const ms = ready ? await frameTime(page) : 0;
+  const ms = ready && !view.calm ? await frameTime(page) : 0;
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   const problems = [
     !ready && !view.noWebgl && 'le décor ne s’affiche pas',

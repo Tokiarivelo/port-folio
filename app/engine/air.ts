@@ -5,9 +5,10 @@
  */
 import {
   BackSide, CubeCamera, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, RepeatWrapping,
-  Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector3, WebGLCubeRenderTarget, DataTexture,
+  RGBAFormat, RGBFormat, Scene, ShaderMaterial, SphereGeometry, UnsignedInt101111Type, Vector3, WebGLCubeRenderTarget, DataTexture,
   type CubeTexture, type Texture, type WebGLRenderer,
 } from 'three';
+import { loadTexture } from './pixels';
 
 /** Vers la lune : derrière la couronne, au bord gauche de la couronne, pour l'éclairer à contre-jour et poser sa route sur le lac. */
 export const MOON_DIR = new Vector3(-0.345, 0.285, -1).normalize();
@@ -135,7 +136,7 @@ ${GALAXIES.map(([az, up, size, tilt, way]) => `  c += wtGalaxy(d, vec2(${az.toFi
 }`;
 
 export function loadClouds(url: string): Promise<Texture> {
-  return new TextureLoader().loadAsync(url).then((texture) => {
+  return loadTexture(url).then((texture) => {
     texture.colorSpace = LinearSRGBColorSpace;
     texture.wrapS = RepeatWrapping;
     texture.generateMipmaps = false;
@@ -154,8 +155,11 @@ export interface BakedSky {
   dispose(): void;
 }
 
+/** Couleurs au-delà de 1 sur quatre octets au lieu de huit, là où la carte graphique sait y dessiner. Le tramage cache l'écart. */
+export const brightFormat = (renderer: WebGLRenderer) => (renderer.extensions.has('EXT_color_buffer_float') ? { format: RGBFormat, type: UnsignedInt101111Type } as const : { format: RGBAFormat, type: HalfFloatType } as const);
+
 export function bakeSky(renderer: WebGLRenderer, clouds: Texture, size: number): BakedSky {
-  const target = new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+  const target = new WebGLCubeRenderTarget(size, { ...brightFormat(renderer), depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
   const geometry = new SphereGeometry(10, 32, 16);
   const material = new ShaderMaterial({
     side: BackSide,

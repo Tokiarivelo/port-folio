@@ -46,3 +46,9 @@ export async function toWebp(browser, png, { width, quality = 0.82 }) {
     await page.close();
   }
 }
+
+/** Exécute `before` dans le worker du décor avant son premier script. `addInitScript` ne touche que la page. */
+export const inWorker = (target, before) => target.route('**/world.worker*.js', async (route) => {
+  const answer = await route.fetch();
+  await route.fulfill({ response: answer, headers: { 'content-type': 'text/javascript' }, body: `(${before})();\n${await answer.text()}` });
+});
