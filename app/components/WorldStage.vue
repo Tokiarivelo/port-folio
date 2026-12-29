@@ -31,6 +31,7 @@ const tag = ref<{ id: string; title: string; x: number; y: number } | null>(null
 const { shown, restore, choose } = useQuality();
 const { look, restoreLook, chooseLook, storySeen, markStorySeen } = useDecor();
 const { hasChosen } = useVisitor();
+const { on: sounding, volume, restoreSound, toggleSound, setVolume, story, chime } = useSound();
 /** Jusqu'au premier choix, une fleur respire plus fort et une ligne dit quoi faire. */
 const inviting = ref(false);
 const telling = computed(() => phase.value === 'growing' || phase.value === 'paused' || phase.value === 'skipping');
@@ -75,7 +76,9 @@ async function open(): Promise<void> {
         // Dès qu'on passe ou que l'arbre est grand, l'image de fond redevient la sienne.
         if (next === 'skipping' || next === 'exploring') unveil();
         if (next === 'exploring') markStorySeen();
+        if (next !== 'growing') story(null);
       },
+      onStory: story,
     }, query.get('fil') === 'page' ? 'page' : 'worker');
     if (gone) return world.dispose();
     world.focus(flowerId.value); // la page a pu changer pendant le chargement
@@ -210,12 +213,15 @@ watch(flowerId, (id) => {
   if (id) {
     unveil();
     invite(false);
+    const flower = words.value.flowerById(id);
+    if (flower) chime(flower.category);
   }
   tag.value = null;
   world?.focus(id);
 });
 
 onMounted(() => {
+  restoreSound();
   still.value = matchMedia('(prefers-reduced-motion: reduce)').matches;
   addEventListener('pointermove', gaze, { passive: true });
   addEventListener('keydown', press);
@@ -255,6 +261,8 @@ onBeforeUnmount(() => {
     <button v-if="state === 'waiting'" type="button" @click="open">{{ words.ui.show3d }}</button>
     <template v-else-if="state === 'on' && telling">
       <button type="button" class="with-icon" @click="world?.tell('skip')"><SkipForward />{{ words.ui.skip }}</button>
+      <!-- L'engrenage est caché pendant le récit : on doit pouvoir y couper le son, ou le mettre dès la première visite. -->
+      <LazySoundToggle :ui="words.ui" :on="sounding" @toggle="toggleSound" />
       <button type="button" class="icon tip end" :aria-label="phase === 'paused' ? words.ui.resume : words.ui.pause" @click="world?.tell(phase === 'paused' ? 'resume' : 'pause')">
         <component :is="phase === 'paused' ? Play : Pause" />
       </button>
@@ -262,8 +270,8 @@ onBeforeUnmount(() => {
     <template v-else-if="state === 'on' && !busy">
       <!-- Il ne sert qu'une fois le décor ouvert : il se charge avec lui, pas avec le texte. -->
       <LazySceneSettings
-        :ui="words.ui" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId"
-        @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')"
+        :ui="words.ui" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId" :sound="sounding" :volume="volume"
+        @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')" @sound="toggleSound" @volume="setVolume"
       />
     </template>
     <!-- Sans cette ligne, une image fixe et pas de réglages passent pour une panne. Ailleurs qu'à l'accueil, elle gênerait la lecture. -->

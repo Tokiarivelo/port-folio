@@ -20,7 +20,7 @@
 
 **Accepté quand**
 - [x] Les cinq formes se distinguent en niveaux de gris → la version 5 n’a qu’une couleur : la forme suffit à les distinguer
-- [ ] Zone de sélection d'au moins 44 px sur téléphone → sphère élargie ; pas encore essayé avec un vrai doigt
+- [ ] Zone de sélection d'au moins 44 px sur téléphone → sphère élargie. Mesuré sur le TCL T702W, accueil, 19 fleurs touchables : 11 ont 48 px ou plus dans les deux sens, 8 sont rognées par une voisine (32 à 40 px). Un appui ouvre bien la fiche, et la liste mène aux mêmes fleurs. Reste l'essai avec un vrai doigt
 - [x] Cinq appels de dessin pour toutes les fleurs
 - [x] Le lien partagé d'une fleur ouvre la bonne
 

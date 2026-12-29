@@ -12,8 +12,8 @@
    Chaque texte traduit (test), l'anglais téléchargé à la demande, passage d'une langue à l'autre sans relancer le décor : `pnpm visit langue`.
 5. [x] Licences de tous les fichiers de `public/` dans `docs/licences.md`
    Et `/licences.txt` sur le site, écrit à chaque génération.
-6. [ ] Dépôt Git, contrôles automatiques (`pnpm check`), choix de l'hébergeur statique et du domaine
-   Dépôt GitHub, Vercel, adresse Vercel gardée (`app/data/site.ts`, une ligne à changer). **Manquent les contrôles automatiques** sur GitHub.
+6. [x] Dépôt Git, contrôles automatiques (`pnpm check`), choix de l'hébergeur statique et du domaine
+   Dépôt GitHub, Vercel, adresse Vercel gardée (`app/data/site.ts`, une ligne à changer). `pnpm check` tourne à chaque demande de fusion (`.github/workflows/check.yml`), en lecture seule, sans secret ni déploiement : 40 s (demande 10).
 7. [x] En-têtes : cache long pour `/_nuxt/`, politique de sécurité du contenu
    `vercel.json` et `modules/publication.ts` (D50), rejoués en local, et lus sur l'aperçu Vercel de la demande de fusion 9. Un script ajouté à la page est refusé : `pnpm visit langue`.
 8. [ ] Essai dans Chrome, Firefox et Safari, sur ordinateur et téléphone

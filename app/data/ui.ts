@@ -51,6 +51,11 @@ export interface Ui {
   readonly motion: string;
   readonly animated: string;
   readonly replay: string;
+  readonly sound: string;
+  readonly hear: string;
+  readonly volume: string;
+  readonly mute: string;
+  readonly unmute: string;
   readonly move: string;
   readonly help: readonly (readonly [action: string, how: string])[];
 }
@@ -93,6 +98,11 @@ export const ui: Ui = {
   motion: 'Mouvement',
   animated: 'Décor animé',
   replay: 'Revoir la croissance',
+  sound: 'Son',
+  hear: 'Entendre le lieu',
+  volume: 'Volume',
+  mute: 'Couper le son',
+  unmute: 'Mettre le son',
   move: 'Se déplacer',
   help: [['Tourner', 'glisser, ou flèches ← →'], ['Approcher', 'molette, deux doigts, ou + et −'], ['Revenir', 'Échap']],
 };

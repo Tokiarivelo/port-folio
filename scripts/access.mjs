@@ -15,7 +15,7 @@ const SCREENS = [
   // Un navigateur zoomé à 200 % donne à la page la moitié de sa largeur : c'est la même chose, vue de la page.
   { id: 'zoom 200 %', width: 640, height: 400 },
 ];
-const PAGES = { accueil: ['/'], fiche: ['/fleur/mitsinjo-grid'], parcours: ['/parcours'], mesure: ['/?mesure'], anglais: ['/en', '/en/fleur/hairun-fullstack', '/en/parcours'] };
+const PAGES = { accueil: ['/', '/?recit=5'], fiche: ['/fleur/mitsinjo-grid'], parcours: ['/parcours'], mesure: ['/?mesure'], anglais: ['/en', '/en/fleur/hairun-fullstack', '/en/parcours'] };
 const isHome = (path) => path === '/' || path === '/en';
 const parts = process.argv.slice(2);
 const wants = (part) => !parts.length || parts.includes(part);
@@ -180,6 +180,7 @@ async function keyboard() {
   expect(await say('Tab'), 'Légère');
   expect(await say('Tab'), 'Lucioles');
   expect(await say('Tab'), 'Décor animé');
+  expect(await say('Tab'), 'Entendre le lieu');
   expect(await say('Escape'), 'Réglages');
   expect(await say('Tab'), 'Projets');
   await say('Enter');

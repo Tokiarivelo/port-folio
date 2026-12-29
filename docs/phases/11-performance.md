@@ -18,7 +18,7 @@
    Mémoire : 8,2 Mo de JavaScript, en palier dès la cinquième minute ; 41 Mo de vidéo et 36 objets du début à la fin (`pnpm mesure veille --minutes 10`). Chaleur, sur le TCL : batterie à 43 °C au début comme à la fin (tableau plus bas). Réserve : il était déjà chaud.
 
 **Accepté quand**
-- [ ] 60, 45 et 30 images/s tenues selon le palier (vrais appareils) : 30 dépassés en `performance` (57), 38 à 40 au lieu de 45 en `balanced` sur le TCL chaud, `high` tenu sur la GTX 960M (59)
+- [ ] 60, 45 et 30 images/s tenues selon le palier (vrais appareils) : 30 dépassés en `performance` (57), 38 à 40 au lieu de 45 en `balanced` sur le TCL chaud (43 °C) et 49 à 52 à 36 °C, où le gouverneur était descendu à ×0,75, `high` tenu sur la GTX 960M (59)
 - [x] Texte affiché en moins de 1,5 s et réaction en moins de 200 ms sur 4G simulée : 0,3 s et une vingtaine de ms (`pnpm mesure chargement`, 4G lente ; le frein du processeur, ×4, ne touche que la page, pas le worker)
 - [x] Tout le décor sous 5 Mo téléchargés, sous 200 Mo de mémoire vidéo : 1,7 Mo ; 195 Mo au pire (écran dense, `high`), 71 Mo sur téléphone (`pnpm mesure poids video`)
 - [x] Lighthouse mobile à 95 ou plus en performance et accessibilité : 99 et 100, deux passages de suite, sur le site produit servi en local

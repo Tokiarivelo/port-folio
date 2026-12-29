@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Gauge, Move, RotateCcw, Settings, Trees, Wind } from '@lucide/vue';
+import { Gauge, Move, RotateCcw, Settings, Trees, Volume2, Wind } from '@lucide/vue';
 import type { Ui } from '~/data/ui';
 import { LOOK_IDS, type LookId } from '~/engine/choices';
 import type { Tier } from '~/engine/quality';
 
 /** Tous les réglages du décor derrière un seul bouton. Le volet est un `popover` : Échap et un appui à côté le ferment d'eux-mêmes. */
-defineProps<{ ui: Ui; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean }>();
-const emit = defineEmits<{ look: [id: string]; tier: [tier: string]; still: []; replay: [] }>();
+defineProps<{ ui: Ui; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean; sound: boolean; volume: number }>();
+const emit = defineEmits<{ look: [id: string]; tier: [tier: string]; still: []; replay: []; sound: []; volume: [percent: number] }>();
 const panel = useTemplateRef('panel');
 
 const value = (event: Event): string => (event.target as HTMLInputElement).value;
@@ -20,25 +20,33 @@ function replay(): void {
 <template>
   <button type="button" class="icon tip end" popovertarget="reglages" :aria-label="ui.settings"><Settings /></button>
   <section id="reglages" ref="panel" popover aria-labelledby="reglages-titre" class="paper">
-    <h2 id="reglages-titre">{{ ui.settingsTitle }}</h2>
-    <fieldset class="tiers">
-      <legend><Gauge />{{ ui.quality }}</legend>
-      <label v-for="(label, id) in ui.tiers" :key="id"><input type="radio" name="qualite" :value="id" :checked="tier === id" @change="emit('tier', value($event))"> {{ label }}</label>
-    </fieldset>
-    <fieldset class="looks" :disabled="changing">
-      <legend><Trees />{{ ui.version }}</legend>
-      <label v-for="id in LOOK_IDS" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ ui.looks[id] }}</label>
-    </fieldset>
-    <fieldset class="motion">
-      <legend><Wind />{{ ui.motion }}</legend>
-      <label><input type="checkbox" :checked="!still" @change="emit('still')"> {{ ui.animated }}</label>
-      <button v-if="replayable" type="button" class="with-icon" @click="replay"><RotateCcw />{{ ui.replay }}</button>
-    </fieldset>
-    <div class="help">
-      <h3><Move />{{ ui.move }}</h3>
-      <dl>
-        <template v-for="[action, how] in ui.help" :key="action"><dt>{{ action }}</dt><dd>{{ how }}</dd></template>
-      </dl>
+    <!-- Le contenu défile, pas le cadre : son filet barrerait le texte. -->
+    <div class="inside">
+      <h2 id="reglages-titre">{{ ui.settingsTitle }}</h2>
+      <fieldset class="tiers">
+        <legend><Gauge />{{ ui.quality }}</legend>
+        <label v-for="(label, id) in ui.tiers" :key="id"><input type="radio" name="qualite" :value="id" :checked="tier === id" @change="emit('tier', value($event))"> {{ label }}</label>
+      </fieldset>
+      <fieldset class="looks" :disabled="changing">
+        <legend><Trees />{{ ui.version }}</legend>
+        <label v-for="id in LOOK_IDS" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ ui.looks[id] }}</label>
+      </fieldset>
+      <fieldset class="motion">
+        <legend><Wind />{{ ui.motion }}</legend>
+        <label><input type="checkbox" :checked="!still" @change="emit('still')"> {{ ui.animated }}</label>
+        <button v-if="replayable" type="button" class="with-icon" @click="replay"><RotateCcw />{{ ui.replay }}</button>
+      </fieldset>
+      <fieldset class="sound">
+        <legend><Volume2 />{{ ui.sound }}</legend>
+        <label><input type="checkbox" :checked="sound" @change="emit('sound')"> {{ ui.hear }}</label>
+        <label class="volume">{{ ui.volume }} <input type="range" min="10" max="100" step="5" :value="volume" :disabled="!sound" @input="emit('volume', Number(value($event)))"></label>
+      </fieldset>
+      <div class="help">
+        <h3><Move />{{ ui.move }}</h3>
+        <dl>
+          <template v-for="[action, how] in ui.help" :key="action"><dt>{{ action }}</dt><dd>{{ how }}</dd></template>
+        </dl>
+      </div>
     </div>
   </section>
 </template>
@@ -49,14 +57,21 @@ function replay(): void {
   inset: auto max(1rem, env(safe-area-inset-right)) calc(max(1rem, env(safe-area-inset-bottom)) + 3.5rem) auto;
   width: min(21rem, 100vw - 2rem);
   max-height: calc(100svh - 6rem);
-  padding: 1.5rem 1.6rem;
+  padding: 0;
   background: rgb(9 19 34 / 0.97); /* il s'ouvre parfois sur du texte */
-  overflow-y: auto;
+  overflow: clip;
   color: var(--text);
   font-size: 1rem;
   opacity: 0;
   transform: translateY(0.75rem);
   transition: opacity 0.2s ease-in, transform 0.2s ease-in, display 0.2s allow-discrete, overlay 0.2s allow-discrete;
+}
+
+.inside {
+  max-height: inherit;
+  padding: 1.5rem 1.6rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 #reglages:popover-open {
@@ -130,6 +145,21 @@ input {
 
 .motion button {
   margin-top: 0.35rem;
+}
+
+.volume {
+  display: flex;
+  margin-right: 0;
+}
+
+.volume input {
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem; /* toute la hauteur se prend au doigt */
+}
+
+.volume:has(:disabled) {
+  opacity: 0.6;
 }
 
 dl {

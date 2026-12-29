@@ -29,6 +29,10 @@ const VIEWS = [
   { id: 'glycine', path: '/?qualite=high&t=12&version=3', width: 1440, height: 900 },
   { id: 'bonsai', path: '/?qualite=high&t=12&version=4', width: 1440, height: 900 },
   { id: 'mesure', path: '/?qualite=performance&t=12&mesure', width: 390, height: 844, mobile: true },
+  { id: 'recit-petit', path: '/?qualite=performance&t=12&recit=5', width: 320, height: 568, mobile: true },
+  { id: 'reglages', path: '/?qualite=performance&t=12', width: 1280, height: 800, panel: true },
+  { id: 'reglages-tel', path: '/?qualite=performance&t=12', width: 390, height: 844, mobile: true, panel: true },
+  { id: 'reglages-couche', path: '/fleur/mitsinjo-grid?qualite=performance&t=12', width: 844, height: 390, mobile: true, panel: true },
   { id: 'sans-webgl', path: '/', width: 1440, height: 900, noWebgl: true },
   { id: 'sans-webgl-tel', path: '/', width: 390, height: 844, mobile: true, noWebgl: true },
   { id: 'calme', path: '/?qualite=balanced', width: 1440, height: 900, calm: true },
@@ -141,6 +145,13 @@ for (const view of views) {
   await page.waitForTimeout(1200);
   if (ready) await page.evaluate(() => window.__world.record(0)); // la carte rend son image bien après l'ordre de la dessiner
   if (view.bare) await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
+  const uncovered = !ready || view.bare || await reachable(page); // avant d'ouvrir le volet, qui couvre tout
+  if (view.panel) {
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByLabel('Entendre le lieu').check();
+    await page.waitForTimeout(400);
+    await page.locator('.sound').scrollIntoViewIfNeeded();
+  }
   const png = await page.screenshot({ path: `${OUT}/${view.id}.png` });
   const stats = ready ? await page.evaluate(() => window.__world.stats()) : null;
   const ms = ready && !view.calm ? await frameTime(page) : 0;
@@ -150,7 +161,7 @@ for (const view of views) {
     view.noWebgl && !(await page.getByText('Décor animé indisponible').isVisible()) && 'rien ne dit que le décor animé est indisponible',
     view.calm && !(await frozen(page)) && 'le décor bouge en mouvement réduit',
     wide && 'défilement horizontal',
-    ready && !view.bare && !(await reachable(page)) && 'les commandes du décor sont recouvertes',
+    !uncovered && 'les commandes du décor sont recouvertes',
     stats?.calls > LIMITS.calls && `trop d’appels de dessin (${stats.calls})`,
     stats?.triangles > LIMITS.triangles && `trop de triangles (${stats.triangles})`,
     ...(view.noWebgl ? errors.filter((text) => !/WebGL|Décor 3D indisponible/.test(text)) : errors),

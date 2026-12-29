@@ -27,6 +27,7 @@ pnpm mesure     # triangles, mémoire, poids, chargement ; `?mesure` dans l'adre
 pnpm firefox    # le même parcours dans le Firefox de cette machine
 pnpm cv         # le CV en PDF, deux langues ; à refaire quand un texte change
 pnpm partage    # une image de partage par fleur ; idem, après `pnpm build`
+pnpm son        # mesure les sons et construit leur page d'écoute, build/ecoute
 pnpm artefact   # le décor seul, avec ses versions, dans build/artefact
 ```
 

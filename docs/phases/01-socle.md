@@ -7,7 +7,7 @@
 - [x] Pages : accueil, une page par fleur, version texte complète, erreur
 - [x] Trois captures de projets publics
 - [x] Contrôles : `pnpm check` (types, lint, tests, génération, poids), `pnpm look`, `pnpm visit`
-- [ ] **Relecture du contenu par toi** : textes, dates, projets à montrer ou à retirer
+- [x] **Relecture du contenu par toi** : textes, dates, projets à montrer ou à retirer (29 décembre 2026, phase 13, tâche 1)
 
 **Accepté quand**
 - [x] JavaScript initial sous 90 Ko gzip, `three` absent
