@@ -22,7 +22,7 @@ La cinématique est une fonction pure : `sceneAt(t)` donne croissance, caméra, 
 | Survol, focus, bouton | 120 à 180 ms | sortie douce |
 | Panneau qui s'ouvre | 280 à 360 ms | sortie douce |
 | Panneau qui se ferme | 200 ms | entrée douce |
-| Caméra vers une fleur | 1,2 à 1,6 s | entrée et sortie, vitesse nulle aux deux bouts |
+| Caméra vers une fleur | 1,4 s, jusqu'à 2,5 s pour un demi-tour | entrée et sortie, vitesse nulle aux deux bouts |
 | Croissance, puis film des branches | 10 s, puis 8 × 7,4 s et 6 s de recul | un seul plan |
 | D'une fleur à la branche suivante, puis devant sa fleur | 3 s, puis 2,7 s, qui se touchent | `glide` : ni vitesse ni élan aux deux bouts |
 | Légende : repère, trait, cadre, puis lettres | 0,7 s de structure, 9 à 24 ms par lettre ; sortie 0,2 s | sortie douce |
@@ -31,6 +31,7 @@ La cinématique est une fonction pure : `sceneAt(t)` donne croissance, caméra, 
 - Une plante grandit par les bouts : allonger depuis le pied, puis épaissir. Jamais révéler l'adulte morceau par morceau. Jeune : droite, fine, vert tendre ; vieille : étalée, tordue.
 - La croissance se recouvre : une étape commence avant la fin de la précédente, sinon on voit des tranches.
 - L'impact de la noix : écrasement court, volume conservé, poussière, onde sur l'herbe. Pas de secousse de caméra forte.
+- Une plongée tourne autour de ce que l'œil regarde, jamais autour du tronc : sinon elle dépasse la fleur et se retourne. Elle évite le bois (`routeBetween`).
 - La caméra suit une courbe continue. Hors du film, elle n'est jamais à moins de 6 m du tronc. Pas de changement brusque de focale.
 - Interface : `transform` et `opacity` seulement, en CSS. On peut toujours interrompre.
 

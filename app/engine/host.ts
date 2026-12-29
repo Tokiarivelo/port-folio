@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { AMBIENT, bakeSky, CALM, loadClouds, MOOD, MOON_DIR, SKYLIGHT } from './air';
 import { bakeBark, loadBark } from './bark';
-import { AXIS, besideText, CameraRig, filmShift, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
+import { AXIS, besideText, CameraRig, filmShift, LEAF_RADIUS, overviewReach, portrait, subjectShift, WOOD_RADIUS, type Blocker, type Pose } from './camera';
 import { along, createSpot, createTake, eyeOf, takeAt, type Spot } from './chase';
 import { createDirector } from './director';
 import { sizeAt } from './growth';
@@ -140,13 +140,6 @@ const STILL_AT = 12;
 const WAITING = 2.3;
 /** Un doigt couvre 44 px : la moitié, plus une marge. */
 const TOUCH_RADIUS = 26;
-/** Recul face à une fleur, en mètres. */
-const CLOSE = 4.7;
-/** Ce que coûte de ne pas voir la corolle : sans lui, une fleur entourée de feuilles se présentait par la tranche. */
-const FACING = 0.9;
-/** Rayon qui cache, en mètres : une grappe de feuilles, un point du bois. */
-const LEAF_RADIUS = 0.85;
-const WOOD_RADIUS = 0.55;
 const SKIP_MS = 600;
 /** Le récit attend l'arbre ici, la plantule bien ouverte, si le téléchargement n'est pas fini : le bois commence à 6,9 s (timeline.ts). */
 const HOLD_AT = 6.6;
@@ -260,6 +253,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   const lure = { at: new Vector3(), now: 0, to: 0 };
   /** Centres des grappes et points du bois : ce qui peut cacher une fleur. */
   let blockers: Blocker[] = [];
+  /** Le bois seul : ce que l'œil contourne pendant une plongée. */
+  let timber: Blocker[] = [];
   let bark: WebGLRenderTarget | null = null;
   let disposed = false;
   /** Numéro du dernier chantier demandé : un chantier dépassé s'arrête de lui-même. */
@@ -287,8 +282,11 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let near = 0;
   let framed = -1;
   let focused: string | null = null;
-  /** La dernière fleur approchée : le feuillage se referme sur elle quand on repart. */
+  /** La fleur approchée : le feuillage s'écarte devant elle, la mise au point y est, et il se referme sur elle quand on repart. */
   const gazed = new Vector3();
+  /** D'une fleur à l'autre, `gazed` glisse avec la caméra ; d'un bond, l'écart du feuillage et le flou sautaient au départ. */
+  const gazeFrom = new Vector3();
+  const gazeTo = new Vector3();
   let lit: { id: string | null; category: string | null } = { id: null, category: null };
   let beckoning = false;
 
@@ -536,16 +534,20 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     }
   }
 
+  /** Les fleurs, que l'œil contourne aussi pendant une plongée. */
+  const petals = (): Blocker[] => (flowers?.anchors ?? []).map(({ at, size }): Blocker => [at.x, at.y, at.z, size]);
+
   function depart(): void {
     const target = focused ? flowers?.anchors.find(({ id }) => id === focused) : null;
     if (target) {
-      const { at, out, size } = target;
-      gazed.copy(at);
-      const others = flowers!.anchors.filter((one) => one !== target).map((one): Blocker => [
-        one.at.x + one.out.x * one.size * 0.4, one.at.y + one.out.y * one.size * 0.4, one.at.z + one.out.z * one.size * 0.4, one.size,
-      ]);
-      rig.flyTo(viewOf([at.x, at.y, at.z], [out.x, out.y, out.z], [...blockers, ...others], CLOSE * (0.6 + 0.55 * size), FACING));
-    } else rig.flyBack();
+      gazeTo.copy(target.at);
+      gazeFrom.copy(near > 0.05 ? gazed : target.at);
+      rig.flyTo(portrait(target, flowers!.anchors, blockers), [...timber, ...petals()]);
+    } else {
+      gazeFrom.copy(gazed);
+      gazeTo.copy(gazed);
+      rig.flyBack([...timber, ...petals()]);
+    }
     if (still || building) {
       rig.settle();
       near = rig.focused ? 1 : 0;
@@ -563,6 +565,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   function paint(time: number): void {
     place(time);
     const film = telling() && !options.eye ? take.film : 0;
+    gazed.lerpVectors(gazeFrom, gazeTo, rig.progress);
     const spot = film ? aim : gazed;
     const close = film || near;
     grown?.tree?.clear(camera.position, spot, close);
@@ -900,8 +903,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (!tree) return;
     const wood = tree.woodLow.getAttribute('position');
     const { scale } = tree;
-    blockers = leafCentres(tree).map(({ x, y, z }) => [x, y, z, LEAF_RADIUS] as const);
-    for (let i = 0; i < wood.count; i += 9) if (wood.getY(i) * scale > 4) blockers.push([wood.getX(i) * scale, wood.getY(i) * scale, wood.getZ(i) * scale, WOOD_RADIUS]);
+    timber = [];
+    for (let i = 0; i < wood.count; i += 9) timber.push([wood.getX(i) * scale, wood.getY(i) * scale, wood.getZ(i) * scale, WOOD_RADIUS]);
+    blockers = [...leafCentres(tree).map(({ x, y, z }): Blocker => [x, y, z, LEAF_RADIUS]), ...timber.filter(([, y]) => y > 4)];
   }
 
   survey();
