@@ -422,8 +422,8 @@ void main() {
   // Ce que la feuille reçoit : le ciel, la lune, la lumière du pied.
   vec3 sky = textureLod(uSkylight, n, uAmbient.y).rgb * uAmbient.x;
   vec3 light = sky${soft ? ' * mix(vec3(0.55, 0.60, 0.70), vec3(1.15), smoothstep(-0.6, 0.9, n.y))' : ''};
-${calm ? `  // Ciel sans lune ni aurores : il n'éclaire presque rien. Cette lumière d'appoint garde lisible le côté à l'ombre, dans le ton de l'image donnée en modèle.
-  light += vec3(0.30, 0.23, 0.29) * (0.65 + 0.35 * n.y);` : ''}
+  // Le ciel de nuit n'éclaire presque rien. Cette lumière d'appoint garde lisibles les côtés à l'ombre, d'où qu'on regarde.
+  light += ${calm ? 'vec3(0.42, 0.34, 0.41)' : 'vec3(0.27, 0.27, 0.36)'} * (0.65 + 0.35 * n.y);
   float moon = max(dot(toLight, directionalLights[0].direction), 0.0);
 #ifdef USE_SHADOWMAP
   if (receiveShadow) {
@@ -437,8 +437,10 @@ ${calm ? `  // Ciel sans lune ni aurores : il n'éclaire presque rien. Cette lum
   vec3 way = pointLights[0].position - mvPosition.xyz; float far = max(length(way), 0.1);
   light += pointLights[0].color * RECIPROCAL_PI * max(dot(toLight, way / far), 0.0) * pow(far, -pointLights[0].decay) * pow2(saturate(1.0 - pow4(far / pointLights[0].distance)));
   // Ce qui la traverse : la lune prend le dessus et le bord des nuages.
-  float facing = max(dot(normalize(at - cameraPosition), uMoon), 0.0);
+  float toMoon = dot(normalize(at - cameraPosition), uMoon), facing = max(toMoon, 0.0), behind = max(-toMoon, 0.0);
   light += vec3(0.80, 0.88, 1.0) * 1.7 * (0.25 * facing * facing + 1.3 * pow(facing, 22.0)) * deep * inner * (0.25 + 1.3 * smoothstep(-0.1, 0.9, n.y));
+  // La lune dans le dos du visiteur : chaque feuille lui montre sa face éclairée. Sans cela, le revers de l'arbre restait dans le noir.
+  light += vec3(0.80, 0.86, 1.0) * ${calm ? '0.62' : '0.80'} * behind * behind * mix(0.35, 1.0, deep) * (0.6 + 0.4 * n.y);
   // Les braises éclairent les feuilles voisines par en dessous.
   float ember = warm * warm * ${(2.2 * look.embers).toFixed(2)} * smoothstep(0.9, 1.0, uGrowth);
   light += ${calm ? 'vec3(1.02, 0.70, 0.60)' : 'vec3(0.80, 0.37, 0.18)'} * ember;

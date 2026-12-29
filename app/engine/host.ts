@@ -141,6 +141,9 @@ const SHARE = { sky: 0.06, bark: 0.04, tree: 0.62, scene: 0.10 } as const;
 const QUEUE = 3;
 const PATIENCE_MS = 2000;
 
+/** Clarté d'ensemble. Les lumières fortes sont tassées par la courbe de film : elles ne brûlent pas. */
+const EXPOSURE = 1.14;
+
 /** Ce que voit la caméra du reflet (views/water.ts). */
 const MIRROR_LAYERS = new Object3D().layers;
 MIRROR_LAYERS.enable(MIRROR_ONLY);
@@ -175,6 +178,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   renderer.outputColorSpace = SRGBColorSpace;
   loadFilm(INK_AND_GOLD);
   renderer.toneMapping = CustomToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
   renderer.info.autoReset = false;
 
   /** L'arbre et son écorce. Sans eux, la graine reste : le décor n'est jamais vide. */
@@ -202,7 +206,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.3, 2000);
   camera.layers.enable(NOT_MIRRORED);
-  const moonlight = new DirectionalLight(0xa9c8e8, 2.7);
+  const moonlight = new DirectionalLight(0xa9c8e8);
   // La carte d'ombre cadre l'arbre et ce que son ombre touche, entre lui et le visiteur.
   moonlight.target.position.set(0, 5, 2);
   moonlight.position.copy(MOON_DIR).multiplyScalar(40).add(moonlight.target.position);
@@ -608,7 +612,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     lake = LAKE.value = look.lake ?? 0;
     CAUSTICS.value = settings.caustics ? 1 : 0;
     moonlight.color.copy(new Color(0xa9c8e8)).lerp(new Color(0xffe2c4), look.mood * 0.55);
-    moonlight.intensity = look.calm ? 1.9 : 2.7;
+    moonlight.intensity = 4.6; // elle est derrière l'arbre : de face on ne voit que ses bords, de dos c'est elle qui éclaire tout
     moonlight.castShadow = settings.shadow > 0; // même sans arbre encore : l'allumer plus tard recompilerait le sol
     renderer.shadowMap.enabled = moonlight.castShadow;
     moonlight.shadow.map?.depthTexture?.dispose();
