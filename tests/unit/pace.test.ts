@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bottleneck, holds, paceOf } from '../../app/engine/gauge';
 import { spread } from '../../app/engine/pace';
 import { FrameGovernor, pixelRatioFor, TIER_SETTINGS } from '../../app/engine/quality';
@@ -50,11 +50,17 @@ describe('travail étalé', () => {
       let sum = 0;
       for (let i = 0; i < 100; i += 1) {
         sum += i;
+        if (i === 50) for (const end = performance.now() + 15; performance.now() < end;); // une étape longue : la pause a lieu à coup sûr
         yield;
       }
       return sum;
     }
+    // Node n'a pas d'images à dessiner ; sans ce remplaçant, le test cassait sur une machine chargée.
+    const frame = vi.fn((next: () => void) => { setTimeout(next, 16); });
+    vi.stubGlobal('requestAnimationFrame', frame);
     expect(await spread(steps())).toBe(4950);
+    expect(frame).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it('après une pause voulue, le gouverneur oublie les images d’avant', () => {

@@ -178,9 +178,9 @@ async function keyboard() {
   expect(await say('Tab'), 'Réglages');
   await say('Enter');
   expect(await say('Tab'), 'Légère');
-  expect(await say('Tab'), 'Lucioles');
   expect(await say('Tab'), 'Décor animé');
   expect(await say('Tab'), 'Entendre le lieu');
+  expect(await say('Tab'), 'Lucioles');
   expect(await say('Escape'), 'Réglages');
   expect(await say('Tab'), 'Projets');
   await say('Enter');

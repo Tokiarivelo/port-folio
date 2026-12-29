@@ -23,6 +23,7 @@
     "partage": "node scripts/share.mjs",
     "cv": "node scripts/cv.mjs",
     "firefox": "node scripts/firefox.mjs",
+    "webkit": "node scripts/webkit.mjs",
     "tree:pack": "node scripts/pack-tree.mjs",
     "access": "node scripts/access.mjs",
     "mesure": "node scripts/measure.mjs",

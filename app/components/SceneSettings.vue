@@ -27,10 +27,6 @@ function replay(): void {
         <legend><Gauge />{{ ui.quality }}</legend>
         <label v-for="(label, id) in ui.tiers" :key="id"><input type="radio" name="qualite" :value="id" :checked="tier === id" @change="emit('tier', value($event))"> {{ label }}</label>
       </fieldset>
-      <fieldset class="looks" :disabled="changing">
-        <legend><Trees />{{ ui.version }}</legend>
-        <label v-for="id in LOOK_IDS" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ ui.looks[id] }}</label>
-      </fieldset>
       <fieldset class="motion">
         <legend><Wind />{{ ui.motion }}</legend>
         <label><input type="checkbox" :checked="!still" @change="emit('still')"> {{ ui.animated }}</label>
@@ -40,6 +36,10 @@ function replay(): void {
         <legend><Volume2 />{{ ui.sound }}</legend>
         <label><input type="checkbox" :checked="sound" @change="emit('sound')"> {{ ui.hear }}</label>
         <label class="volume">{{ ui.volume }} <input type="range" min="10" max="100" step="5" :value="volume" :disabled="!sound" @input="emit('volume', Number(value($event)))"></label>
+      </fieldset>
+      <fieldset class="looks" :disabled="changing">
+        <legend><Trees />{{ ui.version }}</legend>
+        <label v-for="id in LOOK_IDS" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ ui.looks[id] }}</label>
       </fieldset>
       <div class="help">
         <h3><Move />{{ ui.move }}</h3>
