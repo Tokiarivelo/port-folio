@@ -10,18 +10,18 @@
 | Créations | Quatre pétales larges | Rose | `fleurs/violette-translucide` |
 | Parcours | Trois pétales, trille | Vert | aucune, à dessiner |
 
-1. [ ] Cinq modèles : tige, support, pétales, cœur ; 1 500 triangles chacun
-2. [ ] Ouverture 0 à 1 dans le shader, par rotation des pétales autour de leur base · 28
-3. [ ] Pétales translucides à contre-jour, nervures, cœur lumineux qui dépasse seul le seuil du bloom · 6, 11
-4. [ ] Un `InstancedMesh` par catégorie ; ouverture, éclat et phase par instance (`views/flowers.ts`) · 54
-5. [ ] Variation à graine : taille, inclinaison, nuance · 40
-6. [ ] Sélection par sphère élargie, au survol, au doigt et au clavier (la liste HTML allume la fleur) · 30, 57
-7. [ ] Cliquer ouvre `/fleur/<id>` ; ouvrir cette adresse allume la fleur
+1. [x] Cinq modèles : tige, support, pétales, cœur ; 1 500 triangles chacun → dessinées en code, voir D19
+2. [x] Ouverture 0 à 1 dans le shader, par rotation des pétales autour de leur base · 28
+3. [x] Pétales translucides à contre-jour, nervures, cœur lumineux qui dépasse seul le seuil du bloom · 6, 11
+4. [x] Un `InstancedMesh` par catégorie ; ouverture, éclat et phase par instance (`views/flowers.ts`) · 54
+5. [x] Variation à graine : taille, inclinaison, nuance · 40
+6. [x] Sélection par sphère élargie, au survol, au doigt et au clavier (la liste HTML allume la fleur) · 30, 57
+7. [x] Cliquer ouvre `/fleur/<id>` ; ouvrir cette adresse allume la fleur
 
 **Accepté quand**
-- [ ] Les cinq formes se distinguent en niveaux de gris
-- [ ] Zone de sélection d'au moins 44 px sur téléphone
-- [ ] Cinq appels de dessin pour toutes les fleurs
-- [ ] Le lien partagé d'une fleur ouvre la bonne
+- [x] Les cinq formes se distinguent en niveaux de gris → la version 5 n’a qu’une couleur : la forme suffit à les distinguer
+- [ ] Zone de sélection d'au moins 44 px sur téléphone → sphère élargie ; pas encore essayé avec un vrai doigt
+- [x] Cinq appels de dessin pour toutes les fleurs
+- [x] Le lien partagé d'une fleur ouvre la bonne
 
 **Risques** : trop de lumière partout ; une fleur au repos reste sous la luminosité de la graine.

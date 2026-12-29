@@ -9,5 +9,6 @@ Droits inconnus : **jamais publiées, jamais versionnées, jamais copiées** dan
 | `graine/` | `graine-gravee-or` | Gravures d'or, éclat contenu |
 | `environnement/` | `lac-nuit-guirlandes-lucioles`, `ruines-arche-foret-brume` | Plans de profondeur, brume basse, chaud rare |
 | `interface/` | `almanach-panneaux-jeu` | Panneaux de l'almanach |
+| `libres/`, `bonsai/` | `sources.csv` : auteur et licence de chaque photo (Wikimedia Commons) | Penché du tronc, étages de la couronne, bois mort. Même règle : on s'en inspire, on ne publie pas |
 
 `_doublons/` : cinq copies identiques à l'octet près (vérifié par md5). Elles peuvent être supprimées. `manifeste.csv` garde les noms d'origine.

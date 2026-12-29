@@ -8,7 +8,7 @@ import { stream, uniform } from '../prng';
 import type { View } from './view';
 
 const RADIUS = 1400;
-const STARS = 1500;
+const STARS = 2600;
 
 function starGeometry(seed: number): BufferGeometry {
   const rng = stream(seed, 'etoiles');
@@ -24,7 +24,7 @@ function starGeometry(seed: number): BufferGeometry {
   return new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3)).setAttribute('look', new BufferAttribute(look, 3));
 }
 
-export function createSky(sky: CubeTexture, clouds: Texture, seed: number): View {
+export function createSky(sky: CubeTexture, clouds: Texture, seed: number, calm: boolean): View {
   const time = { value: 0 };
   const dome = new Mesh(
     new SphereGeometry(RADIUS * 1.1, 32, 16),
@@ -51,15 +51,15 @@ void main() {
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      uniforms: { uTime: time, uMoon: { value: MOON_DIR }, uClouds: { value: clouds } },
-      vertexShader: `uniform float uTime; uniform vec3 uMoon; uniform sampler2D uClouds; attribute vec3 look; varying vec3 vColor;
+      uniforms: { uTime: time, uMoon: { value: MOON_DIR }, uClouds: { value: clouds }, uDim: { value: calm ? 0.32 : 1 } },
+      vertexShader: `uniform float uTime, uDim; uniform vec3 uMoon; uniform sampler2D uClouds; attribute vec3 look; varying vec3 vColor;
 void main() {
   vec3 d = normalize(position);
   float a = atan(d.z, d.x) - atan(uMoon.z, uMoon.x);
   float cover = textureLod(uClouds, vec2(a / 6.2831853 - 0.25, pow(d.y, 0.6)), 0.0).b;
   float seen = (1.0 - smoothstep(0.05, 0.5, cover)) * smoothstep(0.02, 0.25, d.y) * (1.0 - smoothstep(0.95, 0.995, dot(d, uMoon)));
   float twinkle = 0.75 + 0.25 * sin(uTime * (0.8 + look.y * 0.4) + look.y * 9.0);
-  vColor = mix(vec3(1.0, 0.86, 0.72), vec3(0.72, 0.84, 1.0), look.z) * seen * twinkle * (0.22 + 0.25 * look.x);
+  vColor = mix(vec3(1.0, 0.86, 0.72), vec3(0.72, 0.84, 1.0), look.z) * seen * twinkle * (0.26 + 0.30 * look.x) * uDim;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = look.x * 1.7;
 }`,
@@ -74,7 +74,7 @@ void main() {
   stars.frustumCulled = false;
 
   const moon = new Mesh(
-    new PlaneGeometry(150, 150),
+    new PlaneGeometry(118, 118),
     new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -95,6 +95,7 @@ void main() {
   moon.position.copy(MOON_DIR).multiplyScalar(RADIUS);
   moon.lookAt(new Vector3());
   moon.renderOrder = -8;
+  moon.visible = !calm;
 
   const object = new Group().add(dome, stars, moon);
   return {

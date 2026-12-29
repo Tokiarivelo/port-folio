@@ -4,6 +4,7 @@ node_modules
 .vercel
 .data
 dist
+build
 .env
 .env.*
 !.env.example
@@ -14,3 +15,6 @@ references/**/*.jpeg
 # Rendus de contrôle et sauvegardes Blender
 tests/visual/out
 *.blend1
+
+# Cache Python des scripts Blender
+__pycache__/

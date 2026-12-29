@@ -22,6 +22,7 @@ pnpm dev        # serveur de développement
 pnpm check      # types, lint, tests, génération, poids (environ 45 s)
 pnpm look       # images de contrôle dans tests/visual/out
 pnpm visit      # parcours d'un visiteur : mémoire, pause, navigation, perte du GPU
+pnpm artefact   # le décor seul, avec ses versions, dans build/artefact
 ```
 
 `pnpm look` et `pnpm visit` lisent le site généré : lancer `pnpm build` avant, ou donner l'adresse du serveur de développement.

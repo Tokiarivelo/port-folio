@@ -18,16 +18,32 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok   ' : 'ÉCHEC'} ${name}${detail && ` (${detail})`}`);
 };
 const stats = () => page.evaluate(() => window.__world.stats());
+/** Une durée fixe mesurerait la machine : on attend des images dessinées, donc des textures envoyées au GPU. */
+const frames = (count) => page.evaluate((left) => new Promise((done) => {
+  const step = () => { left -= 1; if (left < 0) done(); else requestAnimationFrame(step); };
+  step();
+}), count);
 const moves = async () => {
   const before = await page.screenshot();
   await page.waitForTimeout(500);
   return !before.equals(await page.screenshot());
 };
 
-await page.goto(base);
+// Palier léger au départ : sans carte graphique, une image en palier haut prend deux secondes et fausse la durée mesurée.
+await page.goto(`${base}/?qualite=performance`);
 await page.waitForFunction(() => window.__world, null, { timeout: 30000 });
 
-const quality = page.locator('.controls select');
+// Première visite : l'arbre pousse. On met en pause, on reprend, on passe.
+await page.getByRole('button', { name: 'Pause' }).click();
+check('« Pause » propose de reprendre', await page.getByRole('button', { name: 'Reprendre' }).isVisible());
+await page.getByRole('button', { name: 'Reprendre' }).click();
+const asked = Date.now();
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Figer' }).waitFor({ timeout: 8000 });
+check('Échap passe la croissance', Date.now() - asked < 4000, `${Date.now() - asked} ms sur cette machine`);
+check('la croissance ne se joue qu’une fois', await page.evaluate(() => localStorage.getItem('world-tree.croissance') !== null));
+
+const quality = page.locator('.controls select.quality');
 const rounds = [];
 for (let round = 0; round < 3; round += 1) {
   const textures = [];
@@ -35,6 +51,7 @@ for (let round = 0; round < 3; round += 1) {
     await quality.selectOption(tier);
     await page.waitForFunction((wanted) => window.__world.stats().tier === wanted, tier);
     await page.waitForTimeout(450);
+    await frames(3);
     textures.push((await stats()).textures);
   }
   rounds.push(textures.join('/'));
@@ -45,6 +62,18 @@ await quality.selectOption('high');
 await quality.selectOption('performance');
 await page.waitForTimeout(1200);
 check('deux changements rapprochés gardent le dernier', (await stats()).tier === 'performance');
+
+const version = page.getByLabel('Version du décor');
+const kinds = [];
+for (let round = 0; round < 2; round += 1) {
+  for (const id of ['bonsai', 'cosmos']) {
+    await version.selectOption(id);
+    await page.waitForFunction(() => !document.querySelector('.controls select').disabled, null, { timeout: 30000 });
+    await frames(3);
+    kinds.push((await stats()).textures);
+  }
+}
+check('changer de version ne perd pas de mémoire', kinds[0] === kinds[2] && kinds[1] === kinds[3], `textures ${kinds.join(', ')}`);
 
 await page.getByRole('button', { name: 'Figer' }).click();
 await page.waitForTimeout(200);

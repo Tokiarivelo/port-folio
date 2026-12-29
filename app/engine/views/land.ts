@@ -4,7 +4,7 @@ import {
   ShaderMaterial, Vector3, type Material,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DITHER_GLSL, HORIZON_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
+import { DITHER_GLSL, HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { fbm, noise2 } from '../noise';
 import { stream, uniform } from '../prng';
@@ -41,7 +41,7 @@ function islandGeometry(): BufferGeometry {
 }
 
 /** Terre, mousse, rive mouillée : un seul matériau éclairé, varié à trois tailles pour qu'aucune surface ne soit unie. */
-function groundMaterial(moss: number): MeshStandardMaterial {
+function groundMaterial(moss: number, bare = false): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -59,22 +59,23 @@ float wtLarge = wtFbm(wtP * 0.45), wtFine = mix(0.47, wtFbm(wtP * 5.5), wtNear),
 vec3 wtSoil = mix(vec3(0.030, 0.023, 0.018), vec3(0.082, 0.062, 0.046), wtFine);
 vec3 wtRock = mix(vec3(0.075, 0.080, 0.088), vec3(0.190, 0.195, 0.200), wtFine);
 vec3 wtMoss = mix(vec3(0.014, 0.036, 0.016), vec3(0.052, 0.098, 0.030), wtFine) * (0.7 + 0.6 * wtGrain);
-float wtGreen = smoothstep(${moss.toFixed(2)}, ${(moss + 0.28).toFixed(2)}, vUp.y * 0.62 + wtLarge * 0.62) * smoothstep(0.08, 0.5, vAt.y);
+float wtGreen = smoothstep(${moss.toFixed(2)}, ${(moss + 0.28).toFixed(2)}, vUp.y * 0.62 + wtLarge * 0.62) * smoothstep(0.08, 0.5, vAt.y)${bare ? ' * 0.0' : ''};
 float wtWet = 1.0 - smoothstep(0.04, 0.34 + 0.2 * wtLarge, vAt.y);
-diffuseColor.rgb = mix(${moss > 0.6 ? 'wtRock' : 'wtSoil'}, wtMoss, wtGreen) * (1.0 - 0.5 * wtWet)${moss > 0.6 ? ' * mix(0.35, 1.0, smoothstep(-0.35, 0.25, vFoot))' : ''};`)
+${bare ? 'wtSoil *= vec3(0.20, 0.12, 0.08);' : ''}
+diffuseColor.rgb = mix(${moss > 0.6 ? 'wtRock' : 'wtSoil'}, wtMoss, wtGreen) * (1.0 - 0.5 * wtWet) * mix(0.42, 1.0, smoothstep(0.7, 2.6, length(vAt.xz)))${moss > 0.6 ? ' * mix(0.35, 1.0, smoothstep(-0.35, 0.25, vFoot))' : ''};`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - 0.12 * wtFine, 0.62, wtWet);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec2 wtTilt = wtSlope(wtP * 1.6).xy * 0.16 + wtSlope(wtP * 5.5 + 7.0).xy * 0.17 * wtNear;
 wtTilt *= 1.0 - 0.8 * wtWet; // la rive mouillée est lissée par l'eau : sans ça, la lune y dessine des stries
 normal = normalize((viewMatrix * vec4(normalize(normalize(vUp) - vec3(wtTilt.x, 0.0, wtTilt.y)), 0.0)).xyz);`);
   };
-  material.customProgramCacheKey = () => `wt-sol-${moss}`;
+  material.customProgramCacheKey = () => `wt-sol-${moss}-${bare}`;
   return material;
 }
 
 function rocks(): InstancedMesh {
   // Sommets soudés, sinon chaque facette garde sa propre normale et le rocher fait « low poly ».
-  const facets = new IcosahedronGeometry(1, 5);
+  const facets = new IcosahedronGeometry(1, 3);
   facets.deleteAttribute('normal');
   facets.deleteAttribute('uv');
   const geometry = mergeVertices(facets);
@@ -131,7 +132,7 @@ function hills(): Mesh<BufferGeometry, ShaderMaterial> {
   geometry.setIndex(index);
   return new Mesh(geometry, new ShaderMaterial({
     side: 2,
-    uniforms: { uMoon: { value: MOON_DIR } },
+    uniforms: { uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM },
     vertexShader: 'attribute vec2 look; varying vec2 vLook; varying vec3 vAt; void main() { vLook = look; vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: `${NOISE_GLSL}${DITHER_GLSL}
 uniform vec3 uMoon; varying vec2 vLook; varying vec3 vAt;
@@ -153,11 +154,15 @@ void main() {
   }));
 }
 
-export function createLand(): View {
-  const island = new Mesh(islandGeometry(), groundMaterial(0.5));
+export function createLand(calm: boolean): View {
+  const island = new Mesh(islandGeometry(), groundMaterial(0.40, calm));
+  island.receiveShadow = true;
   const stones = rocks();
+  stones.receiveShadow = true;
   const range = hills();
   range.frustumCulled = false;
+  // Nuit calme : l'eau va jusqu'à l'horizon.
+  range.visible = stones.visible = !calm;
   return {
     object: new Group().add(island, stones, range),
     dispose: () => {

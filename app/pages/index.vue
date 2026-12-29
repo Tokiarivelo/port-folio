@@ -13,7 +13,7 @@ const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label:
     </header>
 
     <nav aria-label="Contenu du portfolio">
-      <details v-for="group in groups" :key="group.id" name="almanach">
+      <details v-for="group in groups" :key="group.id" name="almanach" :data-category="group.id">
         <summary>
           <CategoryGlyph :category="group.id" />
           <span>{{ group.label }}</span>

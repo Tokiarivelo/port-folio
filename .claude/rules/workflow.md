@@ -6,6 +6,8 @@
 - Avant de dire « terminé » : `pnpm check`, puis `pnpm look` si le rendu a pu changer, et **regarder les images**.
 - Tests : logique pure dans `tests/unit` (Vitest, sans DOM, quelques secondes). Le rendu se vérifie avec `pnpm look`. Pas de test qui recopie le code.
 - Dire ce qui n'a pas été vérifié (téléphone réel, autre navigateur).
+- Toujours créer ou mettre à jour l'artefact quand le rendu change (`pnpm artefact`, dossier `build/artefact`) : c'est ainsi que le résultat se regarde.
+- Une image donnée en modèle se **mesure** (teinte, saturation, valeur moyennes), elle ne se devine pas.
 - Choix qui engage la suite : une ligne dans `docs/decisions.md`.
 - Commit, push et déploiement seulement sur demande.
 - `~/Documents/Projects/music_world_project` est une source en lecture seule.
