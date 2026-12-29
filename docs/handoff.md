@@ -15,6 +15,8 @@
 
 ## Contrôles du 29 décembre
 
+- **Le film, posé sur `main`** : `pnpm check` (tests, poids), `pnpm visit` et `pnpm run access` en entier, `pnpm son`, 140 fleurs sur 140 au clic dans les cinq versions ; `pnpm mesure croissance` : 497 000 triangles et 92 appels au pire ; 195 Mo de mémoire vidéo. Moteur 231 Ko sur 235. **Pas refait** : `pnpm firefox`, `pnpm webkit`, un vrai téléphone, l'oreille.
+- Les lignes suivantes datent d'avant le film.
 - Types, lint, 159 tests, génération, poids : passés. GitHub refait `pnpm check` à chaque demande de fusion (40 s).
 - `pnpm visit` (dont `son`, 13 points), `pnpm run access`, `pnpm look` (25 vues, regardées), `pnpm firefox`, `pnpm webkit` : passés.
 - JavaScript initial 88,6 Ko sur 90 ; moteur 226,8 sur 230 ; son 3 sur 8. **Il ne reste presque rien** au premier : une icône de plus sur l'accueil coûte environ 0,2 Ko.

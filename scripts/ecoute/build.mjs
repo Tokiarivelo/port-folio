@@ -13,7 +13,7 @@ await build({ entryPoints: ['scripts/ecoute/page.ts'], bundle: true, format: 'ii
 for (const [from, to] of [['scripts/ecoute/index.html', 'index.html'], ['public/nuit.webp', 'nuit.webp'], ['public/aube.webp', 'aube.webp']]) copyFileSync(from, `${OUT}/${to}`);
 
 const bundle = (contents) => build({ stdin: { contents, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, minify: true, format: 'iife', globalName: 'Son', target: 'es2022', write: false });
-const { outputFiles: [{ text }] } = await bundle(`export { createSound } from './app/sound/synth'; export { NOTES } from './app/sound/score';`);
+const { outputFiles: [{ text }] } = await bundle(`export { createSound } from './app/sound/synth'; export { NOTES } from './app/sound/score'; export { STORY_END } from './app/engine/timeline';`);
 console.log(`${OUT} : page ${(statSync(`${OUT}/page.js`).size / 1024).toFixed(0)} Ko ; le son seul ${(gzipSync(text).length / 1024).toFixed(1)} Ko compressés`);
 
 const browser = await launch();
@@ -69,7 +69,7 @@ const { ready, heard: measured } = await page.evaluate(async (keep) => {
   return { ready, heard: await Promise.all([
     render('eau', 30, { parts: ['water'] }), render('vent', 30, { parts: ['wind'] }), render('insectes', 30, { parts: ['insects'] }), render('ambiance', 60, { parts: all }),
     render('tintements', 14, { steps: notes.map((_, i) => 3 + 2 * i), act: (sound, at) => sound.chime(notes[(at - 3) / 2]) }),
-    render('croissance', 26, { steps: every(2, 24), act: (sound, at) => sound.story(at > 22 ? null : at - 2) }),
+    render('croissance', Math.ceil(Son.STORY_END) + 6, { steps: every(2, Son.STORY_END + 4), act: (sound, at) => sound.story(at > Son.STORY_END + 2 ? null : at - 2) }),
     render('passer', 14, { steps: every(2, 13), act: (sound, at) => sound.story(at > 8 ? null : at + 5) }),
   ]) };
 }, process.argv.includes('--wav'));
