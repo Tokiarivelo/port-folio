@@ -1,0 +1,58 @@
+/**
+ * Ce qui s'entend, et quand. Tout est une fonction de l'instant du récit : passer, figer ou rejouer ne font que changer `t`,
+ * comme pour l'image (`sceneAt`).
+ */
+import type { Category } from '../data/portfolio';
+import { clamp01, CRACK, PAIR_AT, sceneAt, smooth, STORY_END } from '../engine/timeline';
+
+/** Les bruits qui durent pendant la croissance, de 0 à 1. Tous sont à 0 au début et à la fin : un saut n'y laisse rien traîner. */
+export interface Bed {
+  /** L'air que fend la noix. */
+  readonly air: number;
+  /** Le bois qui travaille : autant que l'arbre grandit à cet instant. */
+  readonly wood: number;
+  /** Le feuillage qui se déplie. */
+  readonly leaves: number;
+  /** Une note tenue, sous tout le reste. */
+  readonly hum: number;
+  /** Hauteur du bois : une tige craque plus haut qu'un tronc. */
+  readonly pitch: number;
+}
+
+const STEP = 0.05;
+/** Pousse la plus rapide du récit, en part de l'arbre par seconde. */
+const FASTEST = 0.13;
+
+export function bedAt(t: number): Bed {
+  const { growth } = sceneAt(t);
+  const rate = clamp01((sceneAt(t + STEP).growth - sceneAt(t - STEP).growth) / (2 * STEP) / FASTEST);
+  const sprouting = smooth((t - CRACK - 0.4) / 1.2) * (1 - smooth((t - 8) / 3));
+  return {
+    air: t <= 0 ? 0 : t < 2 ? (t / 2) ** 2 : Math.max(0, 1 - (t - 2) / 0.25),
+    wood: Math.max(rate, 0.22 * sprouting),
+    leaves: Math.max(0.25 * sprouting, rate * smooth((t - 7.5) / 4)),
+    hum: smooth((t - 3) / 8) * (1 - smooth((t - 16.5) / (STORY_END - 16.5))),
+    pitch: 1.7 - 0.9 * growth,
+  };
+}
+
+export type Cue =
+  | { readonly at: number; readonly kind: 'impact' }
+  | { readonly at: number; readonly kind: 'crack' | 'leaf'; readonly force: number }
+  | { readonly at: number; readonly kind: 'flower'; readonly category: Category };
+
+/** Les bruits brefs. Les fleurs s'ouvrent de `bloom` 0 à 1, soit de 13,2 à 20 s. */
+export const CUES: readonly Cue[] = [
+  { at: 2, kind: 'impact' },
+  ...([[2.5, 0.5], [2.68, 0.7], [CRACK, 1], [3.02, 0.6], [3.3, 0.4]] as const).map(([at, force]) => ({ at, kind: 'crack', force }) as const),
+  ...PAIR_AT.map((age, pair) => ({ at: CRACK + age, kind: 'leaf', force: 0.6 + 0.1 * pair }) as const),
+  ...([[13.7, 'parcours'], [14.5, 'experience'], [15.1, 'projet'], [15.9, 'competence'], [16.4, 'creation'], [17.1, 'experience'], [17.5, 'projet'],
+    [18.2, 'parcours'], [18.6, 'creation'], [19.3, 'projet']] as const).map(([at, category]) => ({ at, kind: 'flower', category }) as const),
+];
+
+/** Au-delà, le récit n'a pas avancé : il a sauté, et ce qu'il a sauté ne s'entend pas. */
+const JUMP = 0.5;
+export const cuesBetween = (from: number, to: number): readonly Cue[] => (to - from > JUMP ? [] : CUES.filter(({ at }) => at > from && at <= to));
+
+/** Une note par catégorie, dans un même accord (ré, mi, fa dièse, la, si) : deux fleurs ouvertes de suite sonnent toujours juste. */
+export const NOTES: Readonly<Record<Category, number>> = { parcours: 587.33, competence: 659.26, experience: 739.99, projet: 880, creation: 987.77 };
