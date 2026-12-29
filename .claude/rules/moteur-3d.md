@@ -49,6 +49,8 @@ paths:
 - Un cap se compare à un tour près. Finir un trajet au plus court, puis amortir vers la consigne brute, fait refaire à l'œil le tour de l'arbre : à l'arrivée, la pose **devient** la consigne (`CameraRig.update`).
 - Tourner un ancrage (`out`) change la part tournée vers le visiteur, donc la place d'autres fleurs (`plant`). Comparer les places avant et après.
 - Une fleur peut en cacher une autre : au clic, celle qui est sous le doigt et la plus proche de l'œil gagne (`pick`).
+- Une page qui bouge sous un curseur immobile envoie des `pointerover` : comparer la position avant de croire à un survol (`WorldStage.vue`).
+- Un contrôle qui vise une fleur ouverte calcule le milieu de la partie libre, jamais un point fixe de l'écran.
 - Un commentaire dans un shader est retiré à l'assemblage, sauf si sa ligne ferme la chaîne.
 - Comparer deux versions sur un téléphone : à tour de rôle, même arbre forcé (`?version=5`). Il chauffe, et la seconde mesure perd toujours.
 - `NOISE_GLSL` calcule, `READ_NOISE_GLSL` lit une texture : le second pour toute matière qui couvre l'écran. Leurs motifs diffèrent.

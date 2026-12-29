@@ -161,6 +161,18 @@ export class CameraRig {
     this.depart(this.kept, solid);
   }
 
+  /** L'écran a changé de format devant une fleur : l'œil avance ou recule sur sa ligne de vue, sans changer de côté. */
+  standOff(factor: number): void {
+    if (!this.focused || Math.abs(factor - 1) < 1e-4) return;
+    for (const pose of this.flying ? [this.target] : [this.target, this.pose]) {
+      const x = pose.lookX + (AXIS.x + Math.sin(pose.yaw) * pose.reach - pose.lookX) * factor - AXIS.x;
+      const z = pose.lookZ + (AXIS.z + Math.cos(pose.yaw) * pose.reach - pose.lookZ) * factor - AXIS.z;
+      pose.yaw = turnTo(pose.yaw, Math.atan2(x, z));
+      pose.reach = Math.hypot(x, z);
+      pose.height = Math.max(LIMITS.low, pose.lookY + (pose.height - pose.lookY) * factor);
+    }
+  }
+
   private depart(pose: Readonly<Pose>, solid?: readonly Blocker[]): void {
     Object.assign(this.from, this.pose);
     Object.assign(this.target, pose);
@@ -228,8 +240,12 @@ export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], 
   };
 }
 
-/** Recul face à une fleur, en mètres. */
-const CLOSE = 4.7;
+/** Diamètre d'une fleur grande ouverte, en part de sa taille. */
+const SPAN = 2.4;
+/** Diamètre voulu, en part du plus petit côté de la partie libre : fiche à côté, puis fiche dessous. */
+const SHARE = [0.36, 0.62] as const;
+/** Angle vertical de l'objectif : une image debout voit plus large. */
+export const fovOf = (aspect: number): number => (aspect < 0.9 ? 50 : 38);
 /** Ce que coûte de ne pas voir la corolle : sans lui, une fleur entourée de feuilles se présentait par la tranche. */
 const FACING = 0.9;
 /** Rayon qui cache, en mètres : une grappe de feuilles, un point du bois. */
@@ -238,11 +254,27 @@ export const WOOD_RADIUS = 0.55;
 
 interface Bloom { readonly at: { readonly x: number; readonly y: number; readonly z: number }; readonly out: { readonly x: number; readonly y: number; readonly z: number }; readonly size: number }
 
-/** La place devant une fleur ouverte, parmi les autres : de plus loin si elle est grande. */
-export function portrait(flower: Bloom, flowers: readonly Bloom[], blockers: readonly Blocker[]): Pose {
+/** Largeur d'une fiche à côté du décor, `--edge` + `--sheet` (main.css). */
+const sheetOf = (width: number): number => clamp(width * 0.05, 16, 88) + Math.min(528, width * 0.54);
+
+/**
+ * Recul face à une fleur, en mètres : elle occupe la même part de la place libre sur un téléphone et sur un grand écran, et garde de l'air
+ * autour d'elle. Une grande fleur paraît un peu plus grande qu'une petite.
+ */
+export function standBack(width: number, height: number, size = 0.75): number {
+  const beside = besideText(width, height);
+  // Fiche à mi-hauteur sur téléphone : la fleur est à 16 % du haut (`subjectShift`), elle a donc le double pour elle.
+  const free = beside ? Math.min(width - sheetOf(width), height) : Math.min(width, 0.32 * height);
+  const wanted = free * SHARE[beside ? 0 : 1];
+  const fit = (SPAN * 0.75 * height) / (2 * Math.tan((fovOf(width / height) * Math.PI) / 360) * wanted);
+  return clamp(fit, 5, 13) * (0.6 + 0.533 * size);
+}
+
+/** La place devant une fleur ouverte, parmi les autres, à `far` mètres d'elle (`standBack`). */
+export function portrait(flower: Bloom, flowers: readonly Bloom[], blockers: readonly Blocker[], far: number): Pose {
   const others = flowers.filter((one) => one !== flower).map(({ at, out, size }): Blocker => [at.x + out.x * size * 0.4, at.y + out.y * size * 0.4, at.z + out.z * size * 0.4, size]);
-  const { at, out, size } = flower;
-  return viewOf([at.x, at.y, at.z], [out.x, out.y, out.z], [...blockers, ...others], CLOSE * (0.6 + 0.55 * size), FACING);
+  const { at, out } = flower;
+  return viewOf([at.x, at.y, at.z], [out.x, out.y, out.z], [...blockers, ...others], far, FACING);
 }
 
 /** Texte à gauche du décor, ou dessous ? Le même critère que la mise en page : `(max-aspect-ratio: 23/20), (max-width: 34.99rem)`. */
@@ -254,8 +286,7 @@ export const besideText = (width: number, height: number): boolean => width / he
  */
 export function subjectShift(width: number, height: number, near: number): readonly [x: number, y: number] {
   if (!besideText(width, height)) return [0, 0.16 + 0.18 * near];
-  const sheet = clamp(width * 0.05, 16, 88) + Math.min(528, width * 0.54);
-  return [-0.17 + (0.17 - sheet / width / 2) * near, 0.02 - 0.02 * near];
+  return [-0.17 + (0.17 - sheetOf(width) / width / 2) * near, 0.02 - 0.02 * near];
 }
 
 /**

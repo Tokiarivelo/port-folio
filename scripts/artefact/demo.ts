@@ -1,10 +1,12 @@
 /** Page de démonstration du moteur, sans Nuxt : `pnpm artefact` la rassemble dans build/artefact, prête à publier. */
 import { createApp, h, ref } from 'vue';
 import FilmCaption from '../../app/components/FilmCaption.vue';
+import FlowerNames from '../../app/components/FlowerNames.vue';
+import { lastingOf } from '../../app/data/caption';
 import { flowers, journey } from '../../app/data/portfolio';
 import { french } from '../../app/data/ui';
 import { DEFAULT_LOOK, parseLook, parseTier, type LookId } from '../../app/engine/choices';
-import type { Cue } from '../../app/engine/host';
+import type { Cue, Pointed } from '../../app/engine/host';
 import { LOOKS, lookOf } from '../../app/engine/looks';
 import { openWorld } from '../../app/engine/remote';
 
@@ -14,9 +16,10 @@ const versions = get('versions');
 const tier = get<HTMLSelectElement>('tier');
 const still = get<HTMLButtonElement>('still');
 const story = get<HTMLButtonElement>('story');
-const tag = get('tag');
 const first: LookId = parseLook(new URLSearchParams(location.search).get('version')) ?? DEFAULT_LOOK;
 const cue = ref<Cue>({ stop: -1, shown: false, side: 1 });
+const spot = ref<Pointed | null>(null);
+const roomy = matchMedia('(hover: hover) and (min-aspect-ratio: 23/20) and (min-width: 48rem)').matches; // comme `WorldStage.vue`
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 try {
@@ -24,7 +27,11 @@ try {
   const world = await openWorld(canvas, {
     tier: null, still: calm, look: first, story: calm ? undefined : 'play',
     cloudsUrl: 'nuages.webp', treesUrl: '', barkUrl: 'ecorce.webp',
-    flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined })),
+    flowers: flowers.map((flower) => {
+      const { id, category, featured } = flower;
+      return { id, category, featured, ...(journey.includes(id) && { stop: journey.indexOf(id), reading: lastingOf(flower) }) };
+    }),
+    onSpot: (next) => { spot.value = next; },
     onCue: (next) => {
       cue.value = next;
       document.body.classList.toggle('film', next.stop >= 0);
@@ -37,7 +44,8 @@ try {
     },
   }, 'page'); // une page publiée seule n'a pas le droit d'ouvrir un worker
   document.body.classList.add('on');
-  createApp({ render: () => (cue.value.stop >= 0 ? h(FilmCaption, { cue: cue.value, paused: false, words: french }) : null) }).mount('#film');
+  createApp({ render: () => (cue.value.stop >= 0 ? h(FilmCaption, { cue: cue.value, paused: false, words: french }) : h(FlowerNames, { spot: spot.value, roomy, words: french })) }).mount('#film');
+  world.beckon(true);
 
   const mark = (id: LookId): void => { for (const button of versions.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.value === id)); };
   for (const { id } of LOOKS) {
@@ -64,7 +72,6 @@ try {
     get('card').hidden = !flower;
     get('name').textContent = flower?.title ?? '';
     get('line').textContent = flower?.summary ?? '';
-    tag.hidden = true;
   }
 
   const relabel = (): void => { still.textContent = calm ? 'Animer' : 'Figer'; story.hidden = calm; };
@@ -97,9 +104,6 @@ try {
       const id = event.pointerType === 'mouse' ? await world.pick(event.clientX, event.clientY) : null;
       world.light(id);
       canvas.style.cursor = id ? 'pointer' : '';
-      tag.hidden = !id;
-      tag.textContent = flowers.find((one) => one.id === id)?.title ?? '';
-      tag.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
       return;
     }
     const dx = event.clientX - finger.x;
@@ -112,7 +116,6 @@ try {
     } else world.orbit(-dx * 0.0052, dy * 0.03);
     travelled += Math.abs(dx) + Math.abs(dy);
     Object.assign(finger, { x: event.clientX, y: event.clientY });
-    tag.hidden = true;
   });
   const release = async (event: PointerEvent): Promise<void> => {
     fingers.delete(event.pointerId);

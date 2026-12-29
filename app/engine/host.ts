@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { AMBIENT, bakeSky, CALM, loadClouds, MOOD, MOON_DIR, SKYLIGHT } from './air';
 import { bakeBark, loadBark } from './bark';
-import { AXIS, besideText, CameraRig, filmShift, LEAF_RADIUS, overviewReach, portrait, subjectShift, WOOD_RADIUS, type Blocker, type Pose } from './camera';
+import { AXIS, besideText, CameraRig, filmShift, fovOf, LEAF_RADIUS, overviewReach, portrait, standBack, subjectShift, WOOD_RADIUS, type Blocker, type Pose } from './camera';
 import { along, createSpot, createTake, eyeOf, takeAt, type Spot } from './chase';
 import { createDirector } from './director';
 import { sizeAt } from './growth';
@@ -19,7 +19,7 @@ import { atOnce, breathe, spread } from './pace';
 import { blankCanvas } from './pixels';
 import type { Post } from './post';
 import { FrameGovernor, lighter, pixelRatioFor, TIER_SETTINGS, tierForDevice, type Load, type Tier, type TierSettings } from './quality';
-import { captioned, leapAt, nextPhase, raysAt, sceneAt, smooth, sprigsAt, stopAt, STOP_SECONDS, STOPS, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
+import { captioned, easePace, leapAt, nextPhase, paceAt, raysAt, sceneAt, smooth, sprigsAt, stopAt, STOP_SECONDS, STOPS, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
 import { INK_AND_GOLD, loadFilm } from './film';
 import { CAUSTICS, LAKE } from './shallows';
@@ -73,11 +73,16 @@ export interface WorldOptions {
   readonly onTier?: (tier: Tier) => void;
   readonly onPhase?: (phase: Phase) => void;
   readonly onCue?: (cue: Cue) => void;
+  /** Où se tient à l'écran la fleur allumée, ou celle qui invite ; rien quand il n'y en a pas. */
+  readonly onSpot?: (spot: Pointed | null) => void;
   /** L'instant du récit, à chaque image tant qu'il avance. */
   readonly onStory?: (time: number) => void;
   /** Après chaque image dessinée. */
   readonly onFrame?: () => void;
 }
+
+/** Une fleur à l'écran, en pixels depuis le coin du décor. `asked` : le visiteur la montre ; sinon, c'est elle qui invite. */
+export interface Pointed { readonly id: string; readonly x: number; readonly y: number; readonly asked: boolean }
 
 export interface WorldStats {
   readonly tier: Tier;
@@ -117,9 +122,9 @@ export interface World {
   focus(id: string | null): void;
   /** Allume une fleur ; `category` met les autres catégories en veille. */
   light(id: string | null, category?: string | null): void;
-  /** Fait respirer plus fort une fleur bien en vue, jusqu'au premier choix du visiteur. */
+  /** Dans la vue d'ensemble, des fleurs bien en vue s'ouvrent à tour de rôle pour inviter le visiteur. */
   beckon(on: boolean): void;
-  /** La fleur visible sous ce point (pixels depuis le coin du décor), dans une zone d'au moins 44 px. */
+  /** La fleur visible sous ce point (pixels depuis le coin du décor), ou la plus proche de lui, jusqu'à `REACH` pixels. */
   pick(x: number, y: number): Promise<string | null>;
   /** Regard de -1 à 1 : le décor se décale à peine, pour donner la profondeur. */
   look(x: number, y: number): void;
@@ -138,8 +143,8 @@ export interface World {
 const STILL_AT = 12;
 /** La noix posée, intacte : ce qu'on montre si l'arbre ne se charge pas. */
 const WAITING = 2.3;
-/** Un doigt couvre 44 px : la moitié, plus une marge. */
-const TOUCH_RADIUS = 26;
+/** La fleur la plus proche du curseur ou du doigt répond jusqu’à cette distance, en pixels : on vise une lueur, pas le bord d’un pétale. */
+const REACH = 46;
 const SKIP_MS = 600;
 /** Le récit attend l'arbre ici, la plantule bien ouverte, si le téléchargement n'est pas fini : le bois commence à 6,9 s (timeline.ts). */
 const HOLD_AT = 6.6;
@@ -278,6 +283,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   const home: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
   const rig = new CameraRig(home);
   let reach = 39;
+  /** Recul devant une fleur, dans ce format d'écran. */
+  let stand = standBack(page.width, page.height);
   /** 0 = vue d'ensemble, 1 = face à une fleur : décale l'image vers la partie libre de l'écran. */
   let near = 0;
   let framed = -1;
@@ -305,9 +312,17 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   const aim = new Vector3();
   const bend = new Vector3();
   const mote = new Vector3();
+  const marker = new Vector3();
+  const spot = new Vector3();
+  const eyeLine = new Vector3();
   const said = { stop: -1, shown: false };
+  /** Dernière place annoncée à la page. */
+  let shownSpot: Pointed | null = null;
   /** Allure du récit : elle tombe à 0 en douceur quand il faut attendre l'arbre. */
   let pace = 1;
+  /** Secondes de lecture de chaque légende, dans l'ordre du récit. */
+  const readings: number[] = [];
+  for (const { stop, reading } of options.flowers) if (stop !== undefined && reading) readings[stop] = reading;
 
   /** La toile n'a pas encore la taille voulue. */
   let unsized = false;
@@ -331,12 +346,15 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     unsized = true;
     const { width, height } = page;
     camera.aspect = width / height;
-    camera.fov = camera.aspect < 0.9 ? 50 : 38;
+    camera.fov = fovOf(camera.aspect);
     framed = -1;
     const wanted = overviewReach(camera.aspect) * (look.wide ?? 1);
     rig.orbit(0, 0, wanted / reach);
     if (!focused) rig.settle();
     reach = wanted;
+    const back = standBack(width, height);
+    rig.standOff(back / stand);
+    stand = back;
     grown?.undergrowth.frame(wanted, !besideText(width, height));
   }
 
@@ -509,15 +527,57 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     move('end');
   }
 
-  /** Celle qui regarde le plus le visiteur, parmi celles qu'on met en avant ; à droite de préférence, loin du texte. */
-  function hostess(): string | null {
-    const chosen = options.flowers.filter(({ featured }) => featured);
-    const facing = flowers?.anchors.filter(({ id }) => chosen.some((flower) => flower.id === id)) ?? [];
-    return facing.reduce<(typeof facing)[number] | null>((best, one) => (!best || one.out.z + one.at.x * 0.08 > best.out.z + best.at.x * 0.08 ? one : best), null)?.id ?? null;
+  /** Combien de grappes et de points du bois cachent cette place à l'œil. */
+  function veils({ x, y, z }: Vector3): number {
+    const distance = eyeLine.copy(camera.position).sub(spot.set(x, y, z)).length();
+    eyeLine.divideScalar(distance);
+    let hidden = 0;
+    for (const [a, b, c] of blockers) {
+      const along = (a - x) * eyeLine.x + (b - y) * eyeLine.y + (c - z) * eyeLine.z;
+      if (along < 0.7 || along > distance) continue;
+      if (Math.hypot(a - x - eyeLine.x * along, b - y - eyeLine.y * along, c - z - eyeLine.z * along) < 0.42) hidden += 1;
+    }
+    return hidden;
+  }
+
+  /**
+   * Qui invite à ce tour : parmi les fleurs bien visibles d'où l'on est, la suivante dans l'ordre du portfolio, une catégorie après l'autre.
+   * Le choix se refait à chaque tour : en tournant autour de l'arbre, ce sont toujours des fleurs que l'on voit qui appellent.
+   */
+  function hostess(round: number): string | null {
+    const seen = (flowers?.anchors ?? []).filter(({ at, out }) => {
+      spot.copy(at).project(camera);
+      // Dans l'image, et hors du texte de l'accueil : son nom s'écrirait dessus.
+      if (Math.abs(spot.x) > 0.92 || Math.abs(spot.y) > 0.92 || (spot.x < -0.12 && besideText(page.width, page.height))) return false;
+      eyeLine.copy(camera.position).sub(at).normalize();
+      return eyeLine.dot(out) > -0.1 && veils(at) < 2;
+    });
+    const rows = [...new Set(options.flowers.map(({ category }) => category))]
+      .map((category) => options.flowers.filter((flower) => flower.category === category && seen.some(({ id }) => id === flower.id)))
+      .filter((row) => row.length);
+    const row = rows[round % rows.length];
+    return row?.[Math.floor(round / rows.length) % row.length]?.id ?? null;
+  }
+
+  /** Dit à la page où écrire le nom de la fleur montrée. La page n'est prévenue que si la place a bougé d'un demi-pixel. */
+  function point(): void {
+    if (!options.onSpot) return;
+    const id = phase === 'exploring' && !focused ? lit.id ?? flowers?.host : null;
+    const flower = id ? flowers!.anchors.find((one) => one.id === id) : null;
+    if (!flower) {
+      if (shownSpot) options.onSpot(shownSpot = null);
+      return;
+    }
+    marker.copy(flower.at).addScaledVector(flower.out, 0.3 * flower.size).project(camera);
+    const x = (marker.x * 0.5 + 0.5) * page.width;
+    const y = (0.5 - marker.y * 0.5) * page.height;
+    const asked = lit.id !== null;
+    if (shownSpot && shownSpot.id === flower.id && shownSpot.asked === asked && Math.abs(shownSpot.x - x) + Math.abs(shownSpot.y - y) < 0.5) return;
+    options.onSpot(shownSpot = { id: flower.id, x, y, asked });
   }
 
   function attend(): void {
-    flowers?.beckon(beckoning && !focused && !lit.id ? hostess() : null);
+    flowers?.beckon(beckoning && !focused && !lit.id && !lit.category ? hostess : null);
     const category = lit.category;
     const known = flowers?.anchors as readonly { id: string }[] | undefined;
     const of = new Map(options.flowers.map((flower) => [flower.id, flower.category]));
@@ -542,7 +602,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (target) {
       gazeTo.copy(target.at);
       gazeFrom.copy(near > 0.05 ? gazed : target.at);
-      rig.flyTo(portrait(target, flowers!.anchors, blockers), [...timber, ...petals()]);
+      rig.flyTo(portrait(target, flowers!.anchors, blockers, standBack(page.width, page.height, target.size)), [...timber, ...petals()]);
     } else {
       gazeFrom.copy(gazed);
       gazeTo.copy(gazed);
@@ -559,6 +619,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (unsized) fit();
     paint(time);
     say();
+    point();
     options.onFrame?.();
   }
 
@@ -596,7 +657,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (options.at === undefined) clock += dt;
     if (phase === 'growing' && told === null) {
       const waiting = awaited && storyTime > HOLD_AT - 0.8;
-      pace += ((waiting ? 0 : 1) - pace) * (1 - Math.exp(-dt / 0.35));
+      pace = easePace(pace, waiting ? 0 : paceAt(frame, readings[frame.stop] ?? 0), dt);
       storyTime = Math.min(awaited ? HOLD_AT : STORY_END, storyTime + dt * pace);
       if (storyTime >= STORY_END) finish();
       else {
@@ -729,7 +790,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     const beams = keep(createRays(raysThrough(clumps, settings.rays), look.rays, lake));
     await breathe();
     if (stale()) return drop();
-    const blossoms = keep(createFlowers(options.flowers, model.sockets, look.flower));
+    const blossoms = keep(createFlowers(options.flowers, model.sockets, look.lift));
     await breathe();
     if (stale()) return drop();
     if (storyTime < STORY_END) {
@@ -941,9 +1002,6 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     }
   }
 
-  const spot = new Vector3();
-  const eyeLine = new Vector3();
-
   return {
     setTier: (tier, scale = 1) => {
       locked = true;
@@ -1029,15 +1087,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
         const seen = (size * camera.projectionMatrix.elements[5]! * height * 0.5) / distance;
         // Sous le doigt, la fleur la plus proche de l'œil cache les autres ; à côté, la moins loin du doigt l'emporte.
         const rank = away < seen * 0.8 ? distance - 1e4 : away;
-        if (away > Math.max(TOUCH_RADIUS, seen) || rank >= best) continue;
+        if (away > Math.max(REACH, seen * 1.2) || rank >= best) continue;
         // Une fleur derrière la couronne ne se choisit pas à travers elle.
-        eyeLine.divideScalar(distance);
-        const hidden = blockers.filter(([a, b, c]) => {
-          const along = (a - at.x) * eyeLine.x + (b - at.y) * eyeLine.y + (c - at.z) * eyeLine.z;
-          if (along < 0.7 || along > distance) return false;
-          return Math.hypot(a - at.x - eyeLine.x * along, b - at.y - eyeLine.y * along, c - at.z - eyeLine.z * along) < 0.42;
-        }).length;
-        if (hidden > 2 && id !== focused) continue; // devant la fleur ouverte, le feuillage s'écarte
+        if (veils(at) > 3 && id !== focused) continue; // devant la fleur ouverte, le feuillage s'écarte
         best = rank;
         found = id;
       }

@@ -42,6 +42,8 @@ export interface Ui {
   readonly resume: string;
   readonly unavailable: string;
   readonly hint: string;
+  readonly hintTouch: string;
+  readonly open: string;
   readonly loading: string;
   readonly loadingLabel: string;
   readonly settings: string;
@@ -49,6 +51,8 @@ export interface Ui {
   readonly quality: string;
   readonly tiers: Readonly<Record<Tier, string>>;
   readonly version: string;
+  readonly share: string;
+  readonly shared: string;
   readonly looks: Readonly<Record<LookId, string>>;
   readonly motion: string;
   readonly animated: string;
@@ -88,7 +92,9 @@ export const ui: Ui = {
   pause: 'Pause',
   resume: 'Reprendre',
   unavailable: 'Décor animé indisponible dans ce navigateur',
-  hint: 'Choisissez une fleur, elle s’ouvrira',
+  hint: 'Survolez une fleur, cliquez pour l’ouvrir',
+  hintTouch: 'Touchez une fleur pour l’ouvrir',
+  open: 'Cliquer pour ouvrir',
   loading: 'Un monde prend racine…',
   loadingLabel: 'Chargement du décor',
   settings: 'Réglages',
@@ -96,6 +102,8 @@ export const ui: Ui = {
   quality: 'Qualité',
   tiers: { performance: 'Légère', balanced: 'Équilibrée', high: 'Haute' },
   version: 'Version de l’arbre',
+  share: 'Copier le lien vers ces réglages',
+  shared: 'Lien copié',
   looks: { cosmos: 'Cosmos', canopee: 'Canopée', glycine: 'Glycine', bonsai: 'Bonsaï', lucioles: 'Lucioles' },
   motion: 'Mouvement',
   animated: 'Décor animé',

@@ -18,6 +18,9 @@ const VIEWS = [
   { id: 'bureau', path: '/?qualite=high&t=12', width: 1600, height: 900 },
   { id: 'equilibre', path: '/?qualite=balanced&t=12', width: 1440, height: 900 },
   { id: 'leger', path: '/?qualite=performance&t=12', width: 1280, height: 800 },
+  { id: 'portable', path: '/?qualite=balanced&t=12', width: 1366, height: 641 },
+  { id: 'survol', path: '/?qualite=balanced&t=12', width: 1366, height: 700, light: 'hairun-lead' },
+  { id: 'survol-bonsai', path: '/?qualite=balanced&t=12&version=4', width: 1366, height: 700, light: 'melodiscape' },
   { id: 'derriere', path: '/?qualite=balanced&t=12&oeil=-4,6,-46,0,7,0', width: 1440, height: 900 },
   { id: 'telephone', path: '/?qualite=balanced&t=12', width: 390, height: 844, mobile: true },
   { id: 'fleur', path: '/fleur/mitsinjo-grid?qualite=balanced&t=12', width: 1440, height: 900 },
@@ -123,7 +126,8 @@ if (args.includes('--fleurs')) {
     const hit = await page.evaluate(async (wanted) => {
       window.__world.focus(wanted);
       await window.__world.record(0);
-      return await window.__world.pick(innerWidth * 0.71, innerHeight * 0.5) === wanted;
+      const sheet = Math.min(88, Math.max(16, innerWidth * 0.05)) + Math.min(528, innerWidth * 0.54); // la fiche (main.css)
+      return await window.__world.pick((sheet + innerWidth) / 2, innerHeight * 0.5) === wanted;
     }, id);
     if (!hit) lost.push(id);
     shots.push([id, await page.screenshot()]);
@@ -150,6 +154,11 @@ for (const view of views) {
   await page.addStyleTag({ content: '.stage canvas { transition: none !important }' });
   await page.waitForTimeout(1200);
   if (ready) await page.evaluate(() => window.__world.record(0)); // la carte rend son image bien après l'ordre de la dessiner
+  if (view.light) {
+    await page.evaluate(async (id) => { window.__world.light(id); await window.__world.record(1500); }, view.light);
+    await page.locator('.caption .panel').waitFor();
+    await page.waitForTimeout(900);
+  }
   if (view.bare) await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
   const uncovered = !ready || view.bare || await reachable(page); // avant d'ouvrir le volet, qui couvre tout
   if (view.panel) {

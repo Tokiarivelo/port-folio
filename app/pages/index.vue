@@ -167,6 +167,71 @@ footer {
   }
 }
 
+/*
+ * À côté du décor, l'accueil tient dans l'écran d'un ordinateur portable : il se resserre avec la hauteur, puis c'est la liste qui défile, jamais la page.
+ * Sous 34rem de haut (téléphone couché, zoom à 200 %), tout ne tient plus : la page défile.
+ */
+@media (min-aspect-ratio: 23/20) and (min-width: 35rem) and (min-height: 34rem) {
+  .home {
+    gap: clamp(0.8rem, 2.8svh, 2.25rem);
+    height: 100svh;
+    min-height: 0;
+    padding-block: clamp(0.9rem, 3svh, 2rem);
+  }
+
+  h1 {
+    font-size: clamp(2.1rem, min(4.6vw, 6.9svh), 4rem);
+  }
+
+  header,
+  footer {
+    flex: none;
+  }
+
+  /* La marge négative laisse la place au contour du clavier, que le défilement couperait. */
+  nav {
+    min-height: 6rem;
+    margin-inline: -0.4rem;
+    padding: 0.3rem 0.4rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--line) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+@media (min-aspect-ratio: 23/20) and (min-width: 35rem) and (min-height: 34rem) and (max-height: 60rem) {
+  .role {
+    margin-top: 0.4rem;
+    font-size: 1.125rem;
+  }
+
+  header p + p {
+    margin-top: 0.3rem;
+    line-height: 1.4;
+  }
+
+  footer {
+    row-gap: 0.25rem;
+  }
+
+  /* À la souris seulement : au doigt, une ligne garde ses 44 px. */
+  @media (pointer: fine) {
+    summary {
+      min-height: clamp(2rem, 5.9svh, 2.75rem);
+    }
+
+    li a {
+      padding-block: 0.15rem;
+    }
+  }
+
+  /* Une liste ouverte prend la place de la présentation : on vient de la lire. */
+  .home:has(details[open]) header p + p {
+    display: none;
+  }
+}
+
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem), (pointer: coarse) {
   li a {
     display: flex;

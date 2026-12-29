@@ -12,6 +12,8 @@ const SCREENS = [
   { id: 'couché 667', width: 667, height: 375, touch: true },
   { id: 'tablette 768', width: 768, height: 1024, touch: true },
   { id: 'bureau 1280', width: 1280, height: 800 },
+  // Un petit portable, barres du navigateur déduites : la hauteur utile la plus basse qu'on rencontre couramment.
+  { id: 'portable 1366', width: 1366, height: 641 },
   // Un navigateur zoomé à 200 % donne à la page la moitié de sa largeur : c'est la même chose, vue de la page.
   { id: 'zoom 200 %', width: 640, height: 400 },
 ];
@@ -51,6 +53,10 @@ const layout = (touch) => {
   const problems = [];
   const name = (el) => `${el.tagName.toLowerCase()} « ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)} »`;
   if (document.documentElement.scrollWidth > innerWidth) problems.push(`défilement horizontal : ${document.documentElement.scrollWidth} px pour ${innerWidth}`);
+  // À côté du décor, l'accueil tient dans l'écran : c'est la liste qui défile, jamais la page.
+  if (document.querySelector('.home') && innerWidth / innerHeight > 1.15 && innerHeight >= 544 && document.documentElement.scrollHeight > innerHeight) problems.push(`l'accueil défile : ${document.documentElement.scrollHeight} px pour ${innerHeight}`);
+  const list = document.querySelector('.home nav');
+  if (list && innerHeight >= 600 && !list.querySelector('details[open]') && list.scrollHeight > list.clientHeight + 1) problems.push('des catégories de l’accueil sont hors de vue');
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getClientRects().length > 0;
   for (const el of document.querySelectorAll('h1, h2, h3, p, li, dt, dd, a, button, summary, label, legend')) {
     if (!seen(el) || el.closest('.stage')) continue;
@@ -215,7 +221,7 @@ async function keyboard() {
   expect(await say('Tab'), 'Mitsinjo Grid');
   expect(await say('Tab'), 'Melodiscape');
   await page.keyboard.press('Enter');
-  await page.waitForURL('**/fleur/melodiscape');
+  await page.waitForURL('**/fleur/melodiscape*');
   await page.waitForTimeout(400);
   const title = await here();
   console.log(`        ${''.padEnd(10)} → ${title.what}, « ${await page.title()} »`);

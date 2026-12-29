@@ -34,8 +34,8 @@ export interface Look {
   readonly wide?: number;
   /** Bois à longues fibres, sans mousse. */
   readonly grain?: boolean;
-  /** Une seule couleur pour toutes les fleurs (pétales, cœur) : seule la forme dit la catégorie. */
-  readonly flower?: readonly [Rgb, Rgb];
+  /** De combien les fleurs se dressent au-dessus d'un feuillage qui les couvrirait, en mètres. */
+  readonly lift?: number;
   /** Part de l'herbe du palier (1 par défaut) : moins sous une couronne dense, qui prend déjà le budget de triangles. */
   readonly grass?: number;
   /** Ruines : centre (x, z), cap, taille. Sur la rive derrière l'arbre, ou noyées plus loin dans l'air du lac. */
@@ -99,7 +99,7 @@ export const LOOKS = [
     // Le peu de rose du dessous vient de la lumière des lucioles, pas des feuilles.
     ramp: [[0.030, 0.090, 0.165], [0.046, 0.090, 0.195], [0.070, 0.098, 0.208], [0.095, 0.101, 0.200], [0.128, 0.108, 0.188]],
     hue: (_x, y, _z, pad) => 0.42 - (y - 8) * 0.045 + 0.07 * Math.sin(pad * 31),
-    bark: [0.84, 0.76, 0.74], embers: 1.7, calm: true, grass: 0, lake: 1.25, wide: 1.13, grain: true, flower: [[0.150, 0.215, 0.420], [1.0, 0.50, 0.18]],
+    bark: [0.84, 0.76, 0.74], embers: 1.0, calm: true, grass: 0, lake: 1.25, wide: 1.13, grain: true, lift: 0.55,
     petals: [[0.12, 0.16, 0.34], [0.34, 0.26, 0.42]], fans: 0, strands: 0, butterflies: 0,
     // L'arbre reste seul sur l'eau : les ruines ne sont qu'une ombre au loin, assez petite pour tenir entre le lac et la couronne,
     // à côté du texte sur grand écran comme au-dessus de lui sur téléphone.

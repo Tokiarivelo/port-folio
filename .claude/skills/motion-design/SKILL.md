@@ -47,7 +47,7 @@ Grammaire relevée sur le générique de Bridgerton, saison 1 (`references/gener
 - L'ordre est celui des années, et celui de l'arbre : les plus anciennes sur les branches basses (`plant`), les récentes vers la cime. Une nouvelle étape s'ajoute dans `journey` (`portfolio.ts`) et dans `STOPS` (`timeline.ts`) ; un test compare les deux.
 - Pendant le film, le feuillage est clairsemé (`LEAFAGE`) : sinon la branche se perd. Il se referme au recul final.
 - Seul le bois peut couper l'image : le trajet se choisit contre lui (`director.ts`, `choosePlan`), rameaux fins compris. `film.test.ts` le mesure sur les cinq arbres. À regarder sur téléphone, où le champ est plus haut.
-- Une légende se lit en 3 s au moins une fois écrite, et tient sur trois lignes. Le texte prend sa place dès le début : rien ne bouge pendant qu'il s'écrit.
+- Une légende reste le temps de la lire (`readingTime`, 5 s au moins) : le récit ralentit (`paceAt`), ses instants ne bougent pas. Elle tient sur trois lignes. Le texte prend sa place dès le début : rien ne bouge pendant qu'il s'écrit.
 
 ## Mouvement réduit
 

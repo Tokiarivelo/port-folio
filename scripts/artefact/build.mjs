@@ -5,15 +5,16 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { compileScript, compileStyle, parse } from 'vue/compiler-sfc';
 
-/** Les légendes du film sont le composant du site : ce petit lecteur de `.vue` évite d'embarquer Nuxt. Il fait les imports que Nuxt devine. */
+/** Les légendes, au film et au survol, sont les composants du site : ce petit lecteur de `.vue` évite d'embarquer Nuxt. Il fait les imports que Nuxt devine. */
 const vue = {
   name: 'vue',
   setup(it) {
     it.onResolve({ filter: /^~\// }, ({ path }) => it.resolve(`./${path.slice(2)}`, { resolveDir: resolve('app'), kind: 'import-statement' }));
     it.onLoad({ filter: /\.vue$/ }, ({ path }) => {
       const id = path.replace(/\W/g, '').slice(-12);
-      const glyph = path.endsWith('CategoryGlyph.vue') ? '' : "import CategoryGlyph from '~/components/CategoryGlyph.vue';";
-      const source = readFileSync(path, 'utf8').replace('<script setup lang="ts">', `<script setup lang="ts">\nimport { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';${glyph}`);
+      const file = readFileSync(path, 'utf8');
+      const used = ['CategoryGlyph', 'FlowerCaption'].filter((name) => file.includes(`<${name}`)).map((name) => `import ${name} from '~/components/${name}.vue';`).join('');
+      const source = file.replace('<script setup lang="ts">', `<script setup lang="ts">\nimport { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';${used}`);
       const { descriptor } = parse(source, { filename: path });
       const { content } = compileScript(descriptor, { id, inlineTemplate: true, genDefaultAs: 'component' });
       const css = descriptor.styles.map((style) => compileStyle({ id: `data-v-${id}`, filename: path, source: style.content, scoped: style.scoped }).code).join('\n');

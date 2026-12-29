@@ -168,6 +168,20 @@ export const lateBloomAt = (rank: number): number => FINALE_AT + 0.9 + 2.9 * ran
 const CAPTION = [4.1, STOP_SECONDS - 0.1] as const;
 export const captioned = ({ stop, into }: StoryFrame): boolean => stop >= 0 && into >= CAPTION[0] && into < CAPTION[1];
 
+/** Pendant que la caméra se tient devant la fleur, le récit ralentit : rien ne s'arrête, et l'on a le temps de lire. */
+const LINGER = [4.8, 6.6] as const;
+/** Allure du récit à cet instant, pour que la légende reste `reading` secondes. */
+export function paceAt({ stop, into }: StoryFrame, reading: number): number {
+  if (stop < 0 || into < LINGER[0] || into >= LINGER[1]) return 1;
+  const slow = LINGER[1] - LINGER[0];
+  return Math.min(1, slow / Math.max(slow, reading - (CAPTION[1] - CAPTION[0] - slow)));
+}
+/** L'allure change en douceur, quel que soit le nombre d'images par seconde. */
+export const easePace = (pace: number, wanted: number, dt: number): number => pace + (wanted - pace) * (1 - Math.exp(-dt / 0.3));
+
+/** Fleurs ouvertes en grand tant que le film dure, mi-closes ensuite : ce qui s'ouvre au survol doit avoir de quoi s'ouvrir. */
+export const restAt = (time: number): number => smooth((time - FINALE_AT - 2.5) / 3.3);
+
 /** Nombre de feuilles d'une plantule : deux cotylédons, puis des paires croisées ; la dernière reste en bourgeon. */
 export const SPROUT_PAIRS = 5;
 /** Secondes où chaque paire quitte le bourgeon. */

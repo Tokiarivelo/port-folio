@@ -118,8 +118,8 @@ export function createUndergrowth(tier: TierSettings, look: Look): UndergrowthVi
   const share = look.wild ?? 1;
   const time = { value: 0 };
   const growth = { value: 1 };
-  const from = { value: new Vector3(...(look.flower?.[0] ?? look.petals[0])) };
-  const to = { value: new Vector3(...(look.flower?.[0] ?? look.petals[1])) };
+  const from = { value: new Vector3(...look.petals[0]) };
+  const to = { value: new Vector3(...look.petals[1]) };
   const vertexShader = `uniform float uTime, uGrowth; attribute vec2 leaf, look; attribute vec4 root; varying vec3 vAt, vN; varying vec2 vLeaf; varying float vTint;
 void main() {
   float born = smoothstep(0.0, 0.16, uGrowth - 0.42 - 0.038 * length(root.xz));

@@ -1,6 +1,6 @@
 # Phase 6. La croissance
 
-**But** : la noix tombe, s'ouvre, une vraie plante pousse, puis on suit ses branches une à une jusqu'à l'arbre-monde. 75 secondes, sans une coupure, qu'on peut passer, mettre en pause et revoir (D58). Skill : `motion-design`.
+**But** : la noix tombe, s'ouvre, une vraie plante pousse, puis on suit ses branches une à une jusqu'à l'arbre-monde. 75 secondes de récit, 108 à l'écran car il ralentit pour laisser lire (D66), sans une coupure, qu'on peut passer, mettre en pause et revoir (D58). Skill : `motion-design`.
 
 | Temps | Évènement | À l'image |
 |---|---|---|
@@ -32,7 +32,7 @@
 15. [x] Un seul plan (D58) : `director.ts` choisit le trajet, `chase.ts` place l'œil à chaque instant, `views/trail.ts` les rayons ; une branche finit en pointe tant qu'elle pousse (`slimAt`)
 
 **Accepté quand**
-- [x] Le film raconte les entrées dans l'ordre des années, des branches basses à la cime ; chaque légende reste au moins 3 s → `tests/unit/story.test.ts`
+- [x] Le film raconte les entrées dans l'ordre des années, des branches basses à la cime ; chaque légende reste le temps de la lire, 5 s au moins → `tests/unit/story.test.ts`
 - [x] Aucune coupure : le regard tourne à moins de 1,6 rad/s, sans à-coup, à plus de 40 cm du bois ; la branche est suivie par-derrière, la fleur vue de face et rien devant, dans les cinq versions → `tests/unit/film.test.ts`
 - [x] Légendes entières, lisibles (contraste d'au moins 4,5), sans recouvrir ni la frise ni les commandes, sur sept écrans → `pnpm run access film`
 - [x] Test : `sceneAt(t)` identique par lecture et par saut, pour 200 instants → `tests/unit/story.test.ts`
