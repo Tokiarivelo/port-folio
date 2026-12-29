@@ -1,13 +1,13 @@
 // Se comporte comme un visiteur sur le site produit et vérifie ce qui casse sans bruit : mémoire, pause, navigation, perte du GPU.
 //   pnpm visit                     tout, deux parties à la fois
-//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue
+//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue, son
 //   pnpm visit http://localhost:3000   serveur de développement
 import { inWorker, launch } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const args = process.argv.slice(2);
 const url = args.find((arg) => arg.startsWith('http'));
-const PARTS = { qualite, parcours, versions, retard, langue };
+const PARTS = { qualite, parcours, versions, retard, langue, son };
 const wanted = args.filter((arg) => arg !== url);
 const unknown = wanted.filter((name) => !PARTS[name]);
 if (unknown.length) throw new Error(`Partie inconnue : ${unknown.join(', ')}. Choix : ${Object.keys(PARTS).join(', ')}`);
@@ -247,6 +247,88 @@ async function langue() {
   });
   check('un script ajouté à la page est refusé', blocked);
   await direct.context().close();
+}
+
+/** Le son : rien avant qu'on le demande, un geste pour commencer, et le silence dès que l'onglet se cache. */
+async function son() {
+  const asked = [];
+  const { page, errors } = await arrive(390, 700, async (fresh) => {
+    fresh.on('request', (request) => asked.push(request.url()));
+    // On écoute à la sortie : chaque branchement vers le haut-parleur passe aussi par un appareil de mesure.
+    await fresh.addInitScript(() => {
+      window.__cards = [];
+      window.__notes = 0;
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real { constructor(...given) { super(...given); this.meter = new AnalyserNode(this, { fftSize: 8192 }); window.__cards.push(this); } };
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...rest) {
+        if (to === this.context.destination && this.context.meter) connect.call(this, this.context.meter);
+        return connect.call(this, to, ...rest);
+      };
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...given) { window.__notes += 1; return start.apply(this, given); };
+      let hidden = false;
+      Object.defineProperty(document, 'hidden', { get: () => hidden });
+      window.__hide = (value) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); };
+    });
+  });
+  const level = () => page.evaluate(() => {
+    const card = window.__cards[0];
+    if (!card) return null;
+    const samples = new Float32Array(8192);
+    card.meter.getFloatTimeDomainData(samples);
+    return { state: card.state, db: 20 * Math.log10(Math.max(1e-6, Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length))) };
+  });
+  const becomes = (state, timeout = 5000) => page.waitForFunction((wantedState) => window.__cards[0]?.state === wantedState, state, { timeout }).then(() => true, () => false);
+  const heard = async () => { // un creux entre deux vagues n'est pas un silence : on garde le plus fort
+    let best = -120;
+    for (let i = 0; i < 8; i += 1) { best = Math.max(best, (await level())?.db ?? -120); await page.waitForTimeout(150); }
+    return best;
+  };
+  const audio = () => page.evaluate(async (urls) => {
+    const texts = await Promise.all(urls.map(async (one) => [one, await (await fetch(one, { cache: 'force-cache' })).text()]));
+    return texts.filter(([, text]) => text.includes('ConvolverNode')).length;
+  }, [...new Set(asked.filter((one) => /\/_nuxt\/.*\.js/.test(one) && !/worker/.test(one)))]);
+
+  await page.getByRole('button', { name: 'Mettre le son' }).waitFor({ timeout: 30000 });
+  check('coupé, le son n’est ni téléchargé ni créé', await audio() === 0 && await level() === null);
+  await page.getByRole('button', { name: 'Mettre le son' }).click();
+  check('pendant la croissance, un bouton le met et propose de le couper', await becomes('running') && await appears(page.getByRole('button', { name: 'Couper le son' }), 3000));
+  await page.waitForFunction(() => window.__notes > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(1700); // le lieu s'installe
+  const place = await heard();
+  check('on entend le lieu, à un volume retenu', place > -50 && place < -15, `${place.toFixed(0)} dB au plus fort`);
+  await page.evaluate(() => window.__hide(true));
+  check('onglet caché : silence', await becomes('suspended'));
+  await page.evaluate(() => window.__hide(false));
+  check('onglet de retour : il reprend', await becomes('running'));
+
+  await page.getByRole('button', { name: 'Passer' }).click();
+  await page.getByRole('button', { name: 'Réglages' }).click({ timeout: 15000 });
+  const box = page.getByLabel('Entendre le lieu');
+  check('l’engrenage sait que le son est mis', await box.isChecked() && await page.getByLabel('Volume').inputValue() === '60');
+  await page.getByLabel('Volume').fill('20');
+  await page.waitForTimeout(500);
+  const low = await heard();
+  check('le volume baisse vraiment', low < place - 10, `${place.toFixed(0)} puis ${low.toFixed(0)} dB`);
+  await box.uncheck();
+  check('décoché, la carte son s’arrête', await becomes('suspended'));
+  await box.check();
+  check('recoché, elle repart', await becomes('running'));
+  await page.keyboard.press('Escape');
+  const before = await page.evaluate(() => window.__notes);
+  await page.getByText('Projets', { exact: true }).click();
+  await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
+  await page.waitForURL('**/fleur/melodiscape');
+  check('ouvrir une fleur tinte', await page.waitForFunction((count) => window.__notes > count, before, { timeout: 3000 }).then(() => true, () => false));
+
+  await page.reload();
+  await page.waitForFunction(() => window.__world, null, { timeout: 30000 });
+  check('au retour, le son attend un geste', await level() === null);
+  await page.locator('h1').click();
+  check('le premier geste le remet, au volume choisi', await becomes('running', 8000) && await page.evaluate(() => localStorage.getItem('world-tree.volume')) === '20');
+  check('aucune erreur dans la console du son', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
 }
 
 const jobs = Object.keys(PARTS).filter((name) => !wanted.length || wanted.includes(name));

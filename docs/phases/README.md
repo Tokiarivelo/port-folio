@@ -16,8 +16,8 @@ Une phase = un résultat qu'on peut ouvrir et montrer. On ne commence la suivant
 | [9. Le monde](09-monde.md) | Ruines, racines dans l'eau, caustiques, rayons de lune | 4 | Faite |
 | [10. L'image finale](10-image-finale.md) | Étalonnage, courbe, halos, pollen | 6, 9 | Faite |
 | [11. Performance](11-performance.md) | Budgets tenus sur de vrais appareils | 10 | Presque faite : restent un iPhone et une machine récente |
-| [12. Le son](12-son.md) | Ambiance, croissance, fleurs (facultatif) | 6 | |
-| [13. Publication](13-publication.md) | Le site en ligne, en français et en anglais | 8, 11 | **En cours** : relecture, Safari, contrôles automatiques |
+| [12. Le son](12-son.md) | Ambiance, croissance, fleurs (facultatif) | 6 | Faite |
+| [13. Publication](13-publication.md) | Le site en ligne, en français et en anglais | 8, 11 | En ligne. Restent Safari, un iPhone et une visite depuis un appareil neuf |
 
 Chaque fiche a la même forme : **but**, **tâches** (fichier, terme du skill `game-dev-terms`), **accepté quand**, **risques**. Les cases cochées ont été vérifiées par une commande ou une image, pas seulement écrites.
 

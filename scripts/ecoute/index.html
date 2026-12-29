@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Écoute du son</title>
+<meta name="claude:search" content="Page d'écoute du son d'un arbre-monde dans la nuit : une ambiance de lac, de vent et de grillons à doser, cinq tintements de fleurs, et les bruits d'un arbre qui pousse en vingt secondes. Fond de nuit bleue avec l'arbre éclairé ; tous les sons sont calculés dans la page. Table de mixage, essai sonore, paysage sonore.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500&family=Alegreya+Sans:wght@400;700&display=swap">
+<style>
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+body { --pousse: 1; color-scheme: dark; background: #07111f; color: #e6eef8; font: 1.0625rem/1.5 'Alegreya Sans', system-ui, sans-serif; overflow-x: clip; }
+h1, h2 { font-family: Alegreya, Georgia, serif; font-weight: 500; line-height: 1.05; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); }
+h2 { color: #fff3d6; font-size: 1.6rem; }
+.decor { position: fixed; inset: 0; z-index: -1; background: #0a1626 url(aube.webp) 50% 50% / cover; }
+.decor::before { content: ''; position: absolute; inset: 0; background: url(nuit.webp) 50% 50% / cover; opacity: var(--pousse); }
+.decor::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(7 17 31 / .94) 34%, transparent 78%); }
+main { width: min(36rem, 100%); padding: clamp(1.5rem, 5vw, 4rem) clamp(1rem, 5vw, 4.5rem); padding-right: 1rem; }
+main > p { margin-top: .8rem; color: #a9c8e8; }
+section { margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid rgb(169 200 232 / .24); }
+section > p { margin-top: .35rem; color: #a9c8e8; }
+button { min-height: 2.75rem; padding: .55rem 1.1rem; border: 1px solid rgb(169 200 232 / .45); border-radius: 4px; background: rgb(9 19 34 / .9); color: #e6eef8; font: inherit; cursor: pointer; }
+button:hover { border-color: #ffd36a; }
+:focus-visible { outline: 2px solid #ffd36a; outline-offset: 3px; }
+.plein { border-color: #ffd36a; background: #ffd36a; color: #07111f; font-weight: 700; }
+.rang { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+label { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 3.5rem; gap: .8rem; align-items: center; min-height: 2.75rem; }
+label:first-of-type { margin-top: .8rem; }
+output { color: #a9c8e8; text-align: right; font-variant-numeric: tabular-nums; }
+input { width: 100%; height: 2.75rem; margin: 0; accent-color: #ffd36a; font-size: 1rem; }
+#fleurs button { display: flex; gap: .6rem; align-items: center; }
+#fleurs i { width: .95rem; height: .95rem; border-radius: 50%; background: var(--teinte); box-shadow: 0 0 .8rem var(--teinte); opacity: .85; }
+.etat { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1rem; color: #fff3d6; }
+#temps { color: #a9c8e8; font-variant-numeric: tabular-nums; }
+@media (max-aspect-ratio: 23/20), (max-width: 35rem) {
+  .decor { position: absolute; height: 46svh; }
+  .decor::after { background: linear-gradient(0deg, #07111f, transparent 60%); }
+  main { padding: 36svh 1rem 2.5rem; }
+}
+</style>
+</head>
+<body>
+<div class="decor"></div>
+<main>
+  <h1>Le son de l’arbre-monde</h1>
+  <p>Trois choses à écouter avant qu’elles entrent dans le site. Aucun enregistrement : votre appareil calcule tout. Sur téléphone, sortez du mode silencieux.</p>
+
+  <section>
+    <h2>L’ambiance</h2>
+    <p>Le lac, le vent et trois grillons. Laissez-la tourner une minute : elle ne doit ni lasser ni se répéter.</p>
+    <div class="rang"><button type="button" id="ambiance" class="plein" aria-pressed="false">Écouter l’ambiance</button></div>
+    <label for="volume">Volume <input type="range" id="volume" min="0" max="100" step="5"><output id="volume-dit" for="volume"></output></label>
+    <label for="water">Eau <input type="range" id="water" min="0" max="200" step="10"><output id="water-dit" for="water"></output></label>
+    <label for="wind">Vent <input type="range" id="wind" min="0" max="200" step="10"><output id="wind-dit" for="wind"></output></label>
+    <label for="insects">Insectes <input type="range" id="insects" min="0" max="200" step="10"><output id="insects-dit" for="insects"></output></label>
+  </section>
+
+  <section>
+    <h2>Les tintements</h2>
+    <p>Un par catégorie, quand une fleur s’ouvre. Les cinq notes sont du même accord.</p>
+    <div class="rang" id="fleurs"></div>
+  </section>
+
+  <section>
+    <h2>La croissance</h2>
+    <p>Vingt secondes, de la noix aux fleurs. Essayez la pause, le saut et « Passer ».</p>
+    <div class="etat"><span id="etape"></span><span id="temps"></span></div>
+    <input type="range" id="recit" min="0" max="20" step="0.1" value="0" aria-label="Instant de la croissance">
+    <div class="rang"><button type="button" id="jouer" class="plein">Faire pousser l’arbre</button><button type="button" id="passer">Passer</button></div>
+  </section>
+
+  <section>
+    <h2>Votre réglage</h2>
+    <p id="bilan"></p>
+    <div class="rang"><button type="button" id="copier">Copier ce réglage</button></div>
+  </section>
+</main>
+<script src="page.js"></script>
+</body>
+</html>

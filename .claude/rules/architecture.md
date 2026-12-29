@@ -7,6 +7,7 @@ app/data/portfolio.ts   le contenu (une « fleur » = une entrée). Seule source
 app/data/en.ts          sa traduction, servie sous /en
 app/pages, components   le HTML. Complet et lisible sans WebGL.
 app/engine/             la 3D. TypeScript + three, sans Vue ni Nuxt.
+app/sound/              le son. Web Audio, sans Vue ni Nuxt ; chargé quand le visiteur le met.
 public/                 ce qui est servi tel quel
 scripts/                outils (contrôle, captures, Blender)
 ```

@@ -34,6 +34,8 @@ pnpm firefox  # récit, réglages, fiche et anglais dans un vrai Firefox
 | `sans-webgl` | Image fixe, tout le contenu présent |
 | `calme` | Rien ne bouge |
 | `mesure` | Panneau `?mesure` entier, sous l'arbre |
+| `recit-petit` | « Passer », son et pause tiennent sur 320 px |
+| `reglages`, `reglages-tel`, `reglages-couche` | Volet entier ; son contenu défile, pas son cadre |
 
 ## Grille de lecture
 
@@ -48,3 +50,9 @@ pnpm firefox  # récit, réglages, fiche et anglais dans un vrai Firefox
 `pnpm look` donne le temps par image de cette machine, plafonné à 16,7 ms par l'écran : bon pour repérer une régression, pas pour promettre 60 images/s ailleurs. `pnpm mesure` compte ce qui ne dépend pas de la carte graphique : `croissance`, `video`, `poids`, `veille`, `chargement`.
 
 Pour un vrai téléphone : ouvrir le site avec `?mesure`, lancer « Mesurer les trois qualités », copier le résultat dans la phase. Il dit aussi ce qui retient les images.
+
+Le pilote de test s'accroche à tous les onglets d'un téléphone et n'aboutit pas. Ouvrir la page avec `adb shell am start -a android.intent.action.VIEW -d …`, puis parler à ce seul onglet (`/json/list`). Une capture prise par ce chemin montre du vide sous la page : `adb exec-out screencap -p` dit la vérité.
+
+## Son
+
+On ne l'entend pas d'ici : `pnpm son` mesure les niveaux et le silence après un arrêt, `pnpm visit son` vérifie le parcours. Le jugement revient à l'auteur, sur la page d'écoute (`build/ecoute`).

@@ -9,7 +9,7 @@ export type Asked =
   | { readonly kind: 'call'; readonly id: number; readonly name: Exclude<keyof World, 'stats' | 'dispose'>; readonly given: readonly unknown[] };
 export type Told =
   | { readonly kind: 'able'; readonly value: boolean }
-  | { readonly kind: 'progress'; readonly value: number }
+  | { readonly kind: 'progress' | 'story'; readonly value: number }
   | { readonly kind: 'tier'; readonly value: Tier }
   | { readonly kind: 'phase'; readonly value: Phase }
   | { readonly kind: 'open' | 'stats'; readonly stats: WorldStats }
@@ -32,7 +32,7 @@ function hire(canvas: HTMLCanvasElement): Promise<Worker | null> {
   });
 }
 
-function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, onPhase, ...options }: Wanted): Promise<World> {
+function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, onPhase, onStory, ...options }: Wanted): Promise<World> {
   let stats: WorldStats;
   let asked = 0;
   const waiting = new Map<number, (value: unknown) => void>();
@@ -69,6 +69,7 @@ function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, o
       if (data.kind === 'progress') onProgress?.(data.value);
       else if (data.kind === 'tier') onTier?.(data.value);
       else if (data.kind === 'phase') onPhase?.(data.value);
+      else if (data.kind === 'story') onStory?.(data.value);
       else if (data.kind === 'failed') {
         worker.terminate();
         fail(new Error(data.why));

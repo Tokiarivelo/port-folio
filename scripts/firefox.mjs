@@ -32,7 +32,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
 try {
   for (let i = 0; i < 50; i += 1) { if (await ask('GET', '/status').then(({ ready }) => ready, () => false)) break; await wait(200); }
   const args = process.argv.includes('--fenetre') ? [] : ['-headless'];
-  session = await ask('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', webSocketUrl: true, 'moz:firefoxOptions': { args } } } });
+  session = await ask('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', webSocketUrl: true, 'moz:firefoxOptions': { args, prefs: { 'media.volume_scale': '0.0' } } } } });
   const at = `/session/${session.sessionId}`;
   const run = (script, ...rest) => ask('POST', `${at}/execute/sync`, { script: `return (${script}).apply(null, arguments)`, args: rest });
   const until = async (script, timeout = 40000, ...rest) => {
@@ -67,6 +67,26 @@ try {
     check('les réglages s’ouvrent', await until(() => Boolean(document.querySelector('#reglages:popover-open')), 3000));
     await wait(400);
     await photo('reglages');
+    // Un vrai clic : le son demande un geste, et un script n'en est pas un. On écoute avant le haut-parleur, que ce Firefox garde muet.
+    await run(() => {
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real { constructor(...given) { super(...given); this.meter = new AnalyserNode(this, { fftSize: 8192 }); window.__card = this; } };
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...rest) {
+        if (this.context.meter && to === this.context.destination) connect.call(this, this.context.meter);
+        return connect.call(this, to, ...rest);
+      };
+    });
+    const [box] = Object.values(await ask('POST', `${at}/element`, { using: 'css selector', value: '.sound input[type=checkbox]' }));
+    await ask('POST', `${at}/element/${box}/click`, {});
+    check('le son se met d’un clic et s’entend', await until(() => {
+      if (window.__card?.state !== 'running') return false;
+      const samples = new Float32Array(8192);
+      window.__card.meter.getFloatTimeDomainData(samples);
+      return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length) > 0.003;
+    }, 12000));
+    await ask('POST', `${at}/element/${box}/click`, {});
+    check('décoché, il se tait', await until(() => window.__card.state === 'suspended', 4000));
     const deltas = await ask('POST', `${at}/execute/async`, { script: 'const done = arguments[0]; window.__world.record(4000).then((list) => done([...list]));', args: [] });
     const total = deltas.reduce((sum, ms) => sum + ms, 0);
     console.log(`      ${((1000 * deltas.length) / total).toFixed(0)} images/s en moyenne pendant 4 s`);

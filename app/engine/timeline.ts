@@ -46,7 +46,7 @@ const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4.2, 2.45], [5.6, 2.6], [7, 3.0], [
 const LOOK_X: Keys = [[7, 0], [13, 0.9], [20, 1.3]];
 const TURN: Keys = [[0, 0.42], [3, 0.32], [7, 0.14], [12, -0.18], [20, 0]];
 /** La noix se fend à cet instant ; la plantule compte ses secondes d'ici. */
-const CRACK = 2.9;
+export const CRACK = 2.9;
 
 export interface StoryFrame {
   /** Hauteur de la noix au-dessus de sa place, en mètres. */
@@ -98,7 +98,7 @@ export function sceneAt(time: number): StoryFrame {
 /** Nombre de feuilles d'une plantule : deux cotylédons, puis des paires croisées ; la dernière reste en bourgeon. */
 export const SPROUT_PAIRS = 5;
 /** Secondes où chaque paire quitte le bourgeon. */
-const PAIR_AT = [1.9, 2.6, 3.3, 4.0, 4.8] as const;
+export const PAIR_AT = [1.9, 2.6, 3.3, 4.0, 4.8] as const;
 
 export interface SproutLeaf {
   /** Longueur de tige sous la feuille, en mètres. */

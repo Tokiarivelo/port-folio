@@ -7,9 +7,12 @@ import type { Told, Asked } from './remote';
 
 const page = globalThis as unknown as { postMessage(told: Told): void; onmessage: ((event: { data: Asked }) => void) | null };
 const STATS_MS = 250;
+/** Le son suit le récit d'assez près à cette cadence, et la page n'est pas dérangée à chaque image. */
+const STORY_MS = 60;
 
 let world: World | null = null;
 let told = 0;
+let recounted = 0;
 
 function able(): boolean {
   const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
@@ -24,6 +27,12 @@ async function open(canvas: OffscreenCanvas, given: Pick<WorldOptions, 'viewport
     onProgress: (value) => page.postMessage({ kind: 'progress', value }),
     onTier: (value) => page.postMessage({ kind: 'tier', value }),
     onPhase: (value) => page.postMessage({ kind: 'phase', value }),
+    onStory: (value) => {
+      const now = performance.now();
+      if (now - recounted < STORY_MS) return;
+      recounted = now;
+      page.postMessage({ kind: 'story', value });
+    },
     onFrame: () => {
       const now = performance.now();
       if (!world || now - told < STATS_MS) return;

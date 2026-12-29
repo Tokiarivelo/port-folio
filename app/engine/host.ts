@@ -57,6 +57,8 @@ export interface WorldOptions {
   readonly onProgress?: (share: number) => void;
   readonly onTier?: (tier: Tier) => void;
   readonly onPhase?: (phase: Phase) => void;
+  /** L'instant du récit, à chaque image tant qu'il avance. */
+  readonly onStory?: (time: number) => void;
   /** Après chaque image dessinée. */
   readonly onFrame?: () => void;
 }
@@ -458,7 +460,10 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       pace += ((waiting ? 0 : 1) - pace) * (1 - Math.exp(-dt / 0.35));
       storyTime = Math.min(awaited ? HOLD_AT : STORY_END, storyTime + dt * pace);
       if (storyTime >= STORY_END) finish();
-      else tellStory();
+      else {
+        tellStory();
+        options.onStory?.(storyTime);
+      }
     }
     rig.update(dt);
     const toNear = rig.focused ? 1 : 0;

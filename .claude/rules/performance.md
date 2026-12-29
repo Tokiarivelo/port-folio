@@ -9,6 +9,7 @@ Budgets vérifiés par un outil. Un dépassement se corrige ; relever le budget 
 | HTML de l'accueil | 30 Ko | idem |
 | CSS | 12 Ko | idem |
 | Image fixe `nuit.webp` | 90 Ko | idem |
+| Son, chargé quand on le met | 8 Ko | idem |
 | Appels de dessin | 100 | `pnpm look` |
 | Triangles | 500 000, croissance comprise | `pnpm look`, `pnpm mesure croissance` |
 | Mémoire vidéo | 200 Mo | `pnpm mesure video` |

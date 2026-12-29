@@ -23,7 +23,8 @@ export function launch({ gpu = true } = {}) {
   const args = gpu
     ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist']
     : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-  return chromium.launch({ executablePath: findBrowser(), args });
+  // Sans haut-parleur, l'horloge du son avance quand même ; avec celui de la machine, elle peut rester figée, et les contrôles s'entendraient.
+  return chromium.launch({ executablePath: findBrowser(), args: [...args, '--disable-audio-output'] });
 }
 
 /** Encode un PNG en WebP dans la page elle-même : aucune dépendance native à installer. */
