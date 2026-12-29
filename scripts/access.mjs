@@ -156,7 +156,7 @@ async function film(one) {
   const page = await open(one, '/?t=12&recit=0');
   const problems = [];
   let low = { ratio: Infinity, text: '' };
-  for (const second of [14, 29.6, 50.4]) {
+  for (const second of [16, 37.9, 67.5]) {
     await page.evaluate(async (at) => { await window.__world.tellAt(at); await window.__world.record(0); }, second);
     await page.locator('.film .panel').waitFor();
     await page.waitForTimeout(900); // la page a fini de s'effacer

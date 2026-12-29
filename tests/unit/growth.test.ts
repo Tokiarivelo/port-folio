@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AXIS_WIDTH, buildSkeleton, createPose, leavesAt, poseAt, shootsOf, sizeAt, type Pose, type Skeleton } from '../../app/engine/growth';
 import { groundHeight } from '../../app/engine/island';
 import { LOOKS } from '../../app/engine/looks';
-import { FILM_AT, sceneAt, stemAt, STOPS, shootAt } from '../../app/engine/timeline';
+import { FILM_AT, headAt, sceneAt, stemAt, STOPS, stopAt } from '../../app/engine/timeline';
 
 const FOOT = groundHeight(0, 0);
 const SCALE = 24;
@@ -97,10 +97,10 @@ describe.each(LOOKS.map(({ tree, label }) => ({ tree, label })))('pousse, $label
     const shoots = shootsOf(skeleton, ends);
     ends.forEach((end, k) => expect(shoots.limb[end]).toBe(k));
     const [free, led] = [createPose(skeleton), createPose(skeleton)];
-    const t = FILM_AT + 2 * 5.2 + 0.2;
+    const t = stopAt(2) + 0.2;
     const { growth } = sceneAt(t);
     poseAt(skeleton, growth, free);
-    poseAt(skeleton, growth, led, shoots, ends.map((_, k) => shootAt(k, t)));
+    poseAt(skeleton, growth, led, shoots, ends.map((_, k) => headAt(k, t)));
     expect(led.rest[ends[STOPS - 1]! * 4 + 3]).toBeLessThan(0.01); // la dernière est encore dans son bourgeon
     expect(led.rest[ends[0]! * 4 + 3]).toBeGreaterThan(0.2); // la première est sortie
     for (let i = 0; i < count; i += 1) if (shoots.limb[i]! < 0 && root[i] === 0) expect(led.at[i * 4 + 3]).toBeCloseTo(free.at[i * 4 + 3]!, 5);

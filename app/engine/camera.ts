@@ -115,14 +115,16 @@ export type Blocker = readonly [number, number, number, number];
 /**
  * Où se mettre pour voir une fleur : de face si possible, sinon la direction la plus dégagée parmi une trentaine.
  * `blockers` : grappes, bois, autres fleurs ; un rayon qui passe à moins de leur rayon est gêné.
+ * `frontal` : ce que coûte de ne pas voir l'intérieur de la corolle ; une fleur tournée vers le ciel se regarde alors d'un peu plus haut.
+ * `sway` : l'œil tournera un peu devant elle, de tant de radians de part et d'autre ; l'arc entier doit être libre.
  */
-export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], distance: number): Pose {
+export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], distance: number, frontal = 0, sway = 0): Pose {
   const [x, y, z] = flower;
   const base = Math.atan2(out[0], out[2]);
   const near = blockers.filter(([a, b, c, radius]) => Math.hypot(a - x, b - y, c - z) < distance + radius);
   let best = { cost: Infinity, ex: 0, ey: 0, ez: 0 };
   for (const side of [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5, 3.1]) {
-    for (const rise of [0.08, 0.32, -0.16, 0.62]) {
+    for (const rise of frontal ? [0.08, 0.32, -0.16, 0.5, 0.72] : [0.08, 0.32, -0.16, 0.62]) {
       const dx = Math.sin(base + side) * Math.cos(rise);
       const dy = Math.sin(rise);
       const dz = Math.cos(base + side) * Math.cos(rise);
@@ -133,9 +135,11 @@ export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], 
         const along = (a - x) * dx + (b - y) * dy + (c - z) * dz;
         if (along < 0.55 || along > distance + radius * 0.7) continue;
         const off = Math.hypot(a - x - dx * along, b - y - dy * along, c - z - dz * along);
-        if (off < radius) blocked += 1 - smooth(off / radius) + 0.2;
+        // Près de l'œil, un rameau barre l'image ; près de la fleur, il l'accompagne.
+        const berth = radius + sway * along;
+        if (off < berth) blocked += (1 - smooth(off / berth) + 0.2) * (sway ? 0.4 + 2.4 * clamp(along / distance, 0, 1) ** 2 : 1);
       }
-      const cost = blocked * 1.4 + Math.abs(side) * 0.8 + Math.abs(rise - 0.08) * 0.5;
+      const cost = blocked * 1.4 + Math.abs(side) * 0.8 + Math.abs(rise - 0.08) * 0.5 + frontal * (1 - dx * out[0] - dy * out[1] - dz * out[2]);
       if (cost < best.cost) best = { cost, ex: x + dx * distance, ey, ez: z + dz * distance };
     }
   }

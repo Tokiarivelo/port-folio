@@ -18,15 +18,6 @@ export interface SprigsView extends View {
   lay(k: number, from: Vector3, heading: Vector3, to: Vector3, facing: Vector3, reach: number, size: number): void;
 }
 
-/** Le bout du rameau, là où vise la caméra. Même courbe que `wtRoad`, plus bas. */
-export function tipAt(from: Vector3, heading: Vector3, to: Vector3, facing: Vector3, reach: number, out: Vector3): Vector3 {
-  const s = reach;
-  const far = from.distanceTo(to);
-  const enter = far * (s ** 3 - 2 * s ** 2 + s);
-  const leave = far * (s ** 3 - s ** 2);
-  return out.lerpVectors(from, to, 3 * s ** 2 - 2 * s ** 3).addScaledVector(heading, enter).addScaledVector(facing, leave);
-}
-
 function sprigGeometry(): InstancedBufferGeometry {
   const position: number[] = []; // bois : x, z sur le tour, y le long ; feuille : x en travers, y le long
   const blade: number[] = []; // place sur le rameau, cap autour ; place -1 : du bois

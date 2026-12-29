@@ -1,10 +1,11 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**29 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) est sur `claude/confident-dijkstra-kl882t`, posé sur `main`, pas encore fusionné. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
 - **Le son** (`app/sound/`) est calculé dans le navigateur : aucun fichier, 3 Ko, chargés quand on le met (D56). `score.ts` dit ce qui s'entend à chaque instant du récit, `loops.ts` écrit les boucles, `synth.ts` les branche, `useSound.ts` le relie à la page. Le moteur envoie l'instant du récit depuis son worker (`onStory`).
+- **Le film d'ouverture** : un seul plan de 75 s, sans coupure. `timeline.ts` dit quand, `director.ts` choisit le trajet une fois par arbre (environ 0,5 s de calcul étalé), `chase.ts` place l'œil, `views/trail.ts` fait les rayons, `FilmCaption.vue` la légende. Régler un temps : `JOIN`, `FACE`, `HEAD`, `CAPTION` ; puis `film.test.ts`, qui le mesure sur les cinq arbres. Le son en dépend (`score.ts`).
 - **Deux langues.** Le français est la source (`portfolio.ts`, `ui.ts`), l'anglais sa traduction (`en.ts`), sous `/en`. `useWords()` donne les textes de la page, `useLiveWords()` ceux qui survivent à un changement de page. Une vraie route par langue, jamais d'`alias` (D49).
 - **28 fleurs.** Un projet de client a été retiré faute d'accord ; son ancrage reste vide (D55).
 - **Le CV et les images de partage sont produits à partir des textes** : `pnpm cv`, puis `pnpm build && pnpm partage`. Un test échoue s'ils sont périmés. « Hairun » (l'entreprise) et « SIRH HaiRun » (le projet) sont deux écritures voulues.
@@ -27,7 +28,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 ## Outils
 
 - `pnpm access` est une commande de pnpm : écrire **`pnpm run access`**.
-- Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
+- Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
 - Le Chromium de contrôle joue dans une sortie simulée : avec celle de la machine, l'horloge du son reste figée.
 - Dans un script, `await __world.record(0)` avant toute capture. Téléphone par adb : fin de `.claude/skills/verify-scene/SKILL.md`.
 - Artefacts privés : « The World Tree » (`pnpm artefact`), « Écoute du son » (`pnpm son`, `build/ecoute`).
@@ -35,17 +36,19 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D57. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D60. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
-1. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
-2. **Une machine récente** : la même mesure (phase 11, tâche 1).
-3. **Un appareil neuf** : ouvrir le site public, puis envoyer un lien de fleur dans une messagerie (phase 13).
-4. **Un vrai lecteur d'écran** (`docs/accessibilite.md`, phase 8) et l'essai des fleurs avec un vrai doigt (phase 5).
+1. **Le film** : le regarder et l'écouter sur un vrai téléphone, puis accord et fusion.
+2. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
+3. **Une machine récente** : la même mesure (phase 11, tâche 1).
+4. **Un appareil neuf** : ouvrir le site public, puis envoyer un lien de fleur dans une messagerie (phase 13).
+5. **Un vrai lecteur d'écran** (`docs/accessibilite.md`, phase 8) et l'essai des fleurs avec un vrai doigt (phase 5).
 
 ## En attente
 
+- « Izi-R » et « Safe Driving », version 5 : fiche ouverte, la fleur se voit presque de profil, le tronc est devant. À régler par leur ancrage (`build_tree.py`).
 - Fluidité de Firefox et de WebKit : ils n'ont tourné qu'en rendu logiciel.
 - Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit.
 - Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.

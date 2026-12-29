@@ -11,6 +11,7 @@ Droits inconnus : **jamais publiées, jamais versionnées, jamais copiées** dan
 | `interface/` | `almanach-panneaux-jeu` | Panneaux de l'almanach |
 | `libres/`, `bonsai/` | `sources.csv` : auteur et licence de chaque photo (Wikimedia Commons) | Penché du tronc, étages de la couronne, bois mort. Même règle : on s'en inspire, on ne publie pas |
 | `pousse/` | `sources.csv` : vidéos accélérées et photos de germination (Wikimedia Commons) | Crosse de la tige, cotylédons, feuilles qui se déroulent. Même règle |
+| `transitions/` | `sources.csv` : planche de douze transitions de `gl-transitions` (licence MIT) | Toutes cachent une coupe. On en garde le geste, filmé en 3D (D58). Même règle |
 | `generique/` | `sources.csv` : planches du générique de Bridgerton (saison 1) et cadres « callout » de jeu, fournis par le propriétaire du site | Grammaire du film d'ouverture, mesurée dans le skill `motion-design`. Même règle |
 
 `_doublons/` : cinq copies identiques à l'octet près (vérifié par md5). Elles peuvent être supprimées. `manifeste.csv` garde les noms d'origine.

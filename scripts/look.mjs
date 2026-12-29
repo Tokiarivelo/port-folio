@@ -69,7 +69,7 @@ const pull = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ?
 const version = pull('--version', '5');
 const label = pull('--nom', version);
 const sheetTier = pull('--palier', 'performance'); // des planches seulement ; chaque vue a le sien
-const [from, to, step] = [pull('--de', '0'), pull('--a', '57.8'), pull('--pas', '1')].map(Number);
+const [from, to, step] = [pull('--de', '0'), pull('--a', '75.4'), pull('--pas', '1')].map(Number);
 const views = poster
   ? [
       { id: 'poster', path: '/?qualite=high&t=12', width: 1600, height: 900, bare: true, saveAs: 'public/nuit.webp' },

@@ -88,7 +88,7 @@ const STEM = 0.95;
 function flowerGeometry({ layers }: Species): BufferGeometry {
   const position: number[] = []; // en travers, le long, relief du creux
   const petal: number[] = []; // cap, longueur, angle à la base, angle à la pointe
-  const kind: number[] = []; // 0 pétale, 1 cœur, 2 tige ; puis bord (0 au milieu, 1 au bord)
+  const kind: number[] = []; // 0 pétale, 1 cœur, 2 tige ; puis en travers (-1 à 1 ; tige : le long) ; puis le long
   const index: number[] = [];
   for (const layer of layers) {
     const across = layer.wide > 0.5 ? 12 : ACROSS; // un grand pétale montre ses facettes
@@ -96,14 +96,14 @@ function flowerGeometry({ layers }: Species): BufferGeometry {
       const base = position.length / 3;
       const heading = ((p + (layer.turn ?? 0)) / layer.petals) * Math.PI * 2;
       for (let i = 0; i <= ALONG; i += 1) {
-        const s = i / ALONG;
+        const s = layer.point < 0.3 ? 1 - (1 - i / ALONG) ** 1.9 : i / ALONG; // un bout rond se resserre vite : les rangs s'y pressent
         const swell = s < layer.belly ? Math.sin((s / layer.belly) * Math.PI * 0.5) ** 0.8 : Math.cos(((s - layer.belly) / (1 - layer.belly)) * Math.PI * 0.5) ** (0.45 + layer.point);
         for (let k = 0; k <= across; k += 1) {
           const u = (k / across) * 2 - 1;
           const frill = layer.point < 0.3 ? 0.05 * Math.cos(u * 9) * s : 0; // bord festonné des corolles rondes
           position.push(u * (0.045 + layer.wide * swell), s * (1 - 0.10 * u * u * (1 - layer.point) + frill), layer.cup * u * u);
           petal.push(heading, layer.length, ...layer.open);
-          kind.push(0, Math.abs(u));
+          kind.push(0, u, s);
           if (i < ALONG && k < across) {
             const at = base + i * (across + 1) + k;
             index.push(at, at + 1, at + across + 1, at + 1, at + across + 2, at + across + 1);
@@ -124,7 +124,7 @@ function flowerGeometry({ layers }: Species): BufferGeometry {
         const bend = what === 1 ? 0 : 0.16 * Math.sin(s * Math.PI);
         position.push(Math.cos(a) * r + bend, y, Math.sin(a) * r);
         petal.push(0, 1, 0, 0);
-        kind.push(what, s);
+        kind.push(what, s, s);
         if (i < rows && k < sides) {
           const at = base + i * (sides + 1) + k;
           index.push(at, at + sides + 1, at + 1, at + 1, at + sides + 1, at + sides + 2);
@@ -135,7 +135,7 @@ function flowerGeometry({ layers }: Species): BufferGeometry {
   const geometry = new BufferGeometry()
     .setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
     .setAttribute('petal', new BufferAttribute(new Float32Array(petal), 4))
-    .setAttribute('kind', new BufferAttribute(new Float32Array(kind), 2));
+    .setAttribute('kind', new BufferAttribute(new Float32Array(kind), 3));
   geometry.setIndex(index);
   return geometry;
 }
@@ -165,25 +165,34 @@ export interface FlowersView extends View {
   /** Rapproche les éclats de leur consigne ; vrai tant que quelque chose bouge. */
   ease(dt: number): boolean;
   /** `live` : où est la fleur à l'âge de l'arbre ; `at`, sa place adulte. */
-  readonly anchors: readonly { readonly id: string; readonly at: Vector3; readonly live: Vector3; readonly out: Vector3; readonly size: number; readonly socket: number; readonly stop?: number }[];
+  readonly anchors: readonly { readonly id: string; readonly at: Vector3; readonly live: Vector3; readonly out: Vector3; readonly size: number; readonly socket: number; readonly lift: number; readonly stop?: number }[];
 }
+
+/** Écart voulu entre deux fleurs qui se suivent dans le récit, en mètres. */
+const APART = 3.6;
 
 /**
  * Quelle fleur sur quel ancrage. Celles du récit d'abord : les plus anciennes sur les branches basses, qui sont les plus vieilles, les récentes
- * vers la cime, et d'un côté à l'autre de l'arbre. Puis les ancrages qui regardent le visiteur, de gauche à droite, et les catégories à tour
+ * vers la cime, chacune près de la précédente : la caméra monte autour de l'arbre sans le traverser. Puis les ancrages qui regardent le visiteur, de gauche à droite, et les catégories à tour
  * de rôle : chacune se voit dès la vue d'ensemble, et aucune couleur ne fait bloc.
  */
-export function plant(seeds: readonly FlowerSeed[], sockets: readonly { readonly x: number; readonly y: number; readonly facing: number }[]): number[] {
+export function plant(seeds: readonly FlowerSeed[], sockets: readonly { readonly x: number; readonly y: number; readonly z: number; readonly facing: number }[]): number[] {
   const placeOf = new Array<number>(seeds.length).fill(-1);
   const order = sockets.map((_, i) => i).sort((a, b) => sockets[b]!.facing - sockets[a]!.facing);
   const front = order.slice(0, Math.ceil(order.length * 0.6)).sort((a, b) => sockets[a]!.y - sockets[b]!.y);
   const told = seeds.flatMap(({ stop }, i) => (stop === undefined ? [] : [i])).sort((a, b) => seeds[a]!.stop! - seeds[b]!.stop!);
-  let x = 0;
+  let before: (typeof sockets)[number] | undefined;
+  // Trop près, on ne verrait pas la branche pousser ; trop loin, la caméra balaierait le ciel.
+  const detour = (one: number): number => {
+    if (!before) return Math.abs(sockets[one]!.x);
+    const away = Math.hypot(sockets[one]!.x - before.x, sockets[one]!.y - before.y, sockets[one]!.z - before.z);
+    return away < APART ? 100 - away : away;
+  };
   told.forEach((seed, k) => {
     const floor = front.slice(Math.floor((k * front.length) / told.length), Math.floor(((k + 1) * front.length) / told.length));
-    const place = floor.reduce((best, one) => (Math.abs(sockets[one]!.x - x) > Math.abs(sockets[best]!.x - x) ? one : best), floor[0] ?? -1);
+    const place = floor.reduce((best, one) => (detour(one) < detour(best) ? one : best), floor[0] ?? -1);
     placeOf[seed] = place;
-    x = sockets[place]?.x ?? 0;
+    before = sockets[place] ?? before;
   });
   const rows = SPECIES_ORDER.map((name) => seeds.flatMap((seed, i) => (seed.category === name && placeOf[i]! < 0 ? [i] : [])));
   for (const row of rows) row.sort((a, b) => Number(seeds[b]!.featured ?? false) - Number(seeds[a]!.featured ?? false));
@@ -207,7 +216,7 @@ export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly So
   const matrix = new Matrix4();
   const spin = new Quaternion();
   const parts: { geometry: BufferGeometry; material: Material; dispose(): void }[] = [];
-  const facing = sockets.map((socket) => ({ x: socket.position.x, y: socket.position.y, facing: up.clone().applyQuaternion(socket.turn).z + socket.position.z * 0.1 }));
+  const facing = sockets.map((socket) => ({ x: socket.position.x, y: socket.position.y, z: socket.position.z, facing: up.clone().applyQuaternion(socket.turn).z + socket.position.z * 0.1 }));
   const places = plant(seeds, facing);
   const planted = seeds.filter((_, i) => places[i]! >= 0).map((seed) => {
     const socket = sockets[places[seeds.indexOf(seed)]!]!;
@@ -228,7 +237,7 @@ export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly So
   const placed: { mesh: InstancedMesh; members: number[] }[] = [];
 
   const petalFragment = /* glsl */ `${NOISE_GLSL}
-uniform vec3 uRim, uHeart, uMoon; uniform float uTime; varying vec3 vN, vAt, vPlace; varying vec4 vTone; varying vec2 vKind;
+uniform vec3 uRim, uHeart, uMoon; uniform float uTime; varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken;
 void main() {
   vec3 view = normalize(cameraPosition - vAt), n = normalize(vN);
   float lit = vTone.x, awake = vTone.y, s = vPlace.y;
@@ -239,7 +248,6 @@ void main() {
   } else if (vKind.x > 0.5) { // cœur : seul à dépasser le seuil du bloom
     gl_FragColor = vec4(uHeart * (1.15 + 1.5 * lit) * beat * mix(0.25, 1.0, awake) * (0.75 + 0.35 * wtNoise(vPlace.xz * 60.0)), 1.0);
   } else {
-    float edge = abs(vPlace.x);
     float fan = vPlace.x / (0.18 + s); // les nervures partent de la base et s'écartent
     float vein = pow(1.0 - abs(2.0 * fract(fan * 4.5 + 0.12 * wtNoise(vec2(fan * 3.0, s * 5.0))) - 1.0), 7.0) * smoothstep(0.05, 0.3, s) * (1.0 - 0.55 * s);
     vec3 tint = mix(uRim, uRim.gbr, (vTone.z - 0.5) * 0.10);
@@ -250,6 +258,15 @@ void main() {
     vec3 c = tint * (0.16 + 0.20 * max(dot(n, uMoon), 0.0) + 0.34 * through + 0.30 * thin * smoothstep(0.55, 1.0, s));
     c += mix(tint, uHeart, 0.55) * glow * 0.62 * beat + mix(tint, uHeart, 0.4) * vein * 0.34 + mix(tint, vec3(0.8, 0.9, 1.0), 0.35) * rim * 0.26;
     c *= mix(0.16, 1.0, awake) * (1.18 + 0.10 * lit);
+    // Un filet de lumière court sur le bord : il part de la base, passe par la pointe et redescend, chaque pétale à son tour.
+    float away = distance(cameraPosition, vAt), side = abs(vKind.y), pixel = max(0.7 * length(fwidth(vPlace.xy)), 1e-5);
+    float inside = (1.0 - side) / max(fwidth(side), 1e-5) * pixel / max(0.024, 1.1 * pixel); // distance au bord, en largeurs de filet
+    float hem = exp(-inside * inside) * smoothstep(0.10, 0.30, vKind.z);
+    float round = atan(vPlace.x, 0.45 - vPlace.y) * 0.15915 + 0.5;
+    float late = fract(uTime * 0.20 + vTone.w + vPlace.z - round); // retard sur l'étincelle
+    float spark = exp(-late * 6.0) * (1.0 - smoothstep(0.985, 1.0, late)) + 0.05;
+    c = mix(c, vec3(1.0, 0.86, 0.56), 0.85 * min(1.0, hem * spark * 1.4) * awake * smoothstep(0.4, 0.9, vWoken) * smoothstep(24.0, 7.0, away));
+    c += vec3(1.0, 0.86, 0.56) * hem * spark * 1.6 * awake * smoothstep(0.4, 0.9, vWoken) * smoothstep(24.0, 7.0, away);
     gl_FragColor = vec4(c, 1.0);
   }
   #include <tonemapping_fragment>
@@ -263,8 +280,8 @@ void main() {
     const material = new ShaderMaterial({
       side: DoubleSide,
       uniforms: { ...life, uBloom: open, uRim: { value: new Vector3(...(tint?.[0] ?? species.rim)) }, uHeart: { value: new Vector3(...(tint?.[1] ?? species.heart)) }, uMoon: { value: MOON_DIR } },
-      vertexShader: `${LIFE_GLSL}${PETAL_GLSL}uniform float uBloom; attribute vec4 petal; attribute vec2 kind; attribute vec4 look; attribute vec2 state;
-varying vec3 vN, vAt, vPlace; varying vec4 vTone; varying vec2 vKind;
+      vertexShader: `${LIFE_GLSL}${PETAL_GLSL}uniform float uBloom; attribute vec4 petal; attribute vec3 kind; attribute vec4 look; attribute vec2 state;
+varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken;
 void main() {
   vec3 p = position, n = normalize(vec3(position.x, 0.4, position.z));
   // D'abord un bouton fermé qui gonfle, ensuite les pétales s'écartent.
@@ -274,7 +291,8 @@ void main() {
   p *= smoothstep(0.0, 0.55, wtAge) * (1.0 + 0.10 * state.x);
   vec4 at = instanceMatrix * vec4(p, 1.0);
   at.xyz += wtWind(instanceMatrix[3].xyz, 0.999) * 1.15;
-  vAt = at.xyz; vN = normalize(mat3(instanceMatrix) * n); vPlace = position; vTone = vec4(state, look.z, look.w); vKind = kind;
+  vAt = at.xyz; vN = normalize(mat3(instanceMatrix) * n); vPlace = position; vTone = vec4(state, look.z, look.w); vKind = kind; vWoken = wtOpen;
+  if (kind.x < 0.5) vPlace.z = petal.x * 0.159;
   gl_Position = projectionMatrix * viewMatrix * at;
 }`,
       fragmentShader: petalFragment,

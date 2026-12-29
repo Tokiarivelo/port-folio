@@ -46,6 +46,8 @@ paths:
 - Changer la taille d'une toile l'efface : le faire avant une attente (`warm`) montre un écran noir. Seul `fit()` le fait, juste avant de dessiner.
 - Le navigateur accepte des images d'avance tant qu'on lui en donne, puis tout se fige. `tick` attend la carte (`fenceSync`, `QUEUE`).
 - Une médiane d'images cache les gels. Juger sur la moyenne (`FrameGovernor`, `paceOf`).
+- Une fleur peut en cacher une autre : au clic, celle qui est sous le doigt et la plus proche de l'œil gagne (`pick`).
+- Un commentaire dans un shader est retiré à l'assemblage, sauf si sa ligne ferme la chaîne.
 - Comparer deux versions sur un téléphone : à tour de rôle, même arbre forcé (`?version=5`). Il chauffe, et la seconde mesure perd toujours.
 - `NOISE_GLSL` calcule, `READ_NOISE_GLSL` lit une texture : le second pour toute matière qui couvre l'écran. Leurs motifs diffèrent.
 - Un bruit lu selon l'angle (`atan`) a une couture derrière l'arbre : passer par `wtAround` (`air.ts`). Tout réglage du ciel ou de la lumière se regarde aussi de dos (`pnpm look derriere`).

@@ -10,6 +10,16 @@ const PAGES = ['/', '/parcours', ...flowers.map(({ id }) => `/fleur/${id}`)];
  */
 const BEFORE_BIRTH = `try{if(/^\\/(en\\/?)?$/.test(location.pathname)&&!/[?&](t|oeil|recit|mesure)\\b/.test(location.search)&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!localStorage.getItem('world-tree.croissance'))document.documentElement.classList.add('a-naitre')}catch(e){}`;
 
+/**
+ * Un commentaire écrit dans un shader est dans une chaîne : le minificateur l'y laisse, et il partait chez chaque visiteur.
+ * Une ligne qui ferme sa chaîne après `//` est laissée telle quelle.
+ */
+const bareShaders = () => ({
+  name: 'shaders-sans-commentaires',
+  enforce: 'pre' as const,
+  transform: (code: string, id: string) => (/\/app\/engine\/[^?]+\.ts/.test(id) ? { code: code.replace(/(^|\s)\/\/(?![^\n]*[`']\s*[:+,;)}])[^`\n]*$/gm, '').replace(/^\/\*\*(?:(?!\*\/)[^`])*\*\/$/gm, ''), map: null } : undefined),
+});
+
 // Site 100 % statique (docs/decisions.md, D1) : `nuxt generate` écrit du HTML complet, sans serveur ni API.
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
@@ -57,5 +67,5 @@ export default defineNuxtConfig({
       for (const item of Object.values(manifest)) item.prefetch = false;
     },
   },
-  vite: { build: { target: 'es2022' }, worker: { format: 'es' } }, // le worker charge le moteur à la demande, lui aussi
+  vite: { plugins: [bareShaders()], build: { target: 'es2022' }, worker: { format: 'es', plugins: () => [bareShaders()] } }, // le worker charge le moteur à la demande, lui aussi
 });

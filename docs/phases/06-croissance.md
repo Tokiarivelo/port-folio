@@ -1,6 +1,6 @@
 # Phase 6. La croissance
 
-**But** : la noix tombe, s'ouvre, une vraie plante pousse, puis on suit ses branches une à une jusqu'à l'arbre-monde. 58 secondes qu'on peut passer, mettre en pause et revoir (D56). Skill : `motion-design`.
+**But** : la noix tombe, s'ouvre, une vraie plante pousse, puis on suit ses branches une à une jusqu'à l'arbre-monde. 75 secondes, sans une coupure, qu'on peut passer, mettre en pause et revoir (D58). Skill : `motion-design`.
 
 | Temps | Évènement | À l'image |
 |---|---|---|
@@ -10,9 +10,9 @@
 | 4 à 6 s | `sprout-visible` | La tige sort en crosse, se redresse, ouvre ses deux cotylédons ; la noix se vide et s'enfonce |
 | 6 à 9 s | `first-leaves` | Les feuilles se déroulent du bourgeon, paire après paire |
 | 9 à 10,2 s | `sapling` | La tige devient bois : jeune arbre élancé, la caméra recule |
-| 10,2 à 51,8 s | `branches-followed` | Huit plans de 5,2 s, de 2013 à 2026 : le rameau avance, la fleur s'ouvre, sa légende s'écrit ; fondu vers la branche suivante, plus haute et plus récente |
-| 51,8 à 54,4 s | `crown-closes` | Le feuillage se referme, les lucioles s'allument |
-| 52,7 à 57,4 s | `flowers-bloomed` | La caméra recule, les autres fleurs s'ouvrent, la page revient |
+| 10,2 à 69,4 s | `branches-followed` | Huit branches, 7,4 s chacune, de 2013 à 2026 : la caméra suit le bout par-derrière dans ses rayons, passe devant la fleur qui s'ouvre, laisse lire ; la branche d'après sort déjà au ralenti, la lumière y saute et la caméra la rejoint |
+| 69,4 à 72 s | `crown-closes` | Le feuillage se referme, les lucioles s'allument |
+| 70,3 à 75 s | `flowers-bloomed` | La caméra recule, les autres fleurs s'ouvrent, la page revient |
 | fin | `world-revealed`, `exploration-enabled` | La main passe au visiteur |
 
 1. [x] `app/engine/timeline.ts` : `sceneAt(t)` pure, bornes dans un tableau · 51
@@ -28,10 +28,12 @@
 11. [x] Reprise : à la première visite, l'image d'attente est l'île nue (`public/aube.webp`), plus l'arbre adulte
 12. [x] Reprise : le cocon est un vrai volume creux (`views/seed.ts`) ; la crosse sort d'entre ses deux valves, qui se couchent puis rentrent sous terre
 13. [x] Reprise (phase 10) : une seule plante. Le tronc naît dans la tige verte, à sa longueur et sur sa ligne ; le bourgeon monte et laisse ses feuilles derrière lui ; les branches en sortent l'une après l'autre, puis les feuilles, puis des boutons de fleurs portés par leur rameau
-14. [x] Film des branches (D56) : `journey` (`portfolio.ts`) donne l'ordre, `shootsOf` déplie chaque branche à son heure, `views/sprig.ts` le rameau que suit la caméra, `cut.ts` le fondu, `FilmCaption.vue` la légende et la frise des années
+14. [x] Film des branches (D58) : `journey` (`portfolio.ts`) donne l'ordre, `shootsOf` déplie chaque branche à son heure, `views/sprig.ts` le rameau que suit la caméra, `FilmCaption.vue` la légende et la frise des années
+15. [x] Un seul plan (D58) : `director.ts` choisit le trajet, `chase.ts` place l'œil à chaque instant, `views/trail.ts` les rayons ; une branche finit en pointe tant qu'elle pousse (`slimAt`)
 
 **Accepté quand**
 - [x] Le film raconte les entrées dans l'ordre des années, des branches basses à la cime ; chaque légende reste au moins 3 s → `tests/unit/story.test.ts`
+- [x] Aucune coupure : le regard tourne à moins de 1,6 rad/s, sans à-coup, à plus de 40 cm du bois ; la branche est suivie par-derrière, la fleur vue de face et rien devant, dans les cinq versions → `tests/unit/film.test.ts`
 - [x] Légendes entières, lisibles (contraste d'au moins 4,5), sans recouvrir ni la frise ni les commandes, sur sept écrans → `pnpm run access film`
 - [x] Test : `sceneAt(t)` identique par lecture et par saut, pour 200 instants → `tests/unit/story.test.ts`
 - [x] Aucune étape ne « saute » : planche d'une image par seconde, regardée → `pnpm look --recit --version n`
