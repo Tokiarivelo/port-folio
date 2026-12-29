@@ -2,8 +2,9 @@
  * Paliers de qualité et gouverneur d'images par seconde. Tout est pur : le moteur donne des mesures, reçoit une décision.
  * Le gouverneur ne remonte jamais seul (sinon la qualité oscille) ; un choix du visiteur n'est jamais contredit.
  */
-export const TIERS = ['performance', 'balanced', 'high'] as const;
-export type Tier = (typeof TIERS)[number];
+import { TIERS, type Tier } from './choices.ts'; // avec son extension : `pnpm mesure` lit ce fichier dans Node, sans l'assembler
+
+export type { Tier };
 
 export interface TierSettings {
   readonly pixelRatio: number;
@@ -47,7 +48,6 @@ const MAX_PIXELS = 1920 * 1080;
 export const pixelRatioFor = ({ tier, scale }: Load, width: number, height: number, screen: number): number =>
   Math.min(screen, TIER_SETTINGS[tier].pixelRatio, Math.sqrt(MAX_PIXELS / (width * height))) * scale;
 
-export const parseTier = (value: string | null | undefined): Tier | null => TIERS.find((tier) => tier === value) ?? null;
 
 export const isSoftwareRenderer = (name: string): boolean => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
 

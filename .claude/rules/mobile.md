@@ -8,5 +8,5 @@
 - **Hauteurs** en `svh`, jamais `vh` : la barre du navigateur bouge. Bords avec `env(safe-area-inset-*)`.
 - **Champs** à 16 px au moins, sinon iOS agrandit la page.
 - **3D** : le sujet reste entier et visible dans la partie libre, en portrait comme en paysage ; palier `balanced` ou `performance`, jamais `high` par défaut au doigt.
-- **Contrôle** : `pnpm access` (largeurs, cibles, contraste, clavier) et `pnpm look telephone fleur-tel petit couche tablette`, images regardées. Un nouvel écran s'ajoute aux deux.
+- **Contrôle** : `pnpm run access` (largeurs, cibles, contraste, clavier) et `pnpm look telephone fleur-tel petit couche tablette`, images regardées. Un nouvel écran s'ajoute aux deux.
 - L'émulation ne remplace pas un vrai appareil : le dire tant que l'essai n'a pas eu lieu.

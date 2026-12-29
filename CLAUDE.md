@@ -22,9 +22,12 @@ pnpm dev        # serveur de développement
 pnpm check      # types, lint, tests, génération, poids (environ 45 s)
 pnpm look       # images de contrôle dans tests/visual/out
 pnpm visit      # parcours d'un visiteur : mémoire, pause, navigation, perte du GPU
-pnpm access     # téléphone, contraste, clavier, zoom à 200 %
+pnpm run access # téléphone, contraste, clavier, zoom à 200 %
 pnpm mesure     # triangles, mémoire, poids, chargement ; `?mesure` dans l'adresse pour un vrai appareil
+pnpm firefox    # le même parcours dans le Firefox de cette machine
+pnpm cv         # le CV en PDF, deux langues ; à refaire quand un texte change
+pnpm partage    # une image de partage par fleur ; idem, après `pnpm build`
 pnpm artefact   # le décor seul, avec ses versions, dans build/artefact
 ```
 
-`pnpm look`, `pnpm visit` et `pnpm mesure` lisent le site généré : lancer `pnpm build` avant, ou donner l'adresse du serveur de développement.
+`pnpm look`, `visit`, `mesure`, `firefox`, `partage` et `run access` lisent le site généré : lancer `pnpm build` avant, ou donner l'adresse du serveur de développement.

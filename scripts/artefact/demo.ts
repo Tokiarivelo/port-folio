@@ -1,7 +1,7 @@
 /** Page de démonstration du moteur, sans Nuxt : `pnpm artefact` la rassemble dans build/artefact, prête à publier. */
 import { flowers } from '../../app/data/portfolio';
-import { DEFAULT_LOOK, LOOKS, lookOf, parseLook, type LookId } from '../../app/engine/looks';
-import { parseTier } from '../../app/engine/quality';
+import { DEFAULT_LOOK, parseLook, parseTier, type LookId } from '../../app/engine/choices';
+import { LOOKS, lookOf } from '../../app/engine/looks';
 import { openWorld } from '../../app/engine/remote';
 
 const get = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;

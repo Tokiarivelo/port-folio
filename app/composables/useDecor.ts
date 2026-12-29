@@ -1,4 +1,4 @@
-import { DEFAULT_LOOK, type LookId } from '~/engine/looks';
+import { DEFAULT_LOOK, type LookId } from '~/engine/choices';
 
 const LOOK_KEY = 'world-tree.version';
 const STORY_KEY = 'world-tree.croissance';

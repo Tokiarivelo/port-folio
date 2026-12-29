@@ -10,7 +10,8 @@ import { AMBIENT, bakeSky, CALM, loadClouds, MOOD, MOON_DIR, SKYLIGHT } from './
 import { bakeBark, loadBark } from './bark';
 import { AXIS, besideText, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
 import { WORLD_SEED } from './island';
-import { lookOf, type LookId } from './looks';
+import type { LookId } from './choices';
+import { lookOf } from './looks';
 import { breathe } from './pace';
 import { blankCanvas } from './pixels';
 import type { Post } from './post';

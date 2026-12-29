@@ -2,7 +2,8 @@
 import { bottleneck, holds, paceOf, TARGET_FPS, type Bottleneck, type Pace } from '~/engine/gauge';
 import type { World, WorldStats } from '~/engine/host';
 import { lookOf } from '~/engine/looks';
-import { TIER_SETTINGS, TIERS, type Tier } from '~/engine/quality';
+import { TIERS, type Tier } from '~/engine/choices';
+import { TIER_SETTINGS } from '~/engine/quality';
 
 /**
  * Mesure du décor sur l'appareil même, ouverte par `?mesure` : aucune émulation ne remplace un vrai téléphone.

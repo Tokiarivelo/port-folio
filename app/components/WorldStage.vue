@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { flowerById, flowers } from '~/data/portfolio';
-import { LOOKS, parseLook, type LookId } from '~/engine/looks';
-import { parseTier } from '~/engine/quality';
+import { Pause, Play, SkipForward } from '@lucide/vue';
+import { flowers } from '~/data/portfolio';
+import { parseLook, parseTier, type LookId } from '~/engine/choices';
 import type { World } from '~/engine/host';
 import { openWorld } from '~/engine/remote';
 import type { Phase } from '~/engine/timeline';
@@ -12,6 +12,8 @@ const TURN_PER_PIXEL = 0.0052;
 const ENGINE_SHARE = 0.16;
 
 const route = useRoute();
+const words = useLiveWords();
+const home = computed(() => words.value.page === '/');
 const canvas = useTemplateRef('canvas');
 const ready = ref(false);
 /** `waiting` : économie de données, le visiteur décide. `off` : pas de WebGL, l'image fixe reste. */
@@ -34,7 +36,7 @@ const inviting = ref(false);
 const telling = computed(() => phase.value === 'growing' || phase.value === 'paused' || phase.value === 'skipping');
 const flowerId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null));
 /** Les pages de lecture gardent toute leur surface ; ailleurs, la partie libre se prend en main. */
-const explorable = computed(() => state.value === 'on' && (route.path === '/' || flowerId.value !== null));
+const explorable = computed(() => state.value === 'on' && (home.value || flowerId.value !== null));
 let world: World | null = null;
 let gone = false;
 
@@ -53,7 +55,7 @@ async function open(): Promise<void> {
     const number = (key: string): number | undefined => (query.has(key) && Number.isFinite(Number(query.get(key))) ? Number(query.get(key)) : undefined);
     const at = number('t');
     const eye = query.get('oeil')?.split(',').map(Number);
-    const first = route.path === '/' && !still.value && !measuring.value && at === undefined && !eye && !storySeen();
+    const first = home.value && !still.value && !measuring.value && at === undefined && !eye && !storySeen();
     world = await openWorld(canvas.value, {
       tier: restore(parseTier),
       still: still.value,
@@ -154,7 +156,7 @@ async function release(event: PointerEvent): Promise<void> {
   const alone = fingers.delete(event.pointerId) && !fingers.size;
   if (!alone || event.type !== 'pointerup' || travelled > 8) return;
   const id = await under(event);
-  if (id) void navigateTo(`/fleur/${id}`);
+  if (id) void navigateTo(words.value.to(`/fleur/${id}`));
 }
 
 async function hover(event: PointerEvent): Promise<void> {
@@ -163,7 +165,7 @@ async function hover(event: PointerEvent): Promise<void> {
   const id = await under(event);
   if (mine !== asked) return;
   if (id !== (tag.value?.id ?? null)) world?.light(id);
-  const flower = id ? flowerById(id) : null;
+  const flower = id ? words.value.flowerById(id) : null;
   tag.value = flower ? { id: flower.id, title: flower.title, x: event.clientX, y: event.clientY } : null;
 }
 
@@ -181,7 +183,7 @@ function zoom(event: WheelEvent): void {
 
 /** Un lien vers une fleur, survolé ou atteint au clavier, allume la sienne dans l'arbre. */
 function follow(event: Event): void {
-  const link = (event.target as Element | null)?.closest?.('a[href^="/fleur/"]');
+  const link = (event.target as Element | null)?.closest?.('a[href^="/fleur/"], a[href^="/en/fleur/"]');
   if (link) world?.light(link.getAttribute('href')!.split('/').pop()!);
   else if (!tag.value) world?.light(null, openCategory());
 }
@@ -194,7 +196,7 @@ function press(event: KeyboardEvent): void {
   if (document.querySelector(':popover-open')) return; // le volet se ferme de lui-même
   if (event.key === 'Escape') {
     if (telling.value) world?.tell('skip');
-    else if (flowerId.value) void navigateTo('/');
+    else if (flowerId.value) void navigateTo(words.value.to('/'));
     return;
   }
   // Les flèches ne sont prises que si rien d'autre ne les attend.
@@ -250,23 +252,26 @@ onBeforeUnmount(() => {
   <p v-if="tag" class="tag" aria-hidden="true" :style="{ transform: `translate(${tag.x}px, ${tag.y}px)` }">{{ tag.title }}</p>
   <!-- Hors du décor : dedans, les commandes passeraient sous la page. -->
   <div class="controls" :class="{ pinned: flowerId }">
-    <button v-if="state === 'waiting'" type="button" @click="open">Afficher le décor 3D</button>
+    <button v-if="state === 'waiting'" type="button" @click="open">{{ words.ui.show3d }}</button>
     <template v-else-if="state === 'on' && telling">
-      <button type="button" @click="world?.tell('skip')">Passer</button>
-      <button type="button" @click="world?.tell(phase === 'paused' ? 'resume' : 'pause')">{{ phase === 'paused' ? 'Reprendre' : 'Pause' }}</button>
+      <button type="button" class="with-icon" @click="world?.tell('skip')"><SkipForward />{{ words.ui.skip }}</button>
+      <button type="button" class="icon tip end" :aria-label="phase === 'paused' ? words.ui.resume : words.ui.pause" @click="world?.tell(phase === 'paused' ? 'resume' : 'pause')">
+        <component :is="phase === 'paused' ? Play : Pause" />
+      </button>
     </template>
     <template v-else-if="state === 'on' && !busy">
-      <SceneSettings
-        :looks="LOOKS" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId"
+      <!-- Il ne sert qu'une fois le décor ouvert : il se charge avec lui, pas avec le texte. -->
+      <LazySceneSettings
+        :ui="words.ui" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId"
         @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')"
       />
     </template>
     <!-- Sans cette ligne, une image fixe et pas de réglages passent pour une panne. Ailleurs qu'à l'accueil, elle gênerait la lecture. -->
-    <p v-else-if="state === 'off' && route.path === '/'" class="notice">Décor animé indisponible dans ce navigateur</p>
+    <p v-else-if="state === 'off' && home" class="notice">{{ words.ui.unavailable }}</p>
   </div>
   <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" @busy="busy = $event" />
-  <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" />
-  <p v-if="inviting && phase === 'exploring' && route.path === '/'" class="hint">Choisissez une fleur, elle s’ouvrira</p>
+  <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" :label="words.ui.loadingLabel" :text="words.ui.loading" />
+  <p v-if="inviting && phase === 'exploring' && home" class="hint">{{ words.ui.hint }}</p>
 </template>
 
 <style scoped>
@@ -395,6 +400,12 @@ canvas {
     top: max(0.75rem, env(safe-area-inset-top));
     bottom: auto;
     left: max(1rem, env(safe-area-inset-left));
+  }
+
+  /* Les commandes sont en haut : leur infobulle s'ouvre dessous. */
+  .controls :deep(.tip::after) {
+    top: calc(100% + 0.5rem);
+    bottom: auto;
   }
 
   /* Sur une fiche, la page défile pour tirer la feuille : le bouton reste à sa place, au bout de sa barre. */

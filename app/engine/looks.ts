@@ -2,10 +2,12 @@
  * Les versions du décor. Même île, même code : une version change l'arbre (sa fiche dans build_tree.py), ses couleurs, son ciel et ses compagnons.
  * Une seule est chargée à la fois.
  */
+import type { LookId } from './choices';
+
 export type Rgb = readonly [number, number, number];
 
 export interface Look {
-  readonly id: string;
+  readonly id: LookId;
   readonly label: string;
   /** Nom du fichier dans public/models. */
   readonly tree: string;
@@ -105,9 +107,4 @@ export const LOOKS = [
   },
 ] as const satisfies readonly Look[];
 
-export type LookId = (typeof LOOKS)[number]['id'];
-export const DEFAULT_LOOK: LookId = 'lucioles';
-
-/** Accepte l'identifiant ou le numéro de version. */
-export const parseLook = (value: string | null | undefined): LookId | null => LOOKS.find(({ id }, i) => id === value || String(i + 1) === value)?.id ?? null;
 export const lookOf = (id: LookId): Look => LOOKS.find((look) => look.id === id) ?? LOOKS[0];

@@ -1,6 +1,7 @@
 /**
- * Le contenu du portfolio : une fleur par entrée. Seule source des textes ; ni les composants ni la 3D n'en contiennent.
- * Chaque fait vient du CV (octobre 2026) ou du README du dépôt public. Règles : .claude/rules/contenu.md.
+ * Le contenu du portfolio, en français : une fleur par entrée. Seule source des textes ; ni les composants ni la 3D n'en contiennent.
+ * Chaque texte a sa traduction dans `en.ts` (un test le vérifie) ; les mots de l'interface sont dans `ui.ts`.
+ * Chaque fait vient du CV (octobre 2026) ou du README du dépôt public. Une année seule est celle de la création du dépôt. Règles : .claude/rules/contenu.md.
  */
 export const categories = {
   projet: { label: 'Projets', color: '#78dbfe' },
@@ -34,7 +35,17 @@ export interface Flower {
   readonly featured?: boolean;
 }
 
-export const person = {
+export interface Person {
+  readonly name: string;
+  readonly role: string;
+  readonly intro: string;
+  readonly place: string;
+  readonly email: string;
+  readonly links: readonly FlowerLink[];
+  readonly languages: readonly string[];
+}
+
+export const person: Person = {
   name: 'Andriamandroso Tokiarivelo Anjaniaina',
   role: 'Lead développeur full-stack et architecte logiciel',
   intro:
@@ -46,7 +57,7 @@ export const person = {
     { label: 'GitLab', url: 'https://gitlab.com/tokiarivelo.hairun' },
   ],
   languages: ['Malagasy (natif)', 'Français (courant)', 'Anglais (professionnel)'],
-} as const;
+};
 
 export const flowers: readonly Flower[] = [
   {
@@ -173,6 +184,7 @@ export const flowers: readonly Flower[] = [
     category: 'projet',
     title: 'SIRH HaiRun',
     summary: 'Système d’information RH complet : employés, paie et workflows, en temps réel.',
+    period: '2026',
     details: ['Authentification JWT RS256, Clean Architecture et DDD côté API, Feature-Sliced côté interface.'],
     tech: ['Next.js 15', 'React 19', 'NestJS 11', 'Prisma 6', 'PostgreSQL 16', 'Socket.IO'],
     restricted: true,
@@ -182,17 +194,9 @@ export const flowers: readonly Flower[] = [
     category: 'projet',
     title: 'Catalogue e-Services',
     summary: 'Découverte et gestion d’API pour des plateformes d’interopérabilité.',
+    period: '2026',
     details: ['Trois portails (public, administrateur, fournisseur) et une API dans un monorepo aux paquets partagés.'],
     tech: ['NestJS', 'React', 'Vite', 'PostgreSQL'],
-    restricted: true,
-  },
-  {
-    id: 'e-voting',
-    category: 'projet',
-    title: 'e-Voting',
-    summary: 'Prototype d’authentification d’électeurs par QR code et empreinte digitale.',
-    details: ['Comparaison d’empreinte un pour un sur terminal biométrique, API centrale et tableau d’administration.'],
-    tech: ['Android (Java)', 'NestJS 11', 'Next.js 16', 'Prisma'],
     restricted: true,
   },
   {
@@ -311,6 +315,7 @@ export const flowers: readonly Flower[] = [
     category: 'creation',
     title: 'Multi-Agent',
     summary: 'Orchestration d’agents IA par workflows, avec plusieurs fournisseurs de modèles.',
+    period: '2026',
     details: ['Workflows en graphe, recherche vectorielle et exécution d’outils isolée.'],
     tech: ['NestJS', 'Next.js', 'NATS', 'Qdrant'],
     links: [{ label: 'Code source', url: 'https://github.com/Tokiarivelo/multi-agent' }],
@@ -320,6 +325,7 @@ export const flowers: readonly Flower[] = [
     category: 'creation',
     title: 'AI4Local',
     summary: 'Marketing digital par IA pensé pour les PME malgaches et les connexions lentes.',
+    period: '2025',
     details: [],
     tech: ['Next.js', 'NestJS', 'GraphQL', 'Gemini'],
     links: [{ label: 'Code source', url: 'https://github.com/Tokiarivelo/AI4Local-Nextjs-Nestjs' }],
@@ -329,6 +335,7 @@ export const flowers: readonly Flower[] = [
     category: 'creation',
     title: 'Second Brain',
     summary: 'Un chat minimaliste pour interroger ses documents.',
+    period: '2026',
     details: [],
     tech: ['TypeScript', 'RAG'],
     links: [{ label: 'Code source', url: 'https://github.com/tokiarivelo-orga/second-brain' }],
@@ -338,6 +345,7 @@ export const flowers: readonly Flower[] = [
     category: 'creation',
     title: 'Safe Driving',
     summary: 'Réservation de transport avec suivi des trajets en temps réel et messagerie.',
+    period: '2025',
     details: [],
     tech: ['Next.js', 'NestJS', 'GraphQL', 'Prisma', 'Flutter'],
     links: [{ label: 'Code source', url: 'https://github.com/Tokiarivelo/safe-driving' }],
@@ -346,9 +354,10 @@ export const flowers: readonly Flower[] = [
     id: 'ticketing',
     category: 'creation',
     title: 'Micro-Service Ticketing',
-    summary: 'Billetterie en microservices : commandes, paiements et notifications.',
+    summary: 'Billetterie découpée en microservices : authentification et interface web.',
+    period: '2025',
     details: [],
-    tech: ['Node.js', 'NATS', 'Docker'],
+    tech: ['Node.js', 'Docker'],
     links: [{ label: 'Code source', url: 'https://github.com/Tokiarivelo/micro-service-ticketing' }],
   },
   {
@@ -370,7 +379,3 @@ export const flowers: readonly Flower[] = [
     tech: [],
   },
 ];
-
-export const flowerById = (id: string): Flower | undefined => flowers.find((flower) => flower.id === id);
-
-export const flowersOf = (category: Category): readonly Flower[] => flowers.filter((flower) => flower.category === category);

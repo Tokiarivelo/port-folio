@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { flowers } from '../../app/data/portfolio';
 import { besideText, CameraRig, FLIGHT_SECONDS, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
-import { DEFAULT_LOOK, LOOKS, parseLook } from '../../app/engine/looks';
+import { DEFAULT_LOOK, LOOK_IDS, parseLook } from '../../app/engine/choices';
+import { LOOKS } from '../../app/engine/looks';
 import { nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
 import { plant } from '../../app/engine/views/flowers';
 
@@ -112,7 +113,8 @@ describe('versions et fleurs', () => {
       expect(parseLook(String(i + 1))).toBe(id);
     });
     for (const wrong of [null, '', '0', '99', 'chêne', 'toString']) expect(parseLook(wrong)).toBeNull();
-    expect(LOOKS.map(({ id }) => id)).toContain(DEFAULT_LOOK);
+    expect(LOOKS.map(({ id }) => id)).toEqual([...LOOK_IDS]);
+    expect(LOOK_IDS).toContain(DEFAULT_LOOK);
   });
 
   it('donne à chaque fleur sa place, une seule fois', () => {

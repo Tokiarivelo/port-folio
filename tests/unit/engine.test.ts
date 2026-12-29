@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { groundHeight, shoreRadius } from '../../app/engine/island';
 import { fbm } from '../../app/engine/noise';
 import { mulberry32, stream } from '../../app/engine/prng';
-import { FrameGovernor, lighter, parseTier, tierForDevice, type Load, type Tier, type Verdict } from '../../app/engine/quality';
+import { parseTier } from '../../app/engine/choices';
+import { FrameGovernor, lighter, tierForDevice, type Load, type Tier, type Verdict } from '../../app/engine/quality';
 
 const take = (rng: () => number, n: number): number[] => Array.from({ length: n }, rng);
 

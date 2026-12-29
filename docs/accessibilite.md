@@ -1,10 +1,10 @@
 # Accessibilité : ce qui est mesuré
 
-`pnpm access` refait tout ce qui suit (cinq parties indépendantes, voir l'en-tête de `scripts/access.mjs`). Dernier passage : 29 décembre 2026, décor en palier léger, rendu logiciel, Chromium.
+`pnpm run access` refait tout ce qui suit (huit parties indépendantes, voir l'en-tête de `scripts/access.mjs`). Dernier passage : 29 décembre 2026, décor en palier léger, rendu logiciel, Chromium.
 
 ## Écrans
 
-Accueil, fiche, parcours, sur 320 × 568, 390 × 844, 768 × 1024, 667 × 375, 844 × 390, 1280 × 800, et 640 × 400 (ce que reçoit la page quand on zoome à 200 % un écran de 1280). Partout : pas de défilement horizontal, pas de texte coupé, cibles d'au moins 44 px au doigt. Liste ouverte et réglages ouverts compris.
+Accueil, fiche, parcours, en français et en anglais, sur 320 × 568, 390 × 844, 768 × 1024, 667 × 375, 844 × 390, 1280 × 800, et 640 × 400 (ce que reçoit la page quand on zoome à 200 % un écran de 1280). Partout : pas de défilement horizontal, pas de texte coupé, cibles d'au moins 44 px au doigt. Liste ouverte et réglages ouverts compris.
 
 ## Contraste
 
@@ -12,10 +12,11 @@ Mesuré sur l'image finale : couleur du texte contre le 2 % le plus clair de ce 
 
 | Page | Plus bas contraste relevé |
 |---|---|
-| Accueil, version 5, sept écrans | 7,3 |
-| Accueil, versions 1 à 4, bureau | 7,2 |
-| Fiche | 8,6 |
-| Parcours | 8,2 |
+| Accueil, version 5, sept écrans | 8,0 |
+| Accueil, versions 1 à 4, bureau | 6,5 |
+| Fiche | 8,9 |
+| Parcours | 8,4 |
+| Panneau `?mesure` ouvert | 4,9 |
 
 Non mesurés : l'étiquette au survol d'une fleur et les paliers `balanced` et `high`, dont le fond est le même à peu de chose près.
 
@@ -36,6 +37,10 @@ Non mesurés : l'étiquette au survol d'une fleur et les paliers `balanced` et `
 | Échap | Retour à l'arbre, liste rouverte, sur « Melodiscape » |
 
 Le contour du curseur est visible à chaque arrêt.
+
+## Icônes
+
+Un bouton sans texte (réglages, pause, GitHub, GitLab) porte son nom dans `aria-label`. L'infobulle montre ce nom au survol de la souris et à l'arrivée du clavier ; elle est muette pour un lecteur d'écran, qui a déjà le nom. Au doigt, rien n'en dépend : le nom des deux dépôts s'écrit à côté du logo, et l'engrenage ouvre un volet titré « Réglages ».
 
 ## Lecteur d'écran
 

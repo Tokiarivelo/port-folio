@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { categories, flowerById, flowers, flowersOf, person, type Category } from '../../app/data/portfolio';
+import { categories, flowers, person, type Category } from '../../app/data/portfolio';
 
 describe('contenu du portfolio', () => {
   it('a des identifiants uniques, utilisables dans une adresse', () => {
@@ -9,7 +9,7 @@ describe('contenu du portfolio', () => {
   });
 
   it('remplit chaque catégorie', () => {
-    for (const category of Object.keys(categories) as Category[]) expect(flowersOf(category).length).toBeGreaterThan(0);
+    for (const category of Object.keys(categories) as Category[]) expect(flowers.filter((flower) => flower.category === category).length).toBeGreaterThan(0);
   });
 
   it('ne publie ni lien ni capture d’un projet privé', () => {
@@ -29,9 +29,5 @@ describe('contenu du portfolio', () => {
       if (image) expect(existsSync(`public/images/projets/${image.file}`), id).toBe(true);
       for (const { url } of links) expect(url).toMatch(/^https:\/\//);
     }
-  });
-
-  it('répond undefined pour une fleur inconnue', () => {
-    expect(flowerById('inconnue')).toBeUndefined();
   });
 });

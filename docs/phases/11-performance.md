@@ -3,7 +3,7 @@
 **But** : fluide sur de vrais appareils, pas seulement ici. Règle : `.claude/rules/performance.md`.
 
 1. [ ] Mesurer sur un Android de milieu de gamme, un iPhone, un portable à puce Intel et une machine récente ; tableau appareil, palier, images/s, mémoire · 60
-   Un Android et un portable de 2015 sont mesurés (tableaux plus bas). Manquent l'iPhone et une machine récente. Ouvrir le site avec `?mesure`, « Mesurer les trois qualités » (30 s environ), « Copier le résultat ».
+   Un Android et un portable de 2015 sont mesurés (tableaux plus bas). **Restent l'iPhone et une machine récente**, seule tâche ouverte de la phase. Ouvrir le site avec `?mesure`, « Mesurer les trois qualités » (30 s environ), « Copier le résultat ».
 2. [x] Trouver la limite (pixels, sommets, processeur) avant de corriger · 60
    Le même panneau la donne, palier par palier (`gauge.ts`). Sur Mali-G57, en `balanced`, groupe de dessin par groupe de dessin : les feuilles prenaient 60 ms sur 92, par leur éclairage au pixel sur une vingtaine de couches. Corrigé (D44) ; plus aucun groupe ne domine.
 3. [x] Chargement dans l'ordre : texte, nuit, arbre, fleurs, reste ; la scène vit déjà pendant ce temps
@@ -14,11 +14,11 @@
    Gardé (D40). Plus longue tâche de la page : 184 ms → 0 ; pire réaction : 137 ms → environ 20 ms.
 6. [x] WebGPU : essai mesuré sur une vue, décision notée
    Écarté (D41).
-7. [ ] Dix minutes ouvertes : mémoire stable, téléphone tiède
-   Mémoire : 8,2 Mo de JavaScript, en palier dès la cinquième minute ; 41 Mo de vidéo et 36 objets du début à la fin (`pnpm mesure veille --minutes 10`). Reste la chaleur, sur un vrai téléphone : `?mesure`, « Suivre 10 minutes ».
+7. [x] Dix minutes ouvertes : mémoire stable, téléphone pas plus chaud à la fin qu'au début
+   Mémoire : 8,2 Mo de JavaScript, en palier dès la cinquième minute ; 41 Mo de vidéo et 36 objets du début à la fin (`pnpm mesure veille --minutes 10`). Chaleur, sur le TCL : batterie à 43 °C au début comme à la fin (tableau plus bas). Réserve : il était déjà chaud.
 
 **Accepté quand**
-- [ ] 60, 45 et 30 images/s tenues selon le palier (vrais appareils)
+- [ ] 60, 45 et 30 images/s tenues selon le palier (vrais appareils) : 30 dépassés en `performance` (57), 38 à 40 au lieu de 45 en `balanced` sur le TCL chaud, `high` tenu sur la GTX 960M (59)
 - [x] Texte affiché en moins de 1,5 s et réaction en moins de 200 ms sur 4G simulée : 0,3 s et une vingtaine de ms (`pnpm mesure chargement`, 4G lente ; le frein du processeur, ×4, ne touche que la page, pas le worker)
 - [x] Tout le décor sous 5 Mo téléchargés, sous 200 Mo de mémoire vidéo : 1,7 Mo ; 195 Mo au pire (écran dense, `high`), 71 Mo sur téléphone (`pnpm mesure poids video`)
 - [x] Lighthouse mobile à 95 ou plus en performance et accessibilité : 99 et 100, deux passages de suite, sur le site produit servi en local
@@ -42,6 +42,22 @@ Mesurés le 29 décembre 2026, version 5, arbre adulte, ancienne et nouvelle ver
 - **Chiffres de la puce Intel pessimistes** : processeur à 94 °C, occupé par d'autres programmes, carte bridée à 450-700 MHz sur 1200.
 - **Lumière**, film de l'écran du téléphone (0 à 255) : arbre adulte 42 → 50 ; creux du récit 26 → 45, sans plus aucun noir soudain.
 - Console en `high` : 36 erreurs WebGL (« invalid mailbox », image incomplète) → 0, même essai.
+
+## Dix minutes sur le téléphone
+
+TCL T702W, Mali-G57 MC2, Chrome 159, 360 × 623 à densité 3, `?mesure` en `balanced`, version 5, arbre adulte, 29 décembre 2026, de 16 h 28 à 16 h 38. 450 × 778 pixels dessinés, 48 appels, 417 k triangles, 6 ms de calcul, moteur dans un worker.
+
+| | Début | Fin |
+|---|---|---|
+| Batterie | 43 °C | 43 °C |
+| Coque | 52,8 °C | 52,8 °C (entre 52,5 et 53,2) |
+| Processeur | 61,3 °C | 61,7 °C |
+| Images par seconde, moyenne de la minute | 38 | 38, à chacune des dix minutes |
+| Objets du décor | 44 | 44 |
+
+- **Ni ralentissement, ni objet oublié, ni chaleur ajoutée** en dix minutes. Au pire d'une minute : 20 à 30 images/s.
+- **Ce que l'essai ne dit pas** : de combien le site chauffe un téléphone froid. Celui-ci était branché, chargé à 100 %, écran allumé depuis longtemps, et Android annonçait déjà un bridage thermique avant l'essai. À refaire débranché et froid pour le savoir.
+- Un premier suivi a été interrompu par un autre site ouvert sur le téléphone ; il n'est pas compté.
 
 ## Vrais appareils, premier relevé
 

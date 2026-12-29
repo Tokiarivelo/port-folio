@@ -32,6 +32,8 @@ const VIEWS = [
   { id: 'sans-webgl', path: '/', width: 1440, height: 900, noWebgl: true },
   { id: 'sans-webgl-tel', path: '/', width: 390, height: 844, mobile: true, noWebgl: true },
   { id: 'calme', path: '/?qualite=balanced', width: 1440, height: 900, calm: true },
+  { id: 'anglais', path: '/en?qualite=balanced&t=12', width: 1440, height: 900 },
+  { id: 'anglais-tel', path: '/en/fleur/hairun-fullstack?qualite=balanced&t=12', width: 390, height: 844, mobile: true },
   { id: 'texte', path: '/parcours?qualite=performance&t=12', width: 1280, height: 800 },
 ];
 

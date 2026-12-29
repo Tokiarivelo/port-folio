@@ -2,14 +2,24 @@
 
 **But** : le site en ligne, juste et trouvable. Skill : `portfolio-content`.
 
-1. [ ] Relecture finale du contenu, lien par lien
-2. [ ] Accord explicite pour montrer les projets de clients
-3. [ ] Données structurées `Person`, plan du site, image de partage par fleur
-4. [ ] Version anglaise, si tu la veux : routes `/en/...`, mêmes identifiants
-5. [ ] Licences de tous les fichiers de `public/` dans `docs/licences.md`
+1. [x] Relecture finale du contenu, lien par lien
+   Fait par l'outil : les 20 liens répondent (29 décembre 2026), chaque texte est comparé au CV et aux dépôts. Points douteux tranchés avec l'auteur le même jour, sur la page privée « Relecture du portfolio » (artefact) : un texte corrigé, des dates ajoutées, le reste validé tel quel. Une question reste, sans bloquer : « Hairun » ou « HaiRun ».
+2. [x] Accord explicite pour montrer les projets de clients
+   Donné le 29 décembre 2026 pour Digidom, SIRH HaiRun, Catalogue e-Services, IzI-R, CheckzatApp et DocAssist AI. Un septième projet, sans accord, est retiré du site, du CV et des images.
+3. [x] Données structurées `Person`, plan du site, image de partage par fleur
+   `app/app.vue`, `modules/publication.ts` (60 adresses), `pnpm partage` (29 images par langue).
+4. [x] Version anglaise : routes `/en/...`, mêmes identifiants
+   Chaque texte traduit (test), l'anglais téléchargé à la demande, passage d'une langue à l'autre sans relancer le décor : `pnpm visit langue`.
+5. [x] Licences de tous les fichiers de `public/` dans `docs/licences.md`
+   Et `/licences.txt` sur le site, écrit à chaque génération.
 6. [ ] Dépôt Git, contrôles automatiques (`pnpm check`), choix de l'hébergeur statique et du domaine
-7. [ ] En-têtes : cache long pour `/_nuxt/`, politique de sécurité du contenu
+   Dépôt GitHub, Vercel, adresse Vercel gardée (`app/data/site.ts`, une ligne à changer). **Manquent les contrôles automatiques** sur GitHub.
+7. [x] En-têtes : cache long pour `/_nuxt/`, politique de sécurité du contenu
+   `vercel.json` et `modules/publication.ts` (D50), rejoués en local, et lus sur l'aperçu Vercel de la demande de fusion 9. Un script ajouté à la page est refusé : `pnpm visit langue`.
 8. [ ] Essai dans Chrome, Firefox et Safari, sur ordinateur et téléphone
+   Chrome sur ordinateur et Android, Firefox 162 sur ordinateur (`pnpm firefox` : récit, réglages, fiche, anglais, format téléphone, console vide). **Restent Safari et un iPhone.** Firefox a été essayé sans fenêtre, en rendu logiciel : sa fluidité n'est pas mesurée.
+
+Demandés en route, et faits : des icônes partout, l'engrenage et ses infobulles (D53) ; une section et un bouton pour télécharger le CV (D52).
 
 **Accepté quand**
 - [ ] Définition de « terminé » du cahier (§ 20) cochée en entier

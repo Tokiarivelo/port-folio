@@ -12,8 +12,8 @@
 8. [x] Demande : toujours utilisable sur téléphone → `.claude/rules/mobile.md`, un seul critère de mise en page partagé avec le moteur
 
 **Accepté quand**
-- [x] Parcours complet au clavier, noté pas à pas → `docs/accessibilite.md`, `pnpm access clavier`
+- [x] Parcours complet au clavier, noté pas à pas → `docs/accessibilite.md`, `pnpm run access clavier`
 - [ ] Parcours au lecteur d'écran : structure lue contrôlée ; reste un vrai passage avec VoiceOver ou NVDA
-- [x] Contraste de 4,5:1 mesuré sur les vraies images → 7,2 au plus bas, `pnpm access`
+- [x] Contraste de 4,5:1 mesuré sur les vraies images → 7,2 au plus bas, `pnpm run access`
 - [x] Zoom à 200 % sans perte de contenu → même outil, 640 × 400
 - [x] JavaScript initial toujours sous 90 Ko → 82,8 Ko
