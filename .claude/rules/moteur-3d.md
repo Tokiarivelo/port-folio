@@ -25,7 +25,8 @@ paths:
 - `PCFSoftShadowMap` est abandonné depuis r182 : `PCFShadowMap` ou `VSMShadowMap`.
 - `EffectComposer.dispose()` ne libère pas ses passes, et libérer `cible.texture` ne libère pas la cible. Vérifier que `__world.stats().textures` revient au même nombre après plusieurs changements de palier.
 - Un brin plus fin qu'un pixel clignote : largeur minimale selon la distance.
-- Une peau unique repliée sur ses axes garde des triangles tendus entre deux branches : de grands pans plats apparaissent avant la pousse. La souche pousse d'un bloc et l'arbre entier grandit depuis le pied (`SPROUT_GLSL`), et ce qui n'a pas d'épaisseur est jeté (`vThick`).
+- Une peau unique dont on ne change que l'épaisseur garde des triangles tendus entre deux branches, et l'arbre paraît grand d'emblée. Déplacer les axes (`growth.ts`, `BONE_GLSL`) : ce qui n'a pas poussé est replié dans son bourgeon.
+- Dans le modèle, les racines partent du haut du tronc et redescendent : au pied, elles croisent le tronc qui monte. Le sens de la pousse (`flow`) les distingue, la distance seule se trompe.
 - `pow(1.0 - abs(dot(a, b)), n)` : l'arrondi peut rendre la base négative, donc NaN. Un seul pixel suffit, et le bloom en fait une boule blanche. Toujours `max(…, 0.0)`.
 - « La fleur est au bon endroit » ne veut pas dire « on la voit ». Regarder `pnpm look --fleurs` ; le feuillage s'écarte entre l'œil et la fleur (`SIGHT_GLSL`).
 - `fract(uv)` pour retrouver le coin d'une carte est faux sur les bords : utiliser `gl_VertexID`.

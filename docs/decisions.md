@@ -25,3 +25,6 @@ Le cahier des charges garde la vision. Quand il parle d'outils, ce tableau l'emp
 | D19 | Fleurs dessinées en code, cinq espèces, un appel par espèce | Cinq modèles Blender | Moins de poids, et l'ouverture des pétales est une fonction du temps |
 | D20 | Vue d’ensemble de 15 à 68 m, élargie pour les grands arbres | 10 à 34 m | Les couronnes font 22 à 30 m de large |
 | D21 | Chaque étape visuelle est montrée dans un artefact privé (`pnpm artefact`) | | Demande : pouvoir regarder sans installer le projet |
+| D22 | La croissance **allonge** les branches depuis le pied : le squelette est retrouvé dans le modèle au chargement (30 à 60 ms), sa pose est calculée à chaque image puis lue par le shader dans une texture | Épaissir chaque branche à sa place finale | L'arbre semblait grand d'emblée et s'allumait par morceaux. Les cinq modèles restent inchangés, et rien n'est calculé une fois l'arbre adulte |
+| D23 | Récit de 20 s au lieu de 16 | § 3.4 du cahier (durée indicative) | La germination prend 6 s à elle seule ; « Passer » reste toujours là |
+| D24 | Deux images d'attente : l'île nue avant la première pousse, l'arbre ensuite. Un script d'une ligne dans l'en-tête choisit avant le premier affichage | `nuit.webp` partout | L'arbre adulte s'affichait pendant le chargement, puis disparaissait pour naître |

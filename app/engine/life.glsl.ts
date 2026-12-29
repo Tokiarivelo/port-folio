@@ -1,13 +1,11 @@
-import type { Vector3, Vector4 } from 'three';
+import type { Texture, Vector2, Vector3, Vector4 } from 'three';
 
 /**
- * Croissance et vent, partagés par le bois, les feuilles et les fleurs : une feuille suit exactement le rameau qui la porte.
+ * Âge et vent, partagés par le bois, les feuilles et les fleurs : une feuille suit exactement le rameau qui la porte.
  * `at` est toujours un point d'attache (l'axe de la branche), jamais la surface : une section reste ronde quand elle bouge.
  */
 export const LIFE_GLSL = /* glsl */ `
 uniform float uGrowth, uTime;
-/** Épaisseur atteinte à l'instant uGrowth par ce qui pousse à l'instant g : le bout passe, puis la branche grossit derrière lui. */
-float wtThick(float g) { return smoothstep(0.0, 0.42, uGrowth * 1.42 - g); }
 /** Tronc immobile, branches lentes, rameaux plus souples. Racines (sous 4 m) jamais. */
 vec3 wtWind(vec3 at, float g) {
   float free = g * g * smoothstep(4.0, 8.0, at.y);
@@ -15,6 +13,33 @@ vec3 wtWind(vec3 at, float g) {
   return free * vec3(0.075 * slow + 0.026 * quick, 0.030 * quick - 0.014 * slow, 0.040 * sin(uTime * 0.81 + at.x * 0.3) + 0.020 * quick);
 }
 `;
+
+/** Nœuds par ligne de `uBones`. */
+export const BONES_WIDE = 128;
+/**
+ * L'arbre plus jeune. `uBones` (views/bones.ts) dit où est chaque nœud du squelette à cet âge : première moitié, sa place et son épaisseur ;
+ * seconde moitié, sa place adulte et son allongement. `axis` est un point d'axe adulte ; `thick` reçoit la part d'épaisseur.
+ */
+export const BONE_GLSL = /* glsl */ `
+uniform highp sampler2D uBones; uniform vec2 uLeaf; attribute float bone;
+vec3 wtBone(vec3 axis, out float thick) {
+  thick = 1.0;
+  if (uGrowth >= 1.0) return axis;
+  int id = int(bone + 0.5);
+  ivec2 slot = ivec2(id % ${BONES_WIDE}, id / ${BONES_WIDE});
+  vec4 now = texelFetch(uBones, slot, 0), rest = texelFetch(uBones, slot + ivec2(0, textureSize(uBones, 0).y / 2), 0);
+  thick = now.w;
+  return now.xyz + (axis - rest.xyz) * rest.w;
+}
+/** Taille d'une grappe : les premières sorties sont tirées au sort (rank de 0 à 1). */
+float wtLeafOut(float rank) { return uLeaf.y * smoothstep(0.0, 0.12, uLeaf.x * 1.12 - rank); }
+`;
+
+export interface BoneUniforms {
+  readonly uBones: { value: Texture | null };
+  /** Part des grappes sorties, puis leur taille. */
+  readonly uLeaf: { value: Vector2 };
+}
 
 /** Combien reste d'une chose posée en `at` quand une fleur est choisie : 0 dans le couloir entre l'œil et elle, 1 ailleurs. */
 export const SIGHT_GLSL = /* glsl */ `

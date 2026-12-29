@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flowers } from '../../app/data/portfolio';
 import { CameraRig, FLIGHT_SECONDS, LIMITS, viewOf, type Pose } from '../../app/engine/camera';
 import { DEFAULT_LOOK, LOOKS, parseLook } from '../../app/engine/looks';
-import { bloomOf, nextPhase, sceneAt, STORY_END } from '../../app/engine/timeline';
+import { bloomOf, nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
 import { plant } from '../../app/engine/views/flowers';
 
 const HOME: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
@@ -29,6 +29,23 @@ describe('récit de la croissance', () => {
     const end = sceneAt(STORY_END);
     expect(end).toMatchObject({ growth: 1, bloom: 1, seed: 0, distance: HOME.reach, eyeY: HOME.height, lookX: HOME.lookX, lookY: HOME.lookY, turn: 0 });
     for (let order = 0; order < 5; order += 1) expect(bloomOf(end.bloom, order)).toBeCloseTo(1, 6);
+  });
+
+  it('fait pousser la plantule sans à-coup, et la remplace par l’arbre avant de l’effacer', () => {
+    const leaf = { stem: 0, size: 0, open: 0, roll: 0 };
+    for (let age = 0; age < 9; age += 1 / 60) {
+      expect(Math.abs(stemAt(age + 1 / 60).length - stemAt(age).length)).toBeLessThan(0.04);
+      for (let pair = 0; pair < SPROUT_PAIRS; pair += 1) {
+        const before = pairAt(age, pair, { ...leaf });
+        const after = pairAt(age + 1 / 60, pair, { ...leaf });
+        expect(Math.abs(after.size - before.size)).toBeLessThan(0.03);
+        expect(after.roll).toBeLessThanOrEqual(before.roll);
+        expect(before.stem).toBeLessThanOrEqual(stemAt(age).length);
+      }
+    }
+    const gone = Array.from({ length: 200 }, (_, i) => sceneAt(i / 10)).find(({ sprout }) => sprout > 0 && pairAt(sprout, 1, leaf).size < 0.01 && sprout > 5);
+    expect(gone!.growth).toBeGreaterThan(0.05);
+    expect(sceneAt(4).growth).toBe(0); // pas un brin de l'arbre tant que la noix s'ouvre
   });
 
   it('ignore une commande qui n’a pas de sens dans l’état présent', () => {

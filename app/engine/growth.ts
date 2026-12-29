@@ -1,0 +1,218 @@
+/**
+ * La pousse du bois. Le modèle ne donne que l'arbre adulte ; ici on retrouve son squelette, puis on calcule l'arbre plus jeune.
+ * Chaque segment s'allonge à partir de son parent et emporte tout ce qu'il porte : les bouts avancent, le tronc épaissit derrière eux,
+ * et les feuilles voyagent au bout des rameaux. À tout instant, c'est un petit arbre entier, pas un morceau du grand.
+ * Pur : ni three, ni DOM.
+ */
+import { clamp01, curve, smooth } from './timeline';
+
+export interface Skeleton {
+  readonly count: number;
+  /** Un parent précède toujours ses enfants. -1 au pied. */
+  readonly parent: Int32Array;
+  /** Position adulte (x, y, z) de chaque nœud, en mètres. */
+  readonly rest: Float32Array;
+  /** Instant de pousse, 0 au pied, 1 au bout de chaque rameau. */
+  readonly grow: Float32Array;
+  /** 1 pour une racine : elle court au sol, elle ne se redresse pas vers la lumière. */
+  readonly root: Uint8Array;
+  /** Hauteur du sol au pied. */
+  readonly foot: number;
+  /** Nœud de chaque point donné à `buildSkeleton`, dans l'ordre. */
+  readonly nodeOf: Uint32Array;
+}
+
+/** Points d'axe : x, y, z, instant de pousse, longueur depuis le pied, puis le sens de la pousse (x, y, z). */
+export type AxisPoints = Float32Array;
+export const AXIS_WIDTH = 8;
+/** Deux points d'axe plus proches que cela sont le même nœud. */
+const MERGE = 0.14;
+const CELL = 0.5;
+/** Écart de longueur au-delà duquel un voisin appartient à une autre branche. */
+const SAME = 0.45;
+/** Longueur depuis le pied sous laquelle un point sans parent est un départ. */
+const START = 0.5;
+
+const pack = (x: number, y: number, z: number): number => ((x + 128) & 255) | (((y + 128) & 255) << 8) | (((z + 128) & 255) << 16);
+
+/** Grille d'accès : les nœuds rangés par cellule, pour trouver ses voisins sans les parcourir tous. */
+class Grid {
+  private readonly cells = new Map<number, number[]>();
+  constructor(private readonly size: number) {}
+  add(x: number, y: number, z: number, id: number): void {
+    const key = pack(Math.floor(x / this.size), Math.floor(y / this.size), Math.floor(z / this.size));
+    const cell = this.cells.get(key);
+    if (cell) cell.push(id);
+    else this.cells.set(key, [id]);
+  }
+  near(x: number, y: number, z: number, reach: number, visit: (id: number) => void): void {
+    const [a, b, c] = [Math.floor(x / this.size), Math.floor(y / this.size), Math.floor(z / this.size)];
+    for (let i = -reach; i <= reach; i += 1) for (let j = -reach; j <= reach; j += 1) for (let k = -reach; k <= reach; k += 1) {
+      const cell = this.cells.get(pack(a + i, b + j, c + k));
+      if (cell) for (const id of cell) visit(id);
+    }
+  }
+}
+
+/** Retrouve les nœuds et leurs parents : le long d'une branche, la distance entre deux nœuds égale l'écart de leurs longueurs. */
+export function buildSkeleton(points: AxisPoints, foot: number): Skeleton {
+  const total = points.length / AXIS_WIDTH;
+  const merge = new Grid(MERGE);
+  const nodes: number[] = []; // x, y, z, pousse, longueur
+  const source: number[] = []; // un point de chaque nœud, pour son sens de pousse
+  const raw = new Uint32Array(total);
+  for (let i = 0; i < total; i += 1) {
+    const [x, y, z, g, along] = [0, 1, 2, 3, 4].map((k) => points[i * AXIS_WIDTH + k]!) as [number, number, number, number, number];
+    let found = -1;
+    let best = MERGE;
+    merge.near(x, y, z, 1, (id) => {
+      const d = Math.hypot(nodes[id * 5]! - x, nodes[id * 5 + 1]! - y, nodes[id * 5 + 2]! - z);
+      if (d < best && Math.abs(nodes[id * 5 + 4]! - along) < 0.3) [best, found] = [d, id];
+    });
+    if (found < 0) {
+      found = nodes.length / 5;
+      nodes.push(x, y, z, g, along);
+      source.push(i);
+      merge.add(x, y, z, found);
+    }
+    raw[i] = found;
+  }
+
+  const count = nodes.length / 5;
+  const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => nodes[a * 5 + 4]! - nodes[b * 5 + 4]!);
+  const rank = new Uint32Array(count);
+  order.forEach((id, slot) => { rank[id] = slot; });
+  const parent = new Int32Array(count).fill(-1);
+  const rest = new Float32Array(count * 3);
+  const grow = new Float32Array(count);
+  const root = new Uint8Array(count);
+  const placed = new Grid(CELL);
+  order.forEach((id, slot) => {
+    const [x, y, z, g, along] = nodes.slice(id * 5, id * 5 + 5) as [number, number, number, number, number];
+    rest.set([x, y, z], slot * 3);
+    grow[slot] = g;
+    const [fx, fy, fz] = [5, 6, 7].map((k) => points[source[id]! * AXIS_WIDTH + k]!) as [number, number, number];
+    let best = Infinity;
+    // D'abord tout près, puis plus loin.
+    for (let reach = 1; reach <= (along < START ? 1 : 3) && best === Infinity; reach += 1) {
+      placed.near(x, y, z, reach, (other) => {
+        const [dx, dy, dz] = [x - rest[other * 3]!, y - rest[other * 3 + 1]!, z - rest[other * 3 + 2]!];
+        const d = Math.hypot(dx, dy, dz);
+        // Un parent est derrière soi : sans cela, le tronc qui monte s'accroche à une racine qui descend.
+        if (dx * fx + dy * fy + dz * fz < 0.3 * d - 0.05) return;
+        if (root[other] === 1 && fy > 0.35 && y > foot + 0.8) return; // une racine ne monte pas : c'est le tronc
+        const off = Math.abs(along - nodes[order[other]! * 5 + 4]! - d);
+        const cost = d + off * 3;
+        if (off <= SAME * reach && cost < best) [best, parent[slot]] = [cost, other];
+      });
+    }
+    // Rien de cohérent : un départ (le tronc, ou une racine qui se détache de lui), sinon le nœud le plus proche de la même famille.
+    const low = Number(y < foot + 1 && fy < 0.2);
+    if (parent[slot]! < 0 && along >= START) {
+      for (let other = 0; other < slot; other += 1) {
+        const d = Math.hypot(rest[other * 3]! - x, rest[other * 3 + 1]! - y, rest[other * 3 + 2]! - z);
+        if (root[other] === low && d < best) [best, parent[slot]] = [d, other];
+      }
+    }
+    // Les racines partent du haut du tronc et redescendent ; le tronc, lui, part du sol.
+    root[slot] = parent[slot]! < 0 ? Number(y > foot + 1) : root[parent[slot]!]!;
+    placed.add(x, y, z, slot);
+  });
+  return { count, parent, rest, grow, root, foot, nodeOf: raw.map((id) => rank[id]!) };
+}
+
+/** Taille de l'arbre (part de l'adulte) selon l'âge : une plante double, double encore, puis ralentit. */
+const SIZE = [[0, 0.10], [0.12, 0.165], [0.32, 0.29], [0.55, 0.53], [0.78, 0.82], [1, 1]] as const;
+export const sizeAt = (age: number): number => curve(SIZE, age);
+
+/** Part de l'arbre déjà ramifiée : les bourgeons s'ouvrent bien avant que le bois ait sa taille. */
+const FRONT_SOFT = 0.34;
+/** Le bois naît dans la tige verte de la plantule : sans épaisseur au premier instant. */
+const BIRTH = 0.05;
+/** Âges entre lesquels les grappes prennent la taille de leur arbre. Avant, la cime est encore dans la tige de la plantule : une feuille la percerait. */
+const LEAFING = [0.062, 0.137] as const;
+const REACH = [[0, 0.26], [0.2, 0.72], [0.8, 1]] as const;
+const front = (age: number): number => (1 + FRONT_SOFT) * curve(REACH, age);
+
+/** Un arbre à un âge donné, rangé comme la texture que lit le shader : quatre nombres par nœud dans chaque tableau. */
+export interface Pose {
+  readonly data: Float32Array;
+  /** x, y, z du nœud à cet âge, et part de l'épaisseur adulte. */
+  readonly at: Float32Array;
+  /** x, y, z du nœud adulte, et allongement du bois autour de lui (0 = encore dans le bourgeon). */
+  readonly rest: Float32Array;
+}
+
+export function createPose({ count, rest }: Skeleton, room = count): Pose {
+  const data = new Float32Array(room * 8);
+  const pose = { data, at: data.subarray(0, room * 4), rest: data.subarray(room * 4) };
+  for (let i = 0; i < count; i += 1) for (let k = 0; k < 3; k += 1) pose.rest[i * 4 + k] = rest[i * 3 + k]!;
+  return pose;
+}
+
+/** Le nœud qui porte un point (une grappe de feuilles) : le plus proche, du même âge que lui. */
+export function carrier({ count, rest, grow, root }: Skeleton, x: number, y: number, z: number, born: number): number {
+  let best = Infinity;
+  let found = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (root[i] === 1) continue;
+    const cost = Math.hypot(rest[i * 3]! - x, rest[i * 3 + 1]! - y, rest[i * 3 + 2]! - z) + Math.abs(grow[i]! - born) * 1.5;
+    if (cost < best) [best, found] = [cost, i];
+  }
+  return found;
+}
+
+/**
+ * Place chaque nœud pour cet âge (0 : la plantule vient de se lignifier ; 1 : l'arbre adulte, exactement celui du modèle).
+ * Une jeune tige file droit vers la lumière ; ses branches s'ouvrent et retombent en prenant du poids.
+ */
+export function poseAt({ count, parent, rest, grow, root, foot }: Skeleton, age: number, pose: Pose): void {
+  const u = clamp01(age);
+  const size = sizeAt(u);
+  const reached = front(u);
+  const rising = 0.93 * (1 - smooth(u / 0.92)) ** 0.8;
+  const spread = size ** 1.4;
+  const buried = 0.14 * (1 - u) ** 4; // de jeunes racines sont sous terre ; elles affleurent avec l'âge
+  const born = smooth(u / BIRTH);
+  const { at, rest: held } = pose;
+  for (let i = 0; i < count; i += 1) {
+    const g = grow[i]!;
+    const p = parent[i]!;
+    const open = u >= 1 ? 1 : smooth((reached - g) / FRONT_SOFT);
+    at[i * 4 + 3] = u >= 1 ? 1 : size ** 1.6 * (0.10 + 0.94 * open) * born;
+    if (root[i] === 1 || p < 0) {
+      // Les racines gardent leur dessin et s'étendent autour du pied : elles restent posées au sol.
+      held[i * 4 + 3] = spread;
+      at[i * 4] = rest[i * 3]! * spread;
+      at[i * 4 + 1] = foot + (rest[i * 3 + 1]! - foot) * spread - buried;
+      at[i * 4 + 2] = rest[i * 3 + 2]! * spread;
+      continue;
+    }
+    // Le tronc gagne d'abord en hauteur, la couronne s'étale ensuite.
+    const long = u >= 1 ? 1 : size ** (0.62 + 0.30 * g) * open;
+    held[i * 4 + 3] = long;
+    let x = rest[i * 3]! - rest[p * 3]!;
+    let y = rest[i * 3 + 1]! - rest[p * 3 + 1]!;
+    let z = rest[i * 3 + 2]! - rest[p * 3 + 2]!;
+    if (rising > 0) {
+      const length = Math.hypot(x, y, z);
+      const lean = rising * (1 - 0.62 * g);
+      x *= 1 - lean;
+      y = y * (1 - lean) + length * lean;
+      z *= 1 - lean;
+      const scale = length / Math.max(1e-6, Math.hypot(x, y, z));
+      x *= scale;
+      y *= scale;
+      z *= scale;
+    }
+    at[i * 4] = at[p * 4]! + x * long;
+    at[i * 4 + 1] = at[p * 4 + 1]! + y * long;
+    at[i * 4 + 2] = at[p * 4 + 2]! + z * long;
+  }
+}
+
+/** Le feuillage à cet âge : part des grappes sorties, et taille de chacune. */
+export const leavesAt = (age: number): { readonly share: number; readonly size: number } => {
+  const size = sizeAt(clamp01(age));
+  return age >= 1 ? { share: 1, size: 1 } : { share: size ** 1.15, size: size ** 0.62 * smooth((age - LEAFING[0]) / (LEAFING[1] - LEAFING[0])) };
+};

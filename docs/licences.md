@@ -4,6 +4,7 @@
 |---|---|---|
 | `public/nuages.webp` | Melodiscape, `clouds-broken-high.webp`, réduit à 2048 × 512. Nuages calculés par script | MIT, même auteur |
 | `public/nuit.webp` | Image du décor de ce site (`pnpm look --poster`) | Projet |
+| `public/aube.webp` | L'île avant la noix, même outil | Projet |
 | `public/models/*.glb` | Cinq arbres générés par `scripts/blender/build_tree.py` (graine fixe), compressés par `scripts/pack-tree.mjs` | Projet |
 | `public/textures/ecorce.webp` | Relief d'écorce calculé par `scripts/blender/build_bark.py` | Projet |
 | `public/icone.svg` | Dessinée pour ce site | Projet |

@@ -10,7 +10,7 @@ Une phase = un résultat qu'on peut ouvrir et montrer. On ne commence la suivant
 | [3. L'arbre, première forme](03-arbre-forme.md) | L'arbre est là, silhouette juste, ancrages des fleurs | 2 | Faite, cinq versions |
 | [4. L'arbre fini](04-arbre-matiere.md) | Écorce, feuillage, lumière de lune à travers la couronne | 3 | Faite, reste l'essai sur vraie carte graphique |
 | [5. Les fleurs](05-fleurs.md) | 29 fleurs, cinq espèces, on en choisit une | 3 | Faite, reste l'essai au doigt |
-| [6. La croissance](06-croissance.md) | De la noix qui tombe à l'arbre en fleurs, 16 s | 4, 5 | Faite |
+| [6. La croissance](06-croissance.md) | De la noix qui tombe à l'arbre en fleurs, 20 s | 4, 5 | Faite |
 | [7. La caméra](07-camera.md) | Tourner autour, plonger vers une fleur, revenir | 5 | Faite |
 | [8. L'almanach](08-interface.md) | Panneaux, chargement, navigation, clavier | 7 | **La prochaine** |
 | [9. Le monde](09-monde.md) | Ruines, racines dans l'eau, caustiques, rayons de lune | 4 | |

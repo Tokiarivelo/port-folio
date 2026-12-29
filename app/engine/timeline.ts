@@ -3,11 +3,11 @@
  * Les bornes portent les noms du cahier des charges (§ 3.4).
  */
 export const STORY = [
-  ['seed-fall', 0], ['seed-impact', 2], ['roots-start', 3], ['sprout-visible', 5], ['trunk-grown', 10], ['branches-grown', 12],
-  ['leaves-appeared', 14], ['flowers-bloomed', 16],
+  ['seed-fall', 0], ['seed-impact', 2], ['roots-start', 3], ['sprout-visible', 4], ['first-leaves', 6], ['sapling', 9], ['trunk-grown', 13],
+  ['branches-grown', 15], ['leaves-appeared', 17.6], ['flowers-bloomed', 20],
 ] as const;
 export type StoryEvent = (typeof STORY)[number][0];
-export const STORY_END = 16;
+export const STORY_END = 20;
 
 type Keys = readonly (readonly [number, number])[];
 
@@ -36,20 +36,31 @@ export function curve(keys: Keys, t: number): number {
 export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 export const smooth = (x: number): number => clamp01(x) ** 2 * (3 - 2 * clamp01(x));
 
-const GROWTH: Keys = [[2.7, 0], [4, 0.10], [5.5, 0.21], [8, 0.42], [10, 0.58], [12, 0.75], [14.4, 1]];
-const DISTANCE: Keys = [[0, 13], [2.6, 10], [5, 10.5], [8, 19], [11, 30], [14, 37.5], [16, 39]];
-const EYE_Y: Keys = [[0, 4.2], [2.6, 3.1], [5, 3], [9, 3.4], [16, 2.7]];
-const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.9], [5, 2.9], [8, 4.4], [11, 6], [16, 6.6]];
-const LOOK_X: Keys = [[4, 0], [10, 0.9], [16, 1.3]];
-const TURN: Keys = [[0, 0.42], [3, 0.30], [9, -0.16], [16, 0]];
+/** Âge du bois : il prend le relais de la plantule vers 8 s, et vaut 1 avant la première fleur. */
+const GROWTH: Keys = [[7.2, 0], [8.9, 0.075], [10.6, 0.20], [12, 0.37], [14, 0.62], [16, 0.87], [17.6, 1]];
+/** Longueur de la tige de la plantule, en mètres, selon les secondes depuis la fente de la noix. */
+const STEM: Keys = [[0, 0], [0.55, 0.95], [1.4, 1.72], [2.6, 1.80], [4.4, 1.98], [6.4, 2.35]];
+const DISTANCE: Keys = [[0, 13], [2.2, 8.6], [3.4, 6.0], [6.5, 6.0], [8.4, 8.4], [10.2, 13.5], [12.5, 23], [15, 32], [17.6, 37.6], [20, 39]];
+const EYE_Y: Keys = [[0, 4.2], [2.6, 3.2], [5, 3.7], [7, 4.0], [10, 3.8], [13, 3.6], [20, 2.7]];
+const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4, 2.0], [7, 2.35], [10, 3.7], [13, 5.2], [16, 6.3], [20, 6.6]];
+const LOOK_X: Keys = [[7, 0], [13, 0.9], [20, 1.3]];
+const TURN: Keys = [[0, 0.42], [3, 0.32], [7, 0.14], [12, -0.18], [20, 0]];
+/** La noix se fend à cet instant ; la plantule compte ses secondes d'ici. */
+const CRACK = 2.9;
 
 export interface StoryFrame {
   /** Hauteur de la noix au-dessus de sa place, en mètres. */
   readonly seedLift: number;
   /** Écrasement à l'impact : 0 = au repos. Le volume est conservé par celui qui dessine. */
   readonly squash: number;
-  /** Taille de la noix ; elle s'efface dans le tronc qui l'enveloppe. */
+  /** Taille de la noix : la plantule vit sur ses réserves, elle se vide et s'enfonce. */
   readonly seed: number;
+  /** De combien la noix s'est enfoncée dans la terre, en mètres. */
+  readonly sunk: number;
+  /** Ouverture de la fente, de 0 à 1. */
+  readonly crack: number;
+  /** Secondes depuis la fente, l'âge de la plantule ; négatif avant. */
+  readonly sprout: number;
   /** Secondes depuis l'impact, pour la poussière ; négatif avant. */
   readonly dust: number;
   readonly growth: number;
@@ -69,16 +80,59 @@ export function sceneAt(time: number): StoryFrame {
   return {
     seedLift: 8.5 * (1 - fall * fall),
     squash: after < 0 ? -0.10 * smooth(fall * 2 - 1) : 0.34 * Math.exp(-after * 5) * Math.cos(after * 15),
-    seed: 1 - smooth((t - 4.4) / 2.6),
+    seed: 1 - 0.45 * smooth((t - 3.4) / 2.4) - 0.55 * smooth((t - 6.2) / 2),
+    sunk: 0.95 * smooth((t - 3.6) / 4),
+    crack: smooth((t - CRACK + 0.5) / 1.4),
+    sprout: t - CRACK,
     dust: after,
     growth: curve(GROWTH, t),
-    bloom: clamp01((t - 13.3) / (STORY_END - 13.3)),
+    bloom: clamp01((t - 17.2) / (STORY_END - 17.2)),
     distance: curve(DISTANCE, t),
     eyeY: curve(EYE_Y, t),
     lookX: curve(LOOK_X, t),
     lookY: curve(LOOK_Y, t),
     turn: curve(TURN, t),
   };
+}
+
+/** Nombre de feuilles d'une plantule : deux cotylédons, puis des paires croisées ; la dernière reste en bourgeon. */
+export const SPROUT_PAIRS = 5;
+/** Secondes où chaque paire quitte le bourgeon. */
+const PAIR_AT = [2.0, 2.6, 3.2, 3.8, 4.5] as const;
+
+export interface SproutLeaf {
+  /** Longueur de tige sous la feuille, en mètres. */
+  stem: number;
+  /** Longueur du limbe, en mètres. */
+  size: number;
+  /** 0 : dressée contre la tige ; 1 : étalée. */
+  open: number;
+  /** 1 : enroulée dans le bourgeon ; 0 : à plat. */
+  roll: number;
+}
+
+/** La tige à cet âge : longueur, crosse (1 : recourbée, pour percer la terre sans abîmer le bourgeon) et rayon au pied. */
+export const stemAt = (age: number): { readonly length: number; readonly hook: number; readonly radius: number } => ({
+  length: curve(STEM, age),
+  hook: 1 - smooth((age - 1.6) / 1.4),
+  radius: (0.052 + 0.006 * smooth(age / 5)) * (1 - smooth((age - 5.8) / 1.4)),
+});
+
+/**
+ * Une paire de feuilles à cet âge. L'apex avance et laisse chaque paire derrière lui, à la hauteur qu'il avait quand elle en est sortie.
+ * La paire 0 est celle des cotylédons : ronds, épais, ils nourrissent la plantule puis se vident.
+ */
+export function pairAt(age: number, pair: number, out: SproutLeaf): SproutLeaf {
+  const born = PAIR_AT[pair]!;
+  const next = PAIR_AT[pair + 1] ?? Infinity;
+  const spread = smooth((age - born) / 1.3);
+  const fade = 1 - smooth((age - 6.0 - 0.18 * pair) / 1.3);
+  const spent = pair === 0 ? 1 - 0.55 * smooth((age - 3.6) / 2) : 1;
+  out.stem = curve(STEM, Math.min(age, next));
+  out.size = (pair === 0 ? 0.34 + 0.24 * smooth((age - 1.8) / 1.6) : 0.13 * smooth((age - born + 1.2) / 0.8) + (0.94 - 0.09 * pair) * smooth((age - born + 0.4) / 1.9)) * fade * spent;
+  out.open = spread;
+  out.roll = 1 - smooth((age - born + 0.2) / 1.2);
+  return out;
 }
 
 /** Ouverture d'une fleur : les catégories éclosent l'une après l'autre, en se recouvrant. */

@@ -18,3 +18,6 @@ tests/visual/out
 
 # Cache Python des scripts Blender
 __pycache__/
+references/**/*.webm
+references/**/*.ogv
+references/**/*.gif

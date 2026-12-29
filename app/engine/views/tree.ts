@@ -1,6 +1,6 @@
 /**
  * L'arbre. Le modèle vient de `scripts/blender/build_tree.py` ; ici, sa matière et sa croissance.
- * `spread` va de l'axe de la branche à sa surface : retiré, la branche est un fil sans épaisseur. `grow.x` dit quand elle pousse.
+ * `spread` va de l'axe de la branche à sa surface : l'axe suit le squelette (`bones.ts`), la surface suit l'axe.
  */
 import {
   Group, Mesh, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, type BufferGeometry, type Object3D, type Quaternion, type Texture,
@@ -10,9 +10,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { NOISE_GLSL } from '../air';
 import { groundHeight } from '../island';
-import { LIFE_GLSL, type LifeUniforms, type SightUniforms } from '../life.glsl';
+import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { TierSettings } from '../quality';
 import type { Look } from '../looks';
+import { createBones } from './bones';
 import { createCharms } from './charms';
 import { createEmbers } from './embers';
 import { createFoliage } from './foliage';
@@ -78,28 +79,17 @@ const TILE = 1 / 1.1;
  * Écorce, mousse, veines d'or. L'écorce est posée en triplanaire dans le repère de la branche (autour, le long), donc elle suit
  * chaque courbe et chaque torsion sans couture ni dépliage.
  */
-/**
- * La naissance. L'arbre entier est d'abord une petite pousse qui grandit depuis le pied ; la souche, elle, pousse d'un bloc.
- * Sans cela, la peau, tendue entre des racines qui poussent à des instants différents, forme de grands pans plats.
- */
-const SPROUT_GLSL = /* glsl */ `
-const vec3 wtFootAt = vec3(0.0, ${FOOT.toFixed(3)}, 0.0);
-float wtBirth(vec3 axis, float g) { return wtThick(g * smoothstep(0.6, 3.2, distance(axis, wtFootAt))); }
-vec3 wtSprout(vec3 axis, vec3 body) { return wtFootAt + (axis + body - wtFootAt) * mix(0.10, 1.0, smoothstep(0.02, 0.55, uGrowth)); }
-`;
-
-function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms): MeshStandardMaterial {
+function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms & BoneUniforms): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life, { uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
-    shader.vertexShader = `${LIFE_GLSL}${SPROUT_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
+    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
-vThick = wtBirth(wtAxis, grow.x);
-vec3 transformed = wtSprout(wtAxis, spread * ${scale.toFixed(1)} * vThick) / ${scale.toFixed(1)} + wtWind(wtAxis, grow.x) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
+vec3 wtNow = wtBone(wtAxis, vThick);
+vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
     shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `
-if (vThick < 0.12) discard; // pas encore poussé : sans épaisseur, mais les triangles relient des points d'axe et se verraient
 vec3 wtN = normalize(vUp), wtT = normalize(vFlow - wtN * dot(vFlow, wtN) + 1e-5), wtB = cross(wtT, wtN);
 float wtLong = vGrow.y * 40.0 * ${TILE.toFixed(4)};
 vec3 wtS = vSpread * ${TILE.toFixed(4)};
@@ -150,7 +140,10 @@ wtSlopeBark *= 1.0 - 0.85 * wtInner;
 wtShut = mix(wtShut, mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z)), wtInner);
 wtWood *= 1.0 - 0.92 * smoothstep(0.34, 0.10, wtKnotFar) * step(0.0, wtCore.y) * wtInner;
 wtMossy = 0.0;` : ''}
-diffuseColor.rgb = mix(wtWood * uTint, wtMoss, wtMossy) * mix(0.35, 1.0, wtShut) * (1.0 - 0.6 * wtWet);`)
+diffuseColor.rgb = mix(wtWood * uTint, wtMoss, wtMossy) * mix(0.35, 1.0, wtShut) * (1.0 - 0.6 * wtWet);
+// Une jeune tige est verte ; elle brunit en épaississant.
+float wtGreen = (1.0 - smoothstep(0.04, 0.42, uGrowth)) * (1.0 - smoothstep(0.03, 0.13, length(vSpread) * vThick));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.050, 0.115, 0.040) * (0.7 + 0.6 * wtFine), wtGreen);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.95, 0.80, wtHigh * wtFine), 0.38, wtWet);')
       .replace('#include <normal_fragment_maps>', `
 vec3 wtBent = wtN - (wtB * wtSlopeBark.x + wtT * wtSlopeBark.y) * 3.0 * wtThin * (1.0 - 0.45 * wtMossy) * (1.0 - 0.7 * wtWet);
@@ -183,17 +176,16 @@ export interface TreeView extends View {
 }
 
 export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettings, look: Look): TreeView {
-  const life: LifeUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 } };
+  const bones = createBones(model);
+  const life: LifeUniforms & BoneUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 }, ...bones.uniforms };
   const sight: SightUniforms = { uEye: { value: new Vector3() }, uSpot: { value: new Vector4() } };
   const bark = barkMaterial(barkMaps, model.scale, look, life);
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = (shader) => {
-    shader.uniforms.uGrowth = life.uGrowth;
-    shader.uniforms.uTime = life.uTime;
-    shader.vertexShader = `${LIFE_GLSL}${SPROUT_GLSL}attribute vec3 spread; attribute vec4 grow; varying float vThick;\n${shader.vertexShader}`
-      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; vThick = wtBirth(wtAxis, grow.x);
-  vec3 transformed = wtSprout(wtAxis, spread * ${model.scale.toFixed(1)} * vThick) / ${model.scale.toFixed(1)};`);
-    shader.fragmentShader = `varying float vThick;\n${shader.fragmentShader}`.replace('#include <alphatest_fragment>', 'if (vThick < 0.12) discard;\n#include <alphatest_fragment>');
+    Object.assign(shader.uniforms, life);
+    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; float wtWide; vec3 wtNow = wtBone(wtAxis, wtWide);
+  vec3 transformed = (wtNow + spread * ${model.scale.toFixed(1)} * wtWide) / ${model.scale.toFixed(1)};`);
   };
   const object = new Group();
   const part = (geometry: BufferGeometry, layer: number | null, shade = true): void => {
@@ -210,19 +202,25 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   part(model.twigs, tier.mirror ? NOT_MIRRORED : null, false); // les feuilles font déjà cette ombre
   if (tier.mirror) part(model.woodLow, MIRROR_ONLY);
   const foliage = createFoliage(model, tier, look, life, sight);
+  bones.carry(foliage.carried);
   const embers = createEmbers(model, look, life, sight);
   const charms = createCharms(model, look, life);
   object.add(foliage.object, embers.object, charms.object);
   return {
     object,
     update: (time) => { life.uTime.value = time; },
-    grow: (value) => { life.uGrowth.value = value; },
+    grow: (value) => {
+      life.uGrowth.value = value;
+      object.visible = value > 0;
+      bones.pose(value);
+    },
     clear: (eye, spot, amount) => {
       sight.uEye.value.copy(eye);
       sight.uSpot.value.set(spot.x, spot.y, spot.z, amount);
     },
     dispose: () => {
       for (const geometry of [model.wood, model.woodLow, model.twigs]) geometry.dispose();
+      bones.dispose();
       bark.dispose();
       depth.dispose();
       foliage.dispose();
