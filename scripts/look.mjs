@@ -17,6 +17,7 @@ const VIEWS = [
   { id: 'bureau', path: '/?qualite=high&t=12', width: 1600, height: 900 },
   { id: 'equilibre', path: '/?qualite=balanced&t=12', width: 1440, height: 900 },
   { id: 'leger', path: '/?qualite=performance&t=12', width: 1280, height: 800 },
+  { id: 'derriere', path: '/?qualite=balanced&t=12&oeil=-4,6,-46,0,7,0', width: 1440, height: 900 },
   { id: 'telephone', path: '/?qualite=balanced&t=12', width: 390, height: 844, mobile: true },
   { id: 'fleur', path: '/fleur/mitsinjo-grid?qualite=balanced&t=12', width: 1440, height: 900 },
   { id: 'fleur-tel', path: '/fleur/mitsinjo-grid?qualite=balanced&t=12', width: 390, height: 844, mobile: true },

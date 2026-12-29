@@ -170,7 +170,9 @@ totalEmissiveRadiance += vec3(1.0, 0.50, 0.12) * wtVein * 1.9;
 ${look.deadwood ? `// La sève de lumière monte dans les fentes du bois mort.
 float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0), wtRise = 0.55 + 0.45 * sin(vGrow.y * 40.0 * 1.3 - uTime * 0.9);
 totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}`}
-${look.grain ? 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.76, 0.62) * (0.07 + 0.46 * pow(max(dot(wtN, normalize(vec3(0.45, 0.35, 0.8))), 0.0), 1.5)); // tout un essaim éclaire le tronc de face' : ''}
+// Le dos du tronc : loin de la lumière du pied, seule la couronne l'éclaire.
+float wtRear = pow(max(dot(wtN, normalize(vec3(-0.35, 0.30, -0.9))), 0.0), 1.5);
+totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.76, 0.62) * (0.07 + 0.46 * pow(max(dot(wtN, normalize(vec3(0.45, 0.35, 0.8))), 0.0), 1.5) + 1.30 * wtRear); // tout un essaim éclaire le tronc de face' : 'vec3(1.0, 0.66, 0.42) * 0.80 * wtRear;'}
 // La lueur des braises de la couronne, cuite dans le modèle : trois cents lumières pour le prix d'une addition.
 totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);
 ${fine ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * wtN.y) * 7.0;'}`)

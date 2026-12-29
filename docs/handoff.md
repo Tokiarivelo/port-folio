@@ -12,7 +12,7 @@
 
 ## Contrôles du 29 décembre, après D44 à D47
 
-- `pnpm check`, `pnpm run access`, `pnpm visit` : passés. `pnpm look` : 17 vues et 29 plongées de la version 5, images regardées ; `nuit.webp` et `aube.webp` refaites.
+- `pnpm check`, `pnpm run access`, `pnpm visit` : passés. `pnpm look` : 19 vues et 29 plongées de la version 5, images regardées ; `nuit.webp` et `aube.webp` refaites.
 - Deux contrôles échouaient sur une machine rapide, avant comme après : « Décor animé » (`visit`) photographiait pendant le fondu de la toile, « réaction à un appui » (`mesure`) exigeait plus de cinq appuis lents. Corrigés.
 - `pnpm mesure` : 490 000 triangles au pire de la croissance sur 500 000 ; 195 Mo de mémoire vidéo au pire sur 200 ; 1,7 Mo téléchargés ; texte à 0,6 s, pire réaction 30 à 70 ms sur une machine déjà chargée.
 - Lighthouse mobile : 99 en performance, 100 ailleurs (avant cette passe, non refait).
@@ -36,7 +36,7 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D47. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D48. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
