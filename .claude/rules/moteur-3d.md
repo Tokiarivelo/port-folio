@@ -27,6 +27,6 @@ paths:
 - Un brin plus fin qu'un pixel clignote : largeur minimale selon la distance.
 - Une peau unique dont on ne change que l'épaisseur garde des triangles tendus entre deux branches, et l'arbre paraît grand d'emblée. Déplacer les axes (`growth.ts`, `BONE_GLSL`) : ce qui n'a pas poussé est replié dans son bourgeon.
 - Dans le modèle, les racines partent du haut du tronc et redescendent : au pied, elles croisent le tronc qui monte. Le sens de la pousse (`flow`) les distingue, la distance seule se trompe.
-- `pow(1.0 - abs(dot(a, b)), n)` : l'arrondi peut rendre la base négative, donc NaN. Un seul pixel suffit, et le bloom en fait une boule blanche. Toujours `max(…, 0.0)`.
+- `pow(1.0 - abs(dot(a, b)), n)` : l'arrondi peut rendre la base négative, donc NaN. Un seul pixel suffit, et le bloom en fait une boule blanche. Toujours `max(…, 0.0)`. Même piège aux pôles d'une forme fermée, où les triangles plats ont une normale nulle : `n / max(length(n), 1e-3)`, et une couleur bornée avant le bloom.
 - « La fleur est au bon endroit » ne veut pas dire « on la voit ». Regarder `pnpm look --fleurs` ; le feuillage s'écarte entre l'œil et la fleur (`SIGHT_GLSL`).
 - `fract(uv)` pour retrouver le coin d'une carte est faux sur les bords : utiliser `gl_VertexID`.

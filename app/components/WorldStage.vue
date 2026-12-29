@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { flowerById, flowers } from '~/data/portfolio';
 import { LOOKS, parseLook, type LookId } from '~/engine/looks';
-import { parseTier, TIERS, type Tier } from '~/engine/quality';
+import { parseTier } from '~/engine/quality';
 import type { World } from '~/engine/host';
 import type { Phase } from '~/engine/timeline';
 
 // Le décor derrière toutes les pages. Le HTML est complet et lisible sans lui : il n'arrive qu'une fois la page affichée.
-const LABELS: Record<Tier, string> = { performance: 'Qualité légère', balanced: 'Qualité équilibrée', high: 'Qualité haute' };
 const TURN_PER_PIXEL = 0.0052;
+/** Part du moteur lui-même dans le chargement ; le reste, il le compte. */
+const ENGINE_SHARE = 0.16;
 
 const route = useRoute();
 const canvas = useTemplateRef('canvas');
 const ready = ref(false);
 /** `waiting` : économie de données, le visiteur décide. `off` : pas de WebGL, l'image fixe reste. */
 const state = ref<'loading' | 'waiting' | 'on' | 'off'>('loading');
+const progress = ref<number | null>(null);
 const phase = ref<Phase>('loading');
 const still = ref(false);
 const changing = ref(false);
@@ -21,6 +23,9 @@ const changing = ref(false);
 const tag = ref<{ id: string; title: string; x: number; y: number } | null>(null);
 const { shown, restore, choose } = useQuality();
 const { look, restoreLook, chooseLook, storySeen, markStorySeen } = useDecor();
+const { hasChosen } = useVisitor();
+/** Jusqu'au premier choix, une fleur respire plus fort et une ligne dit quoi faire. */
+const inviting = ref(false);
 const telling = computed(() => phase.value === 'growing' || phase.value === 'paused' || phase.value === 'skipping');
 const flowerId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null));
 /** Les pages de lecture gardent toute leur surface ; ailleurs, la partie libre se prend en main. */
@@ -34,8 +39,10 @@ const unveil = (): void => document.documentElement.classList.remove('a-naitre')
 async function open(): Promise<void> {
   if (!canvas.value) return;
   state.value = 'loading';
+  progress.value = 0;
   try {
     const { createWorld } = await import('~/engine/host');
+    progress.value = ENGINE_SHARE;
     // Réservé aux images de contrôle (scripts/look.mjs) : `t` fige l'heure, `recit` le récit, `oeil` la caméra.
     const query = new URLSearchParams(location.search);
     const number = (key: string): number | undefined => (query.has(key) && Number.isFinite(Number(query.get(key))) ? Number(query.get(key)) : undefined);
@@ -54,6 +61,7 @@ async function open(): Promise<void> {
       cloudsUrl: '/nuages.webp',
       treeUrl: (file) => `/models/${file}`,
       barkUrl: '/textures/ecorce.webp',
+      onProgress: (share) => { progress.value = ENGINE_SHARE + (1 - ENGINE_SHARE) * share; },
       onTier: (tier) => { shown.value = tier; },
       onPhase: (next) => {
         phase.value = next;
@@ -64,6 +72,7 @@ async function open(): Promise<void> {
     });
     if (gone) return world.dispose();
     world.focus(flowerId.value); // la page a pu changer pendant le chargement
+    invite(!flowerId.value && !hasChosen());
     (window as { __world?: World }).__world = world;
     state.value = 'on';
     ready.value = true;
@@ -74,15 +83,20 @@ async function open(): Promise<void> {
   }
 }
 
-function pick(event: Event): void {
-  const tier = parseTier((event.target as HTMLSelectElement).value);
+function invite(on: boolean): void {
+  inviting.value = on;
+  world?.beckon(on);
+}
+
+function pick(value: string): void {
+  const tier = parseTier(value);
   if (!tier) return;
   choose(tier);
   world?.setTier(tier);
 }
 
-async function pickLook(event: Event): Promise<void> {
-  const next = parseLook((event.target as HTMLSelectElement).value);
+async function pickLook(value: string): Promise<void> {
+  const next = parseLook(value);
   if (!next) return;
   chooseLook(next as LookId);
   changing.value = true;
@@ -166,20 +180,24 @@ const unfold = (): void => world?.light(null, openCategory());
 
 function press(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (document.querySelector(':popover-open')) return; // le volet se ferme de lui-même
   if (event.key === 'Escape') {
     if (telling.value) world?.tell('skip');
     else if (flowerId.value) void navigateTo('/');
     return;
   }
   // Les flèches ne sont prises que si rien d'autre ne les attend.
-  if (document.activeElement !== document.body || flowerId.value || !explorable.value) return;
+  if (document.activeElement?.matches('input, button, summary') || flowerId.value || !explorable.value) return;
   const turn = { ArrowLeft: -0.16, ArrowRight: 0.16 }[event.key];
   if (turn) world?.orbit(turn, 0);
   else if (event.key === '+' || event.key === '-') world?.orbit(0, 0, event.key === '+' ? 0.88 : 1.14);
 }
 
 watch(flowerId, (id) => {
-  if (id) unveil();
+  if (id) {
+    unveil();
+    invite(false);
+  }
   tag.value = null;
   world?.focus(id);
 });
@@ -220,23 +238,21 @@ onBeforeUnmount(() => {
   />
   <p v-if="tag" class="tag" aria-hidden="true" :style="{ transform: `translate(${tag.x}px, ${tag.y}px)` }">{{ tag.title }}</p>
   <!-- Hors du décor : dedans, les commandes passeraient sous la page. -->
-  <div class="controls">
+  <div class="controls" :class="{ pinned: flowerId }">
     <button v-if="state === 'waiting'" type="button" @click="open">Afficher le décor 3D</button>
     <template v-else-if="state === 'on' && telling">
       <button type="button" @click="world?.tell('skip')">Passer</button>
       <button type="button" @click="world?.tell(phase === 'paused' ? 'resume' : 'pause')">{{ phase === 'paused' ? 'Reprendre' : 'Pause' }}</button>
     </template>
     <template v-else-if="state === 'on'">
-      <button type="button" @click="toggleStill">{{ still ? 'Animer' : 'Figer' }}</button>
-      <button v-if="!still && !flowerId" type="button" @click="world?.tell('replay')">Revoir la croissance</button>
-      <select :value="look" aria-label="Version du décor" :disabled="changing" @change="pickLook">
-        <option v-for="{ id, label } in LOOKS" :key="id" :value="id">{{ label }}</option>
-      </select>
-      <select class="quality" :value="shown" aria-label="Qualité du décor" @change="pick">
-        <option v-for="tier in TIERS" :key="tier" :value="tier">{{ LABELS[tier] }}</option>
-      </select>
+      <SceneSettings
+        :looks="LOOKS" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId"
+        @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')"
+      />
     </template>
   </div>
+  <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" />
+  <p v-if="inviting && phase === 'exploring' && route.path === '/'" class="hint">Choisissez une fleur, elle s’ouvrira</p>
 </template>
 
 <style scoped>
@@ -278,14 +294,14 @@ canvas {
 
 .reach {
   position: fixed;
-  inset: 0 0 0 calc(clamp(0rem, 4vw, 4.5rem) + 29rem);
+  inset: 0 0 0 calc(clamp(0rem, 4vw, 4.5rem) + min(29rem, 52vw));
   z-index: 1;
   cursor: grab;
   touch-action: pan-y;
 }
 
 .reach.open {
-  left: calc(clamp(0rem, 4vw, 4.5rem) + 32rem);
+  left: calc(var(--edge) + var(--sheet));
 }
 
 .reach:active {
@@ -304,10 +320,31 @@ canvas {
   margin: 1.1rem 0 0 1.1rem;
   padding: 0.3rem 0.7rem;
   border-radius: 4px;
-  background: rgb(7 17 31 / 0.86);
+  background: var(--paper);
   color: var(--warm);
   font-family: var(--serif);
   pointer-events: none;
+}
+
+.hint {
+  position: fixed;
+  bottom: max(1.6rem, env(safe-area-inset-bottom));
+  left: 67%;
+  z-index: 2;
+  padding: 0.3rem 0.9rem;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--warm);
+  font-family: var(--serif);
+  pointer-events: none;
+  translate: -50% 0;
+  animation: hint 0.6s var(--ease-out);
+}
+
+@keyframes hint {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Le voile sert la lecture du texte ; en CSS, il ne coûte rien au moteur. */
@@ -315,7 +352,7 @@ canvas {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(7 17 31 / 0.78), rgb(7 17 31 / 0.45) 34%, transparent 58%);
+  background: linear-gradient(90deg, rgb(7 17 31 / 0.9), rgb(7 17 31 / 0.86) calc(var(--edge) + min(23rem, 48vw)), rgb(7 17 31 / 0.5) calc(var(--edge) + min(31rem, 60vw)), transparent calc(var(--edge) + min(42rem, 74vw)));
   pointer-events: none;
 }
 
@@ -332,7 +369,7 @@ canvas {
   font-size: 0.875rem;
 }
 
-@media (max-width: 47.99rem) {
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   .stage::after {
     background: linear-gradient(0deg, rgb(7 17 31 / 0.92) 30%, transparent 66%);
   }
@@ -344,6 +381,21 @@ canvas {
     left: max(1rem, env(safe-area-inset-left));
   }
 
+  /* Sur une fiche, la page défile pour tirer la feuille : le bouton reste à sa place, au bout de sa barre. */
+  .controls.pinned {
+    position: fixed;
+    left: auto;
+    z-index: 4;
+  }
+
+  .hint {
+    position: absolute;
+    top: calc(46svh - 3.4rem); /* juste au-dessus du nom, qui commence à 46svh */
+    bottom: auto;
+    left: 50%;
+    white-space: nowrap;
+  }
+
   .reach {
     position: absolute;
     inset: 0 0 auto;
@@ -352,7 +404,7 @@ canvas {
 
   .reach.open {
     left: 0;
-    height: 34svh;
+    height: calc(100svh - var(--low));
   }
 }
 </style>

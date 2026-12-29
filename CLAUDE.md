@@ -3,7 +3,7 @@
 Portfolio immersif : un arbre-monde dans la nuit, dont chaque fleur est un projet, une expérience ou une compétence. Nuxt 4 généré en statique, TypeScript, three.js. **Front seulement, pas de backend.** Répondre et écrire en français.
 
 - Reprendre le travail : `docs/handoff.md`, puis la phase en cours dans `docs/phases/`.
-- Règles : `.claude/rules/`. Celles sans `paths` valent partout : architecture, performance, workflow.
+- Règles : `.claude/rules/`. Celles sans `paths` valent partout : architecture, **mobile**, performance, workflow.
 - Méthodes : `.claude/skills/`.
 
 | Tâche | Skill |
@@ -22,6 +22,7 @@ pnpm dev        # serveur de développement
 pnpm check      # types, lint, tests, génération, poids (environ 45 s)
 pnpm look       # images de contrôle dans tests/visual/out
 pnpm visit      # parcours d'un visiteur : mémoire, pause, navigation, perte du GPU
+pnpm access     # téléphone, contraste, clavier, zoom à 200 %
 pnpm artefact   # le décor seul, avec ses versions, dans build/artefact
 ```
 

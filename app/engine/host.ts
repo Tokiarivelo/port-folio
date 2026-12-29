@@ -8,14 +8,15 @@ import {
 } from 'three';
 import { bakeSky, CALM, loadClouds, MOOD, MOON_DIR } from './air';
 import { bakeBark, loadBark } from './bark';
-import { AXIS, CameraRig, overviewReach, viewOf, type Blocker, type Pose } from './camera';
+import { AXIS, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
 import { WORLD_SEED } from './island';
 import { lookOf, type LookId } from './looks';
 import type { Post } from './post';
 import { FrameGovernor, lighter, TIER_SETTINGS, tierForDevice, type Load, type Tier } from './quality';
 import { nextPhase, sceneAt, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
-import { createFireflies, createGlow, createGrass, createMist, createSeed, SEED_AT } from './views/life';
+import { createFireflies, createGlow, createGrass, createMist } from './views/life';
+import { createSeed, SEED_AT } from './views/seed';
 import { createLand } from './views/land';
 import { createSprout, type SproutView } from './views/sprout';
 import { createSky } from './views/sky';
@@ -41,6 +42,8 @@ export interface WorldOptions {
   /** Raconter la croissance depuis le début, ou figer cet instant du récit (images de contrôle). Absent : l'arbre est déjà grand. */
   readonly story?: 'play' | number;
   readonly focus?: string | null;
+  /** Avancement réel du chargement, de 0 à 1, sans jamais reculer. */
+  readonly onProgress?: (share: number) => void;
   readonly onTier?: (tier: Tier) => void;
   readonly onPhase?: (phase: Phase) => void;
 }
@@ -72,6 +75,8 @@ export interface World {
   focus(id: string | null): void;
   /** Allume une fleur ; `category` met les autres catégories en veille. */
   light(id: string | null, category?: string | null): void;
+  /** Fait respirer plus fort une fleur bien en vue, jusqu'au premier choix du visiteur. */
+  beckon(on: boolean): void;
   /** La fleur visible sous ce point (pixels depuis le coin du décor), dans une zone d'au moins 44 px. */
   pick(x: number, y: number): string | null;
   /** Regard de -1 à 1 : le décor se décale à peine, pour donner la profondeur. */
@@ -92,6 +97,8 @@ const CLOSE = 4.7;
 const LEAF_RADIUS = 0.85;
 const WOOD_RADIUS = 0.55;
 const SKIP_MS = 600;
+/** Part de chaque étape dans le chargement : les fichiers, l'arbre surtout, puis le montage et les shaders. */
+const SHARE = { sky: 0.06, bark: 0.04, tree: 0.62, scene: 0.10 } as const;
 
 export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptions): Promise<World> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
@@ -100,14 +107,23 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   renderer.info.autoReset = false;
 
   /** L'arbre et son écorce. Sans eux, la graine reste : le décor n'est jamais vide. */
-  const loadModel = (id: LookId): Promise<TreeModel | null> => loadTree(options.treeUrl(lookOf(id).tree)).catch((error: unknown) => {
+  const loadModel = (id: LookId, onShare?: (share: number) => void): Promise<TreeModel | null> => loadTree(options.treeUrl(lookOf(id).tree), onShare).catch((error: unknown) => {
     console.warn('Arbre indisponible, la graine reste.', error);
     return null;
   });
   let look = lookOf(options.look);
   /** Niveau de l'eau. */
   let lake = look.lake ?? 0;
-  const [clouds, firstTree, relief] = await Promise.all([loadClouds(options.cloudsUrl), loadModel(options.look), loadBark(options.barkUrl)]);
+  const done = { sky: 0, bark: 0, tree: 0, scene: 0 };
+  const report = (step: keyof typeof SHARE, share: number): void => {
+    done[step] = Math.max(done[step], share);
+    options.onProgress?.(SHARE.sky * done.sky + SHARE.bark * done.bark + SHARE.tree * done.tree + SHARE.scene * done.scene);
+  };
+  const [clouds, firstTree, relief] = await Promise.all([
+    loadClouds(options.cloudsUrl).finally(() => report('sky', 1)),
+    loadModel(options.look, (share) => report('tree', share)).finally(() => report('tree', 1)),
+    loadBark(options.barkUrl).finally(() => report('bark', 1)),
+  ]);
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.3, 2000);
   camera.layers.enable(NOT_MIRRORED);
@@ -170,6 +186,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   /** La dernière fleur approchée : le feuillage se referme sur elle quand on repart. */
   const gazed = new Vector3();
   let lit: { id: string | null; category: string | null } = { id: null, category: null };
+  let beckoning = false;
 
   let told = typeof options.story === 'number' ? options.story : null;
   let phase: Phase = 'loading';
@@ -200,10 +217,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   function compose(): void {
     if (near === framed) return;
     framed = near;
-    const wide = camera.aspect > 1.15;
     const width = Math.max(1, canvas.clientWidth);
     const height = Math.max(1, canvas.clientHeight);
-    camera.setViewOffset(width, height, width * (wide ? -0.17 - 0.04 * near : 0), height * (wide ? 0.02 - 0.02 * near : 0.16 + 0.18 * near), width, height);
+    const [x, y] = subjectShift(width, height, near);
+    camera.setViewOffset(width, height, width * x, height * y, width, height);
   }
 
   function place(time: number): void {
@@ -265,7 +282,15 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     move('end');
   }
 
+  /** Celle qui regarde le plus le visiteur, parmi celles qu'on met en avant ; à droite de préférence, loin du texte. */
+  function hostess(): string | null {
+    const chosen = options.flowers.filter(({ featured }) => featured);
+    const facing = flowers?.anchors.filter(({ id }) => chosen.some((flower) => flower.id === id)) ?? [];
+    return facing.reduce<(typeof facing)[number] | null>((best, one) => (!best || one.out.z + one.at.x * 0.08 > best.out.z + best.at.x * 0.08 ? one : best), null)?.id ?? null;
+  }
+
   function attend(): void {
+    flowers?.beckon(beckoning && !focused && !lit.id ? hostess() : null);
     const category = lit.category;
     const known = flowers?.anchors as readonly { id: string }[] | undefined;
     const of = new Map(options.flowers.map((flower) => [flower.id, flower.category]));
@@ -402,6 +427,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     attend();
     flowers?.ease(9);
     place(clock);
+    report('scene', 1);
     await renderer.compileAsync(scene, camera); // les shaders se compilent sans figer la page
     if (mine === job) building = false;
   }
@@ -446,6 +472,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     rig.settle();
     near = rig.focused ? 1 : 0;
   }
+  options.onProgress?.(1);
   move(storyTime < STORY_END ? 'ready' : 'ready-grown');
   if (still) draw(clock);
   const spot = new Vector3();
@@ -522,6 +549,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     light: (id, category = null) => {
       if (lit.id === id && lit.category === category) return;
       lit = { id, category };
+      attend();
+    },
+    beckon: (on) => {
+      beckoning = on;
       attend();
     },
     pick: (x, y) => {

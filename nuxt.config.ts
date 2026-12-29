@@ -12,6 +12,7 @@ export default defineNuxtConfig({
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   typescript: { strict: true },
+  experimental: { viewTransition: true }, // sans effet si le navigateur ne sait pas, ou en mouvement réduit
   css: [
     '@fontsource-variable/alegreya/index.css',
     '@fontsource/alegreya-sans/latin-400.css',

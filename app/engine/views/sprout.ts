@@ -17,6 +17,8 @@ export interface SproutView extends View {
 
 /** La noix brûle à un mètre : sans frein, la plantule serait jaune et brûlée au lieu d'être verte. */
 const SHADE_GLSL = '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vec3(0.30, 0.52, 0.62); reflectedLight.directSpecular *= 0.35;';
+/** Longueur de tige prise dans la crosse, en mètres. */
+const HOOK = 0.56;
 const RINGS = 40;
 const SIDES = 10;
 const FOOT = groundHeight(0, 0) - 0.12;
@@ -153,9 +155,9 @@ export function createSprout(): SproutView {
       let y = 0;
       for (let j = 0; j < RINGS; j += 1) {
         const s = j / (RINGS - 1);
-        // La crosse occupe le dernier demi-mètre ; ailleurs, la tige ondule à peine : rien de vivant n'est tout droit.
-        const back = Math.max(0, 1 - ((1 - s) * length) / 0.74);
-        const angle = hook * 3.0 * back * back * (3 - 2 * back) + 0.07 * Math.sin(s * 4.2 + 0.4) * (1 - hook);
+        // La crosse occupe le dernier demi-mètre, serrée : elle tient entre les valves. La tige s'écarte un peu pour qu'elle passe au milieu. Ailleurs, la tige ondule à peine : rien de vivant n'est tout droit.
+        const back = Math.max(0, 1 - ((1 - s) * length) / HOOK);
+        const angle = hook * (3.0 * back * back * (3 - 2 * back) - 0.20 * (1 - back)) + 0.07 * Math.sin(s * 4.2 + 0.4) * (1 - hook);
         if (j) {
           x += Math.sin(angle) * step;
           y += Math.cos(angle) * step;

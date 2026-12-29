@@ -44,8 +44,11 @@ export function leafCentres({ leaves, scale }: TreeModel): Vector3[] {
   return Array.from({ length: at.count }, (_, i) => new Vector3().fromBufferAttribute(at, i).multiplyScalar(scale));
 }
 
-export async function loadTree(url: string): Promise<TreeModel> {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+/** `onShare` : part reçue, de 0 à 1. Sans taille annoncée par le serveur, elle ne bouge qu'à la fin. */
+export async function loadTree(url: string, onShare?: (share: number) => void): Promise<TreeModel> {
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, ({ loaded, total }) => {
+    if (total > 0) onShare?.(Math.min(1, loaded / total));
+  });
   const named = (name: string): Object3D => {
     const found = scene.getObjectByName(name);
     if (!found) throw new Error(`${url} : « ${name} » manque`);

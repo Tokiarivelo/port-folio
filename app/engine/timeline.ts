@@ -39,10 +39,10 @@ export const smooth = (x: number): number => clamp01(x) ** 2 * (3 - 2 * clamp01(
 /** Âge du bois : il prend le relais de la plantule vers 8 s, et vaut 1 avant la première fleur. */
 const GROWTH: Keys = [[7.2, 0], [8.9, 0.075], [10.6, 0.20], [12, 0.37], [14, 0.62], [16, 0.87], [17.6, 1]];
 /** Longueur de la tige de la plantule, en mètres, selon les secondes depuis la fente de la noix. */
-const STEM: Keys = [[0, 0], [0.55, 0.95], [1.4, 1.72], [2.6, 1.80], [4.4, 1.98], [6.4, 2.35]];
+const STEM: Keys = [[0, 0], [0.55, 0.95], [1.4, 1.80], [2.6, 1.98], [4.4, 2.10], [6.4, 2.35]];
 const DISTANCE: Keys = [[0, 13], [2.2, 8.6], [3.4, 6.0], [6.5, 6.0], [8.4, 8.4], [10.2, 13.5], [12.5, 23], [15, 32], [17.6, 37.6], [20, 39]];
-const EYE_Y: Keys = [[0, 4.2], [2.6, 3.2], [5, 3.7], [7, 4.0], [10, 3.8], [13, 3.6], [20, 2.7]];
-const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4, 2.0], [7, 2.35], [10, 3.7], [13, 5.2], [16, 6.3], [20, 6.6]];
+const EYE_Y: Keys = [[0, 4.2], [2.6, 3.5], [4.4, 4.7], [6, 4.5], [8, 4.0], [10, 3.8], [13, 3.6], [20, 2.7]];
+const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4.2, 2.45], [7, 2.55], [10, 3.7], [13, 5.2], [16, 6.3], [20, 6.6]];
 const LOOK_X: Keys = [[7, 0], [13, 0.9], [20, 1.3]];
 const TURN: Keys = [[0, 0.42], [3, 0.32], [7, 0.14], [12, -0.18], [20, 0]];
 /** La noix se fend à cet instant ; la plantule compte ses secondes d'ici. */
@@ -80,8 +80,8 @@ export function sceneAt(time: number): StoryFrame {
   return {
     seedLift: 8.5 * (1 - fall * fall),
     squash: after < 0 ? -0.10 * smooth(fall * 2 - 1) : 0.34 * Math.exp(-after * 5) * Math.cos(after * 15),
-    seed: 1 - 0.45 * smooth((t - 3.4) / 2.4) - 0.55 * smooth((t - 6.2) / 2),
-    sunk: 0.95 * smooth((t - 3.6) / 4),
+    seed: 1 - 0.45 * smooth((t - 3.8) / 2.8) - 0.55 * smooth((t - 6.2) / 2),
+    sunk: 1.05 * smooth((t - 5.1) / 3.0),
     crack: smooth((t - CRACK + 0.5) / 1.4),
     sprout: t - CRACK,
     dust: after,

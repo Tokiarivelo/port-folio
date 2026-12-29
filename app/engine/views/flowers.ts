@@ -76,6 +76,8 @@ const SPECIES: Readonly<Record<string, Species>> = {
 };
 export const SPECIES_ORDER = Object.keys(SPECIES);
 
+/** Une respiration dure un peu moins de quatre secondes : le rythme d'un souffle calme. */
+const BREATH = 1.7;
 const ALONG = 9;
 const ACROSS = 6;
 const STEM = 0.95;
@@ -155,6 +157,8 @@ export interface FlowersView extends View {
   bloom(value: number): void;
   /** Fleur survolée ou choisie, et celles qu'on laisse en veille. */
   mark(lit: string | null, awake: ((id: string) => boolean) | null): void;
+  /** Fleur qui respire plus fort que les autres, pour inviter à la choisir. */
+  beckon(id: string | null): void;
   /** Rapproche les éclats de leur consigne ; vrai tant que quelque chose bouge. */
   ease(dt: number): boolean;
   readonly anchors: readonly { readonly id: string; readonly at: Vector3; readonly out: Vector3; readonly size: number }[];
@@ -303,9 +307,15 @@ void main() {
   parts.push({ geometry: halo.geometry, material: halo.material, dispose: () => halo.dispose() });
   states.push({ attribute: haloState, members: planted.map((_, i) => i) });
 
+  let inviting = -1;
+  let breath = 0;
   const write = (): void => {
     for (const { attribute, members } of states) {
-      members.forEach((i, slot) => attribute.setXY(slot, planted[i]!.now, planted[i]!.awake));
+      for (let slot = 0; slot < members.length; slot += 1) {
+        const i = members[slot]!;
+        const { now, awake } = planted[i]!;
+        attribute.setXY(slot, i === inviting ? Math.max(now, breath * awake) : now, awake);
+      }
       attribute.needsUpdate = true;
     }
   };
@@ -313,10 +323,19 @@ void main() {
   return {
     object,
     anchors: planted,
-    update: (time) => { life.uTime.value = time; },
+    update: (time) => {
+      life.uTime.value = time;
+      if (inviting < 0) return;
+      breath = 1.2 - 1.0 * Math.cos(time * BREATH); // jusqu'au double d'un survol : elle se voit depuis la vue d'ensemble
+      write();
+    },
     bloom: (value) => {
       open.forEach((uniformOpen, order) => { uniformOpen.value = bloomOf(value, order); });
       halo.material.uniforms.uBloom!.value = value;
+    },
+    beckon: (id) => {
+      inviting = id === null ? -1 : planted.findIndex((flower) => flower.id === id);
+      write();
     },
     mark: (lit, awake) => {
       for (const flower of planted) {

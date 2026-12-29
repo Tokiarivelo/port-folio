@@ -1,18 +1,16 @@
-/** Ce qui bouge au-dessus de l'île : herbe, lucioles, brume, et la graine qui attend. Tout le mouvement est dans les shaders. */
+/** Ce qui bouge au-dessus de l'île : herbe, lucioles, brume, et la lumière d'or du pied. Tout le mouvement est dans les shaders. */
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry,
-  PointLight, Points, ShaderMaterial, SphereGeometry, Vector3, type Material,
+  PointLight, Points, ShaderMaterial, type Material, type Vector3,
 } from 'three';
 import { ADDITIVE_OUTPUT_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { stream, uniform } from '../prng';
-import type { StoryFrame } from '../timeline';
+import { SEED_AT } from './seed';
 import { NOT_MIRRORED, type View } from './view';
 
 const OUTPUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
-const SEED_HEIGHT = 1.5;
 const GLOW_POWER = 95;
-export const SEED_AT = new Vector3(0, groundHeight(0, 0) + SEED_HEIGHT * 0.42, 0);
 
 type Time = { value: number };
 type Part = { geometry: BufferGeometry; material: Material };
@@ -207,135 +205,6 @@ void main() {
     object.add(sheet);
   }
   return { object, update: (now) => { time.value = now; }, dispose: () => disposeAll([{ geometry, material }]) };
-}
-
-export interface SeedView extends View {
-  /** Place la noix et sa poussière pour cet instant du récit. */
-  tell(frame: StoryFrame): void;
-}
-
-const DUST = 170;
-const DUST_SECONDS = 3.2;
-
-/** La graine gravée (references/graine/graine-gravee-or.jpeg) : elle tombe, s'écrase à peine, puis disparaît dans le tronc. */
-export function createSeed(): SeedView {
-  const time: Time = { value: 0 };
-  const geometry = new SphereGeometry(1, 64, 48);
-  const position = geometry.getAttribute('position') as BufferAttribute;
-  for (let i = 0; i < position.count; i += 1) {
-    const y = position.getY(i);
-    const slim = 0.66 * (1 - 0.17 * y - 0.05 * y * y);
-    position.setXYZ(i, position.getX(i) * slim, y, position.getZ(i) * slim);
-  }
-  geometry.computeVertexNormals();
-  const opening = { value: 0 };
-  const material = new ShaderMaterial({
-    uniforms: { uTime: time, uMoon: { value: MOON_DIR }, uCrack: opening },
-    vertexShader: `uniform float uCrack; varying vec3 vAt, vN, vWorld;
-void main() {
-  vAt = position; vN = normalize(mat3(modelMatrix) * normal);
-  // La coque se fend du haut : les deux moitiés s'écartent en charnière sur leur base, et la couture tendue montre l'or du dedans.
-  float hinge = smoothstep(-0.7, 1.0, position.y) * uCrack;
-  vec4 at = modelMatrix * vec4(position + vec3(sign(position.x) * step(0.001, abs(position.x)) * 0.30 * hinge, -0.10 * hinge * smoothstep(0.2, 0.0, abs(position.x)), 0.0), 1.0); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at;
-}`,
-    fragmentShader: `${NOISE_GLSL} uniform float uTime; uniform vec3 uMoon; varying vec3 vAt, vN, vWorld;
-void main() {
-  vec3 view = normalize(cameraPosition - vWorld), n = normalize(vN);
-  float a = atan(vAt.x, vAt.z), side = abs(a);
-  float w = fwidth(vAt.y) + 0.004;
-  // La fente centrale, et des nervures qui en partent comme dans une feuille.
-  float crack = exp(-side * 17.0 / (0.35 + 0.65 * smoothstep(1.0, -0.2, vAt.y)));
-  float vein = abs(fract((vAt.y * 1.0 - side * 0.62) * 3.6) - 0.5);
-  float line = smoothstep(0.060 + w, 0.020, vein) * smoothstep(1.75, 0.15, side) * smoothstep(0.98, 0.55, abs(vAt.y));
-  float grain = wtFbm(vec2(a * 5.0, vAt.y * 9.0)), beat = 0.86 + 0.14 * sin(uTime * 1.25);
-  vec3 shell = mix(vec3(0.115, 0.062, 0.022), vec3(0.40, 0.235, 0.085), grain) * (1.0 - 0.55 * line);
-  float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
-  vec3 c = shell * (0.16 + vec3(0.62, 0.78, 1.0) * max(dot(n, uMoon), 0.0) * 1.2) + shell * vec3(1.0, 0.62, 0.26) * (0.7 + 0.5 * grain) * smoothstep(0.7, -1.0, vAt.y) * 1.7;
-  c += rim * vec3(0.40, 0.55, 0.80) * 0.30;
-  c += (vec3(1.0, 0.66, 0.24) * crack * 4.6 + vec3(1.0, 0.48, 0.12) * line * (0.35 + 1.1 * exp(-side * 1.7))) * beat;
-  gl_FragColor = vec4(c, 1.0);
-  ${OUTPUT}
-}`,
-  });
-  const seed = new Mesh(geometry, material);
-  seed.scale.setScalar(SEED_HEIGHT * 0.5);
-  seed.position.copy(SEED_AT);
-  seed.rotation.set(0.06, 0.24, -0.07);
-
-  // Halo additif : le même éclat sur tous les paliers, le bloom de « high » ne fait que l'adoucir.
-  const halo = new Mesh(new PlaneGeometry(9, 9), new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
-    blending: AdditiveBlending,
-    uniforms: { uTime: time },
-    vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',
-    fragmentShader: `uniform float uTime; varying vec2 vAt;
-void main() {
-  float r = length(vAt), edge = max(1.0 - r, 0.0);
-  float g = exp(-r * 7.5) * 0.62 + edge * edge * 0.055;
-  gl_FragColor = vec4(vec3(1.0, 0.55, 0.18) * g * edge * (0.86 + 0.14 * sin(uTime * 1.25)), 1.0);
-  ${ADDITIVE_OUTPUT_GLSL}
-}`,
-  }));
-  halo.position.copy(SEED_AT);
-  halo.renderOrder = 5;
-
-  // Poussière d'or de l'impact : sa place se calcule depuis l'instant, rien ne s'accumule.
-  const rng = stream(WORLD_SEED, 'poussiere');
-  const throwing = new Float32Array(DUST * 3); // cap, élan, taille
-  for (let i = 0; i < DUST; i += 1) throwing.set([rng() * 6.2832, rng() ** 1.4, uniform(rng, 0.5, 1.4)], i * 3);
-  const since = { value: -1 };
-  const dust = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(throwing, 3)), new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: { uSince: since, uFrom: { value: SEED_AT }, uScale: { value: 1 } },
-    vertexShader: `uniform float uSince, uScale; uniform vec3 uFrom; varying float vFade;
-void main() {
-  float t = max(uSince, 0.0), reach = (0.5 + 3.6 * position.y) * (1.0 - exp(-t * 2.6));
-  float lift = (0.35 + 1.5 * (1.0 - position.y) * position.z) * (1.0 - exp(-t * 2.2)) - 0.10 * t * t;
-  float swirl = position.x + 0.35 * t * (1.0 - position.y);
-  vec4 view = viewMatrix * vec4(uFrom + vec3(cos(swirl) * reach, max(lift, 0.0) - 0.45, sin(swirl) * reach), 1.0);
-  vFade = (1.0 - t / ${DUST_SECONDS.toFixed(1)}) * smoothstep(0.0, 0.12, t);
-  gl_Position = projectionMatrix * view;
-  gl_PointSize = clamp(uScale * 0.16 * position.z / -view.z, 1.5, 40.0);
-}`,
-    fragmentShader: `varying float vFade;
-void main() {
-  float r = length(gl_PointCoord - 0.5) * 2.0;
-  gl_FragColor = vec4(vec3(1.0, 0.60, 0.24) * pow(max(1.0 - r, 0.0), 2.0) * max(vFade, 0.0) * 0.75, 1.0);
-  ${ADDITIVE_OUTPUT_GLSL}
-}`,
-  }));
-  dust.frustumCulled = false;
-  dust.visible = false;
-  dust.layers.set(NOT_MIRRORED);
-  dust.onBeforeRender = (renderer, _scene, camera) => {
-    dust.material.uniforms.uScale!.value = (renderer.getRenderTarget()?.height ?? renderer.domElement.height) * camera.projectionMatrix.elements[5]! * 0.5;
-    dust.material.uniformsNeedUpdate = true;
-  };
-
-  return {
-    object: new Group().add(seed, halo, dust),
-    update: (now) => { time.value = now; },
-    tell: ({ seedLift, squash, seed: size, sunk, crack, dust: seconds }) => {
-      opening.value = crack;
-      const shown = size > 0.01;
-      seed.visible = shown;
-      halo.visible = shown;
-      const wide = 1 / Math.sqrt(1 - squash); // le volume ne change pas
-      seed.scale.set(wide, 1 - squash, wide).multiplyScalar(SEED_HEIGHT * 0.5 * Math.max(size, 0.01));
-      seed.position.copy(SEED_AT);
-      // Le bas de la noix reste posé pendant qu'elle s'écrase.
-      seed.position.y += seedLift - sunk - (squash > 0 ? squash * SEED_HEIGHT * 0.5 : 0);
-      halo.position.copy(seed.position);
-      halo.scale.setScalar(Math.max(size, 0.01));
-      since.value = seconds;
-      dust.visible = seconds > 0 && seconds < DUST_SECONDS;
-    },
-    dispose: () => disposeAll([seed, halo, dust]),
-  };
 }
 
 export interface GlowView extends View {

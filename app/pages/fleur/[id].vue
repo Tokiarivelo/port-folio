@@ -1,60 +1,143 @@
 <script setup lang="ts">
 import { categories, flowerById, flowersOf } from '~/data/portfolio';
 
+// Sur téléphone, la fiche se place elle-même à mi-hauteur : la page ne remonte pas en haut.
+definePageMeta({ scrollToTop: false });
+
 const flower = flowerById(String(useRoute().params.id));
 if (!flower) throw createError({ status: 404, statusText: 'Cette fleur n’existe pas', fatal: true });
 
 const siblings = flowersOf(flower.category);
-const next = siblings[(siblings.indexOf(flower) + 1) % siblings.length];
+const rank = siblings.indexOf(flower);
+const near = (step: number) => siblings[(rank + step + siblings.length) % siblings.length]!;
+const [previous, next] = [near(-1), near(1)];
 
 useHead({ title: flower.title });
 useSeoMeta({ description: flower.summary, ogTitle: flower.title, ogDescription: flower.summary });
+
+const page = useTemplateRef('page');
+const middle = useTemplateRef('middle');
+const heading = useTemplateRef('heading');
+const { choose } = useVisitor();
+
+/** Les trois hauteurs de la fiche, en défilement : le titre seul, la moitié de l'écran, tout l'écran. Sur grand écran, toutes valent 0. */
+const heights = (): number[] => [0, middle.value?.offsetTop ?? 0, page.value?.offsetTop ?? 0];
+const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
+const narrow = (): boolean => middle.value?.offsetParent !== null;
+
+function pull(): void {
+  scrollTo({ top: heights().find((top) => top > scrollY + 8) ?? 0, behavior: smooth() });
+}
+
+onMounted(() => {
+  choose(flower.id);
+  // Arrivée par un lien partagé : la fiche monte sous les yeux. Depuis l'arbre, la transition s'en charge.
+  const arriving = useNuxtApp().isHydrating === true;
+  scrollTo({ top: narrow() ? heights()[1] : 0, behavior: arriving ? smooth() : 'instant' });
+  if (!arriving) heading.value?.focus({ preventScroll: true });
+});
 </script>
 
 <template>
-  <main class="flower">
-    <NuxtLink to="/" class="back">Retour à l’arbre</NuxtLink>
-    <article>
-      <p class="category"><CategoryGlyph :category="flower.category" /> {{ categories[flower.category].label }}</p>
-      <h1>{{ flower.title }}</h1>
+  <main class="flower" :style="{ '--tint': categories[flower.category].color }">
+    <div class="room" aria-hidden="true"><span ref="middle" class="middle" /></div>
+    <article ref="page" class="paper page">
+      <SpeciesPlate :category="flower.category" class="plate" />
+      <div class="bar">
+        <button type="button" class="handle" aria-label="Changer la hauteur de la fiche" @click="pull" />
+        <NuxtLink to="/" class="back tap">Retour à l’arbre</NuxtLink>
+      </div>
+      <p class="category"><CategoryGlyph :category="flower.category" /> {{ categories[flower.category].label }}, {{ rank + 1 }} sur {{ siblings.length }}</p>
+      <h1 ref="heading" tabindex="-1">{{ flower.title }}</h1>
       <p class="summary">{{ flower.summary }}</p>
-      <p v-if="flower.role || flower.period" class="facts">{{ [flower.role, flower.period].filter(Boolean).join(' · ') }}</p>
       <img v-if="flower.image" :src="`/images/projets/${flower.image.file}`" :alt="flower.image.alt" width="1200" height="750" decoding="async">
       <ul v-if="flower.details.length" class="details">
         <li v-for="detail in flower.details" :key="detail">{{ detail }}</li>
       </ul>
-      <p v-if="flower.tech.length" class="tech">{{ flower.tech.join(', ') }}</p>
-      <p v-if="flower.restricted" class="facts">Dépôt privé : le code et les écrans ne sont pas publiés.</p>
+      <dl v-if="flower.role || flower.period || flower.tech.length">
+        <template v-if="flower.role"><dt>Rôle</dt><dd>{{ flower.role }}</dd></template>
+        <template v-if="flower.period"><dt>Période</dt><dd>{{ flower.period }}</dd></template>
+        <template v-if="flower.tech.length"><dt>Outils</dt><dd>{{ flower.tech.join(', ') }}</dd></template>
+      </dl>
+      <p v-if="flower.restricted" class="private">Dépôt privé : le code et les écrans ne sont pas publiés.</p>
       <p v-if="flower.links" class="links">
-        <a v-for="(link, index) in flower.links" :key="link.url" :href="link.url" :class="{ button: index === 0 }">{{ link.label }}</a>
+        <a v-for="(link, index) in flower.links" :key="link.url" class="tap" :href="link.url" :class="{ button: index === 0 }">{{ link.label }}</a>
       </p>
+      <nav v-if="siblings.length > 1" aria-label="Fleurs voisines">
+        <NuxtLink v-if="siblings.length > 2" :to="`/fleur/${previous.id}`"><span>Précédente</span>{{ previous.title }}</NuxtLink>
+        <NuxtLink :to="`/fleur/${next.id}`" class="next"><span>Suivante</span>{{ next.title }}</NuxtLink>
+      </nav>
     </article>
-    <NuxtLink v-if="next && next !== flower" :to="`/fleur/${next.id}`" class="next">Suivant : {{ next.title }}</NuxtLink>
   </main>
 </template>
 
 <style scoped>
 .flower {
-  width: min(32rem, 100%);
+  width: min(var(--sheet), 100%);
   min-height: 100svh;
-  margin-left: clamp(0rem, 4vw, 4.5rem);
-  padding: clamp(1.25rem, 5vh, 3.5rem) var(--gutter);
+  margin-left: var(--edge);
+  padding-block: clamp(1rem, 4vh, 2.5rem);
 }
 
-article {
-  margin-block: clamp(1.25rem, 4vh, 2.5rem);
+.page {
+  position: relative;
+  padding: 1.25rem 2.25rem 2.25rem;
+  overflow: hidden;
+  view-transition-name: fiche;
 }
 
-h1 {
-  font-size: clamp(2.25rem, 4.2vw, 3.5rem);
+.room {
+  display: none;
+}
+
+/* La planche de l'espèce, en filigrane dans le coin : elle passe derrière le titre sans gêner sa lecture. */
+.plate {
+  position: absolute;
+  top: -1.5rem;
+  right: -3.5rem;
+  width: 19rem;
+  color: var(--tint);
+  opacity: 0.24;
+  stroke-width: 0.9;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 92%);
+  mask-image: linear-gradient(#000 45%, transparent 92%);
+}
+
+.page > :not(.plate) {
+  position: relative;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.back {
+  padding-block: 0.6rem;
+}
+
+.handle {
+  display: none;
 }
 
 .category {
   display: flex;
   gap: 0.6rem;
   align-items: center;
-  margin-bottom: 0.5rem;
+  margin-top: 1.5rem;
   color: var(--moon);
+}
+
+h1 {
+  margin-top: 0.5rem;
+  font-size: clamp(2.25rem, 4.2vw, 3.25rem);
+  overflow-wrap: break-word;
+}
+
+h1:focus {
+  outline: none;
 }
 
 .summary {
@@ -64,23 +147,42 @@ h1 {
   line-height: 1.4;
 }
 
-.facts,
-.tech {
-  margin-top: 0.75rem;
-  color: var(--moon);
-}
-
 img {
+  display: block;
   width: 100%;
   height: auto;
   margin-top: 1.5rem;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .details {
   display: grid;
   gap: 0.6rem;
   margin-top: 1.5rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  margin-top: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+dt,
+dd {
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+dt {
+  padding-right: 1.5rem;
+  color: var(--moon);
+  font-family: var(--serif);
+}
+
+.private {
+  margin-top: 1rem;
+  color: var(--moon);
 }
 
 .links {
@@ -91,13 +193,121 @@ img {
   margin-top: 1.5rem;
 }
 
-@media (max-width: 47.99rem) {
+nav {
+  display: flex;
+  gap: 1.5rem;
+  justify-content: space-between;
+  margin-top: 2.25rem;
+  font-family: var(--serif);
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+nav span {
+  display: block;
+  color: var(--moon);
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+}
+
+nav a {
+  padding-block: 0.4rem;
+}
+
+.next {
+  margin-left: auto;
+  text-align: right;
+}
+
+/*
+ * Téléphone : la fiche est une feuille qu'on tire. C'est le défilement de la page qui la porte, avec trois points d'arrêt ;
+ * le doigt, la molette, le clavier et le lecteur d'écran marchent donc sans une ligne de code.
+ */
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   .flower {
-    margin-left: 0;
+    width: min(44rem, 100%);
+    margin-inline: auto;
+    padding: 0;
   }
 
-  article {
-    margin-top: 30svh;
+  .room {
+    position: relative;
+    display: block;
+    height: calc(100svh - var(--low));
+    scroll-snap-align: start;
+    pointer-events: none;
+  }
+
+  .middle {
+    position: absolute;
+    top: calc(62svh - var(--low));
+    height: 1px;
+    scroll-snap-align: start;
+  }
+
+  .page {
+    min-height: 100svh;
+    padding: 0 var(--gutter) max(2.5rem, env(safe-area-inset-bottom));
+    overflow: clip;
+    border-radius: 1.1rem 1.1rem 0 0;
+    corner-shape: round;
+    scroll-snap-align: start;
+  }
+
+  .page::after {
+    border-bottom: 0;
+    border-radius: 0.8rem 0.8rem 0 0;
+    corner-shape: round;
+  }
+
+  /* Reste en haut pendant la lecture. À droite, la place du bouton Réglages, fixe sur cette page. */
+  .page > .bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    min-height: 4.25rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 0.6rem 8rem 0 var(--gutter);
+    background: linear-gradient(var(--deep) 78%, transparent);
+  }
+
+  .handle {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    display: block;
+    width: 6rem;
+    height: 2.75rem;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    translate: -50% 0;
+  }
+
+  .handle::before {
+    content: '';
+    position: absolute;
+    top: 0.55rem;
+    left: 50%;
+    width: 2.75rem;
+    height: 0.25rem;
+    border-radius: 1rem;
+    background: var(--moon);
+    translate: -50% 0;
+  }
+
+  .category {
+    margin-top: 0.25rem;
+  }
+
+  nav a {
+    padding-block: 0.6rem;
+  }
+
+  .plate {
+    top: 2rem;
+    width: 15rem;
   }
 }
 </style>

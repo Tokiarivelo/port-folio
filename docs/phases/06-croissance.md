@@ -26,6 +26,7 @@
 9. [x] Reprise : `app/engine/growth.ts`, squelette retrouvé depuis le modèle ; chaque segment s'allonge et emporte ce qu'il porte
 10. [x] Reprise : la plantule (`views/sprout.ts`), entre la noix et le jeune arbre
 11. [x] Reprise : à la première visite, l'image d'attente est l'île nue (`public/aube.webp`), plus l'arbre adulte
+12. [x] Reprise : le cocon est un vrai volume creux (`views/seed.ts`) ; la crosse sort d'entre ses deux valves, qui se couchent puis rentrent sous terre
 
 **Accepté quand**
 - [x] Test : `sceneAt(t)` identique par lecture et par saut, pour 200 instants → `tests/unit/story.test.ts`

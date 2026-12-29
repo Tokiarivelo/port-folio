@@ -8,14 +8,14 @@ useHead({ title: 'Parcours complet' });
 
 <template>
   <main class="sheet">
-    <NuxtLink to="/">Retour à l’arbre</NuxtLink>
+    <NuxtLink to="/" class="tap">Retour à l’arbre</NuxtLink>
     <h1>{{ person.name }}</h1>
     <p>{{ person.role }}, {{ person.place }}</p>
-    <p><a :href="`mailto:${person.email}`">{{ person.email }}</a></p>
+    <p><a :href="`mailto:${person.email}`" class="tap">{{ person.email }}</a></p>
     <section v-for="category in order" :key="category">
       <h2><CategoryGlyph :category="category" /> {{ categories[category].label }}</h2>
       <article v-for="flower in flowersOf(category)" :key="flower.id">
-        <h3><NuxtLink :to="`/fleur/${flower.id}`">{{ flower.title }}</NuxtLink></h3>
+        <h3><NuxtLink :to="`/fleur/${flower.id}`" class="tap">{{ flower.title }}</NuxtLink></h3>
         <p>{{ flower.summary }}</p>
         <p v-if="flower.period" class="muted">{{ flower.period }}</p>
         <p v-if="flower.tech.length" class="muted">{{ flower.tech.join(', ') }}</p>
