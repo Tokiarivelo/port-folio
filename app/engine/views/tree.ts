@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { CALM, NOISE_GLSL } from '../air';
+import { CALM, NOISE, READ_NOISE_GLSL } from '../air';
 import { groundHeight } from '../island';
 import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
 import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
@@ -82,18 +82,24 @@ const TILE = 1 / 1.1;
 /**
  * Écorce, mousse, veines d'or. L'écorce est posée en triplanaire dans le repère de la branche (autour, le long), donc elle suit
  * chaque courbe et chaque torsion sans couture ni dépliage.
+ * `fine` : les brindilles. Plus minces qu'un pixel vues de loin, lisses de près : ni relief, ni fibres, seulement leur teinte moyenne.
  */
-function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms & BoneUniforms): MeshStandardMaterial {
+function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms & BoneUniforms, fine: boolean): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, life, SHALLOWS_UNIFORMS, { uCalm: CALM, uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
+    Object.assign(shader.uniforms, life, SHALLOWS_UNIFORMS, { uNoise: NOISE, uCalm: CALM, uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
     shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
 vec3 wtNow = wtBone(wtAxis, flow, vThick);
 vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
-    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}${SHALLOWS_GLSL}\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', `
+    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${READ_NOISE_GLSL}${SHALLOWS_GLSL}\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', fine ? `
+vec3 wtN = normalize(vUp);
+float wtShut = mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z)), wtFine = wtNoise((vAt.xz + vAt.y * vec2(0.7, -0.6)) * 4.2);
+vec3 wtWood = ${look.grain ? 'vec3(0.074, 0.057, 0.045)' : 'vec3(0.064, 0.050, 0.040)'} * (0.7 + 0.6 * wtFine);
+${look.deadwood ? 'wtWood = mix(wtWood, vec3(0.39, 0.36, 0.36) / max(uTint, vec3(0.2)), step(0.67, vGrow.y));' : ''}
+diffuseColor.rgb = mix(wtWood * uTint * mix(0.35, 1.0, wtShut), vec3(0.050, 0.115, 0.040) * (0.7 + 0.6 * wtFine), 1.0 - smoothstep(0.04, 0.42, uGrowth));` : `
 vec3 wtN = normalize(vUp), wtT = normalize(vFlow - wtN * dot(vFlow, wtN) + 1e-5), wtB = cross(wtT, wtN);
 float wtLong = vGrow.y * 40.0 * ${TILE.toFixed(4)};
 vec3 wtS = vSpread * ${TILE.toFixed(4)};
@@ -148,14 +154,14 @@ diffuseColor.rgb = mix(wtWood * uTint, wtMoss, wtMossy) * mix(0.35, 1.0, wtShut)
 // Une jeune tige est verte ; elle brunit en épaississant.
 float wtGreen = (1.0 - smoothstep(0.04, 0.42, uGrowth)) * (1.0 - smoothstep(0.03, 0.13, length(vSpread) * vThick));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.050, 0.115, 0.040) * (0.7 + 0.6 * wtFine), wtGreen);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.95, 0.80, wtHigh * wtFine), 0.38, wtWet);')
-      .replace('#include <normal_fragment_maps>', `
+      .replace('#include <roughnessmap_fragment>', fine ? '#include <roughnessmap_fragment>' : '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.95, 0.80, wtHigh * wtFine), 0.38, wtWet);')
+      .replace('#include <normal_fragment_maps>', fine ? 'normal = normalize((viewMatrix * vec4(wtN, 0.0)).xyz);' : `
 vec3 wtBent = wtN - (wtB * wtSlopeBark.x + wtT * wtSlopeBark.y) * 3.0 * wtThin * (1.0 - 0.45 * wtMossy) * (1.0 - 0.7 * wtWet);
 normal = normalize((viewMatrix * vec4(normalize(wtBent), 0.0)).xyz);`)
       .replace('#include <aomap_fragment>', `
 reflectedLight.indirectDiffuse *= wtShut; reflectedLight.indirectSpecular *= wtShut * wtShut;`)
       // Ce que la graine a laissé : de l'or au fond des sillons, qui respire et monte à peine.
-      .replace('#include <emissivemap_fragment>', `
+      .replace('#include <emissivemap_fragment>', `${fine ? '' : `
 float wtUp = max(vAt.y - ${FOOT.toFixed(2)}, 0.0), wtAway = length(vAt.xz);
 vec3 wtSoft = vec3(textureLod(uBark, vec2(wtS.x, wtLong), 4.5).a, textureLod(uBark, vec2(wtS.y + 0.37, wtLong + 0.21), 4.5).a, textureLod(uBark, vec2(wtS.z + 0.71, wtLong + 0.53), 4.5).a);
 float wtVein = (smoothstep(0.30, 0.10, wtHigh) + 0.28 * smoothstep(0.50, 0.22, dot(wtW, wtSoft))) * wtThin * (1.0 - 0.8 * wtMossy) * exp(-wtUp * 1.15 - max(wtAway - 0.9, 0.0) * 0.55)${look.grain ? ' * 0.0' : ''};
@@ -163,14 +169,14 @@ wtVein *= smoothstep(0.25, 0.75, wtNoise(wtP * 0.9 + 3.0)) * (0.75 + 0.25 * sin(
 totalEmissiveRadiance += vec3(1.0, 0.50, 0.12) * wtVein * 1.9;
 ${look.deadwood ? `// La sève de lumière monte dans les fentes du bois mort.
 float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0), wtRise = 0.55 + 0.45 * sin(vGrow.y * 40.0 * 1.3 - uTime * 0.9);
-totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}
+totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}`}
 ${look.grain ? 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.76, 0.62) * (0.07 + 0.46 * pow(max(dot(wtN, normalize(vec3(0.45, 0.35, 0.8))), 0.0), 1.5)); // tout un essaim éclaire le tronc de face' : ''}
 // La lueur des braises de la couronne, cuite dans le modèle : trois cents lumières pour le prix d'une addition.
 totalEmissiveRadiance += diffuseColor.rgb * ${look.grain ? 'vec3(1.0, 0.60, 0.38)' : 'vec3(1.0, 0.44, 0.16)'} * vGrow.w * vGrow.w * ${look.grain ? '4.2' : '7.5'} * uWarm * smoothstep(0.9, 1.0, uGrowth);
-totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * wtN.y) * 7.0;`)
+${fine ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * wtN.y) * 7.0;'}`)
       .replace('#include <opaque_fragment>', 'outgoingLight *= wtDrown(vAt);\n#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => `wt-ecorce-${look.id}`;
+  material.customProgramCacheKey = () => `wt-ecorce-${look.id}-${fine}`;
   return material;
 }
 
@@ -189,7 +195,8 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   const bones = createBones(model);
   const life: LifeUniforms & BoneUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 }, ...bones.uniforms };
   const sight: SightUniforms = { uEye: { value: new Vector3() }, uSpot: { value: new Vector4() } };
-  const bark = barkMaterial(barkMaps, model.scale, look, life);
+  const bark = barkMaterial(barkMaps, model.scale, look, life, false);
+  const twig = barkMaterial(barkMaps, model.scale, look, life, true);
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life);
@@ -199,8 +206,8 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   };
   const object = new Group();
   // L'arbre léger du reflet porte aussi l'ombre (la lune regarde sa couche, host.ts) : l'arbre complet redessiné pour elle doublait les triangles.
-  const part = (geometry: BufferGeometry, layer: number | null): void => {
-    const mesh = new Mesh(geometry, bark);
+  const part = (geometry: BufferGeometry, layer: number | null, material = bark): void => {
+    const mesh = new Mesh(geometry, material);
     mesh.scale.setScalar(model.scale);
     mesh.frustumCulled = false;
     if (layer !== null) mesh.layers.set(layer);
@@ -210,7 +217,7 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
     object.add(mesh);
   };
   part(tier.treeDetail ? model.wood : model.woodLow, tier.mirror ? NOT_MIRRORED : null);
-  part(model.twigs, tier.mirror ? NOT_MIRRORED : null);
+  part(model.twigs, tier.mirror ? NOT_MIRRORED : null, twig);
   if (tier.mirror) part(model.woodLow, MIRROR_ONLY);
   const foliage = createFoliage(model, tier, look, life, sight);
   bones.carry(foliage.carried);
@@ -235,6 +242,7 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
       for (const geometry of [model.wood, model.woodLow, model.twigs]) geometry.dispose();
       bones.dispose();
       bark.dispose();
+      twig.dispose();
       depth.dispose();
       foliage.dispose();
       embers.dispose();

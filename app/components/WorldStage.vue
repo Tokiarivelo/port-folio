@@ -261,6 +261,8 @@ onBeforeUnmount(() => {
         @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')"
       />
     </template>
+    <!-- Sans cette ligne, une image fixe et pas de réglages passent pour une panne. Ailleurs qu'à l'accueil, elle gênerait la lecture. -->
+    <p v-else-if="state === 'off' && route.path === '/'" class="notice">Décor animé indisponible dans ce navigateur</p>
   </div>
   <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" @busy="busy = $event" />
   <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" />
@@ -330,6 +332,14 @@ canvas {
   color: var(--warm);
   font-family: var(--serif);
   pointer-events: none;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--moon);
 }
 
 .hint {

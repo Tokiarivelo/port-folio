@@ -4,7 +4,7 @@ import {
   ShaderMaterial, Vector3, type Material,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE_GLSL } from '../air';
+import { HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE, READ_NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { fbm, noise2 } from '../noise';
 import { stream, uniform } from '../prng';
@@ -56,14 +56,14 @@ export function groundMaterial(kind: Ground, bare = false, haze = 0): MeshStanda
   const ruin = kind === 'ruine';
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, SHALLOWS_UNIFORMS, { uCalm: CALM, uMood: MOOD, uMoon: { value: MOON_DIR } });
+    Object.assign(shader.uniforms, SHALLOWS_UNIFORMS, { uNoise: NOISE, uCalm: CALM, uMood: MOOD, uMoon: { value: MOON_DIR } });
     shader.vertexShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;${ruin ? ' attribute vec2 stone; varying vec2 vStone;' : ''}\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
 vec4 wtAt = vec4(transformed, 1.0); vec3 wtUp = normal;
 #ifdef USE_INSTANCING
 wtAt = instanceMatrix * wtAt; wtUp = normalize(mat3(instanceMatrix) * normal);
 #endif
 vAt = (modelMatrix * wtAt).xyz; vUp = wtUp; vFoot = transformed.y;${ruin ? ' vStone = stone;' : ''}`);
-    shader.fragmentShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;${ruin ? ' varying vec2 vStone;' : ''}\n${NOISE_GLSL}${SHALLOWS_GLSL}${haze ? HORIZON_GLSL.replace('uniform float uMood, uCalm;', 'uniform float uMood; uniform vec3 uMoon;') : ''}\n${shader.fragmentShader}`
+    shader.fragmentShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;${ruin ? ' varying vec2 vStone;' : ''}\n${READ_NOISE_GLSL}${SHALLOWS_GLSL}${haze ? HORIZON_GLSL.replace('uniform float uMood, uCalm;', 'uniform float uMood; uniform vec3 uMoon;') : ''}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `
 ${ruin ? 'if (distance(vAt, cameraPosition) < 1.5 + 2.5 * wtHash(gl_FragCoord.xy)) discard; // la caméra la traverse sans montrer son creux\n' : ''}vec2 wtP = vAt.xz + vAt.y * 0.7;
 float wtPixel = length(fwidth(wtP)); // chaque taille de grain s'efface avant d'être plus fine qu'un pixel
@@ -189,9 +189,9 @@ function hills(): Mesh<BufferGeometry, ShaderMaterial> {
   geometry.setIndex(index);
   return new Mesh(geometry, new ShaderMaterial({
     side: 2,
-    uniforms: { uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM },
+    uniforms: { uNoise: NOISE, uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM },
     vertexShader: 'attribute vec2 look; varying vec2 vLook; varying vec3 vAt; void main() { vLook = look; vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `${NOISE_GLSL}
+    fragmentShader: `${READ_NOISE_GLSL}
 uniform vec3 uMoon; varying vec2 vLook; varying vec3 vAt;
 ${HORIZON_GLSL}
 void main() {

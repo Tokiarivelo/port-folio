@@ -6,7 +6,7 @@
  */
 import { CircleGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, type CubeTexture, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { HORIZON_GLSL, CALM, MOOD, MOON_COLOR, MOON_DIR, NOISE_GLSL } from '../air';
+import { HORIZON_GLSL, CALM, MOOD, MOON_COLOR, MOON_DIR, NOISE, READ_NOISE_GLSL } from '../air';
 import type { TierSettings } from '../quality';
 import { FLOOR_REACH, floorMap, RIPPLE } from '../shallows';
 import { MIRROR_ONLY, NOT_MIRRORED, type View } from './view';
@@ -17,7 +17,7 @@ varying vec4 vMirror; varying vec3 vAt;
 void main() { vMirror = textureMatrix * vec4(position, 1.0); vec4 at = modelMatrix * vec4(position, 1.0); vAt = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`;
 
 const fragment = (octaves: number, planar: boolean): string => /* glsl */ `
-${NOISE_GLSL}
+${READ_NOISE_GLSL}
 uniform samplerCube uSky; uniform sampler2D tDiffuse, uFloor; uniform vec3 uMoon, uMoonColor, uGlow, color; uniform float uTime;
 varying vec4 vMirror; varying vec3 vAt;
 ${HORIZON_GLSL}
@@ -49,6 +49,7 @@ ${planar ? `
     + texture2D(tDiffuse, uv + bend * 1.6 + vec2(0.0, draw)).rgb * 0.3 + texture2D(tDiffuse, uv + bend * 0.5 - vec2(0.0, draw)).rgb * 0.2;` : `
   vec3 mirror = textureLod(uSky, normalize(bounce), 1.0 + w.z * 40.0).rgb;`}
   vec3 deep = mix(vec3(0.0018, 0.0062, 0.0088), vec3(0.0030, 0.0120, 0.0135), clamp(0.5 + w.x * 9.0, 0.0, 1.0));
+  deep *= 1.0 + 1.2 * uCalm; // rien d'autre n'éclaire ce lac-là : ni lune, ni aurores
   float shine = clamp(fresnel, 0.0, 1.0);
   // Ce que le fond garde du pixel ; le reste, reflet et eau profonde, passe par-dessus.
   // Vue en biais, l'eau est plus longue à traverser : le fond s'éteint avant l'horizon.
@@ -97,7 +98,7 @@ export function createWater(sky: CubeTexture, glowAt: Vector3, tier: TierSetting
   const material = mesh.material as ShaderMaterial;
   if (!planar) material.uniforms.textureMatrix!.value = new Matrix4();
   Object.assign(material.uniforms, {
-    uFloor: { value: floor }, uSky: { value: sky }, uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM, uMoonColor: { value: new Vector3(...MOON_COLOR).multiplyScalar(moon) }, uGlow: { value: glowAt }, uTime: time,
+    uNoise: NOISE, uFloor: { value: floor }, uSky: { value: sky }, uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM, uMoonColor: { value: new Vector3(...MOON_COLOR).multiplyScalar(moon) }, uGlow: { value: glowAt }, uTime: time,
   });
   material.transparent = true;
   material.depthWrite = true;

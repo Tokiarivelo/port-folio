@@ -43,3 +43,8 @@ paths:
 - Compter les images dans la page ne dit rien du décor : chacun a sa cadence. Utiliser `record(ms)`.
 - `location.search` est vide dans `onMounted` d'une page générée : la lire plus tard (`open()` de `WorldStage.vue`).
 - En rendu direct, une lumière additive est coupée canal par canal à 1 : une braise devient blanche. `ADDITIVE_OUTPUT_GLSL` tasse la valeur et garde la teinte.
+- Changer la taille d'une toile l'efface : le faire avant une attente (`warm`) montre un écran noir. Seul `fit()` le fait, juste avant de dessiner.
+- Le navigateur accepte des images d'avance tant qu'on lui en donne, puis tout se fige. `tick` attend la carte (`fenceSync`, `QUEUE`).
+- Une médiane d'images cache les gels. Juger sur la moyenne (`FrameGovernor`, `paceOf`).
+- Comparer deux versions sur un téléphone : à tour de rôle, même arbre forcé (`?version=5`). Il chauffe, et la seconde mesure perd toujours.
+- `NOISE_GLSL` calcule, `READ_NOISE_GLSL` lit une texture : le second pour toute matière qui couvre l'écran. Leurs motifs diffèrent.

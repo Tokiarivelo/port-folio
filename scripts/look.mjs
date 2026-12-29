@@ -6,7 +6,7 @@
 //   pnpm look --fleurs --version 5       planche des plongées, une par fleur
 //   pnpm look --poster           refait les images fixes public/nuit.webp (arbre grand) et public/aube.webp (avant la noix)
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { inWorker, launch, toWebp } from './browser.mjs';
+import { launch, toWebp, withoutWebgl } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const OUT = 'tests/visual/out';
@@ -29,6 +29,7 @@ const VIEWS = [
   { id: 'bonsai', path: '/?qualite=high&t=12&version=4', width: 1440, height: 900 },
   { id: 'mesure', path: '/?qualite=performance&t=12&mesure', width: 390, height: 844, mobile: true },
   { id: 'sans-webgl', path: '/', width: 1440, height: 900, noWebgl: true },
+  { id: 'sans-webgl-tel', path: '/', width: 390, height: 844, mobile: true, noWebgl: true },
   { id: 'calme', path: '/?qualite=balanced', width: 1440, height: 900, calm: true },
   { id: 'texte', path: '/parcours?qualite=performance&t=12', width: 1280, height: 800 },
 ];
@@ -126,10 +127,7 @@ if (args.includes('--recit') || args.includes('--fleurs')) {
 
 for (const view of views) {
   const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, isMobile: view.mobile, hasTouch: view.mobile, deviceScaleFactor: view.mobile ? 2 : 1, reducedMotion: view.calm ? 'reduce' : 'no-preference' });
-  if (view.noWebgl) {
-    await context.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
-    await inWorker(context, () => { OffscreenCanvas.prototype.getContext = () => null; });
-  }
+  if (view.noWebgl) await withoutWebgl(context);
   const page = await context.newPage();
   const errors = [];
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type()) && !IGNORED.test(message.text())) errors.push(`${message.text().slice(0, 400)} ${message.location().url ?? ""}`); });
@@ -146,6 +144,7 @@ for (const view of views) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   const problems = [
     !ready && !view.noWebgl && 'le décor ne s’affiche pas',
+    view.noWebgl && !(await page.getByText('Décor animé indisponible').isVisible()) && 'rien ne dit que le décor animé est indisponible',
     view.calm && !(await frozen(page)) && 'le décor bouge en mouvement réduit',
     wide && 'défilement horizontal',
     ready && !view.bare && !(await reachable(page)) && 'les commandes du décor sont recouvertes',

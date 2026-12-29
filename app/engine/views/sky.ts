@@ -43,7 +43,7 @@ void main() {
 }`,
     }),
   );
-  dome.renderOrder = -10;
+  dome.renderOrder = 10; // le dernier des opaques : il ne peint que ce que rien ne cache
 
   const stars = new Points(
     starGeometry(seed),

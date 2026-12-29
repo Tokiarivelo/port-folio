@@ -42,6 +42,8 @@ const moves = async (page) => {
   await frames(page); // immobile, il répond aussitôt
   return !before.equals(await page.screenshot());
 };
+/** Sur une machine rapide, on arrive ici avant la fin du fondu de la toile : ce n'est pas le décor qui bouge. */
+const settled = (page) => page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished.catch(() => {}))));
 /** Passe le récit et ouvre les réglages. Petite fenêtre : ces parties comptent la mémoire, pas les pixels. */
 async function settle() {
   const visitor = await arrive(320, 240);
@@ -79,6 +81,7 @@ async function parcours() {
   await page.getByRole('button', { name: 'Réglages' }).click();
   const animated = page.getByLabel('Décor animé');
   await animated.uncheck();
+  await settled(page);
   await frames(page);
   check('« Décor animé » décoché arrête le décor', !(await moves(page)));
   await animated.check();
