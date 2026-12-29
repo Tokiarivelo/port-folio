@@ -22,6 +22,8 @@ const still = ref(false);
 const changing = ref(false);
 /** `?mesure` : la cadence et ce qui la retient, relevées sur l'appareil même. */
 const measuring = ref(false);
+/** Une mesure est en cours : les réglages la fausseraient. */
+const busy = ref(false);
 /** Nom de la fleur sous le curseur, et où l'écrire. */
 const tag = ref<{ id: string; title: string; x: number; y: number } | null>(null);
 const { shown, restore, choose } = useQuality();
@@ -253,14 +255,14 @@ onBeforeUnmount(() => {
       <button type="button" @click="world?.tell('skip')">Passer</button>
       <button type="button" @click="world?.tell(phase === 'paused' ? 'resume' : 'pause')">{{ phase === 'paused' ? 'Reprendre' : 'Pause' }}</button>
     </template>
-    <template v-else-if="state === 'on'">
+    <template v-else-if="state === 'on' && !busy">
       <SceneSettings
         :looks="LOOKS" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId"
         @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')"
       />
     </template>
   </div>
-  <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" />
+  <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" @busy="busy = $event" />
   <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" />
   <p v-if="inviting && phase === 'exploring' && route.path === '/'" class="hint">Choisissez une fleur, elle s’ouvrira</p>
 </template>

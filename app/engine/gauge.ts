@@ -4,16 +4,19 @@ import type { Tier } from './quality';
 export const TARGET_FPS: Readonly<Record<Tier, number>> = { high: 60, balanced: 45, performance: 30 };
 
 export interface Pace {
+  /** Images dessinées par seconde écoulée : la seule valeur qu'une suite d'images groupées puis d'un arrêt ne trompe pas. */
   readonly fps: number;
+  /** Cadence de l'image du milieu : ce qu'on a le plus souvent. */
+  readonly usual: number;
   /** Cadence des images les plus lentes, une sur vingt : ce qu'on ressent comme un à-coup. */
   readonly low: number;
 }
 
-/** La médiane ne se laisse pas tromper par une image isolée ; le vingtième le plus lent, lui, la montre. */
 export function paceOf(deltas: readonly number[]): Pace {
   const sorted = deltas.filter((ms) => ms > 0).sort((a, b) => a - b);
   const at = (share: number): number => 1000 / (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? Infinity);
-  return { fps: at(0.5), low: at(0.95) };
+  const total = sorted.reduce((sum, ms) => sum + ms, 0);
+  return { fps: total ? (1000 * sorted.length) / total : 0, usual: at(0.5), low: at(0.95) };
 }
 
 /** Un écran à 60 Hz donne 59,9 : une cible se juge à 5 % près. */

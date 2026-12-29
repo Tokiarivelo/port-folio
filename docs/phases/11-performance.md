@@ -3,9 +3,9 @@
 **But** : fluide sur de vrais appareils, pas seulement ici. Règle : `.claude/rules/performance.md`.
 
 1. [ ] Mesurer sur un Android de milieu de gamme, un iPhone, un portable à puce Intel et une machine récente ; tableau appareil, palier, images/s, mémoire · 60
-   **Attend les appareils.** L'outil est prêt : ouvrir le site avec `?mesure`, « Mesurer les trois qualités » (30 s environ), « Copier le résultat ».
+   Un premier Android est mesuré (tableau plus bas), `balanced` à refaire. Manquent l'iPhone et les portables. Ouvrir le site avec `?mesure`, « Mesurer les trois qualités » (30 s environ), « Copier le résultat ».
 2. [ ] Trouver la limite (pixels, sommets, processeur) avant de corriger · 60
-   Le même panneau la donne, palier par palier (`gauge.ts`). Attend les appareils.
+   Le même panneau la donne, palier par palier (`gauge.ts`). Sur Mali-G57, `high` est limité par les pixels.
 3. [x] Chargement dans l'ordre : texte, nuit, arbre, fleurs, reste ; la scène vit déjà pendant ce temps
    La graine tombe pendant le téléchargement, l'arbre se greffe ensuite. En 4G lente : texte à 0,3 s, décor vivant à 3,8 s (11,8 s avant), arbre à 10 s. `pnpm visit retard`.
 4. [x] Décodeurs KTX2 et Meshopt servis par le site, chargés seulement s'il le faut · 56
@@ -22,6 +22,20 @@
 - [x] Texte affiché en moins de 1,5 s et réaction en moins de 200 ms sur 4G simulée : 0,3 s et une vingtaine de ms (`pnpm mesure chargement`, 4G lente ; le frein du processeur, ×4, ne touche que la page, pas le worker)
 - [x] Tout le décor sous 5 Mo téléchargés, sous 200 Mo de mémoire vidéo : 1,7 Mo ; 195 Mo au pire (écran dense, `high`), 71 Mo sur téléphone (`pnpm mesure poids video`)
 - [x] Lighthouse mobile à 95 ou plus en performance et accessibilité : 99 et 100, deux passages de suite, sur le site produit servi en local
+
+## Vrais appareils
+
+Android de milieu de gamme, Mali-G57 MC2, Chrome 159, 360 × 679 à densité 3, le 29 décembre 2026. Panneau d'avant : cadence médiane, arbre non noté.
+
+| Palier | Images/s (au pire) | Calcul | Dessiné | Lecture |
+|---|---|---|---|---|
+| `high` | 9 (4) | 6,1 ms | 0,75 Mpx, 76 appels, 463 k triangles | loin des 60, limité par les pixels. Jamais choisi seul au doigt |
+| `balanced` | 60 (9) | 22,0 ms | 0,75 Mpx, 82 appels, 490 k triangles | **à refaire** : 0,75 Mpx et 82 appels sont ceux de `high` ; `balanced` dessine 0,38 Mpx et 48 à 65 appels sur cet écran |
+| `performance` | 60 (12) | 2,5 ms | 0,26 Mpx, 32 appels, 216 k triangles | médiane au-dessus des 30 ; moyenne à refaire |
+
+Suivi sur neuf minutes : 12, 12, 10, 60, 60, 30, 15, 12, 60 images/s, pour 67, 73, 73, 43, 43, 53, 73, 63, 35 objets. Les minutes lentes ont autant d'objets que `high` : la qualité ou l'arbre a sans doute changé en route. **On ne peut rien en dire de la chaleur.**
+
+Le panneau note depuis l'arbre, la qualité et son contenu, la taille dessinée, la moyenne (une médiane de 60 cachait des arrêts), et signale un réglage changé pendant la mesure.
 
 ## Mesuré ici, le 29 décembre 2026 (sans carte graphique)
 
