@@ -52,3 +52,9 @@ export const inWorker = (target, before) => target.route('**/world.worker*.js', 
   const answer = await route.fetch();
   await route.fulfill({ response: answer, headers: { 'content-type': 'text/javascript' }, body: `(${before})();\n${await answer.text()}` });
 });
+
+/** Un navigateur qui ne sait pas ouvrir la 3D, ni dans la page ni dans le worker. */
+export const withoutWebgl = async (context) => {
+  await context.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await inWorker(context, () => { OffscreenCanvas.prototype.getContext = () => null; });
+};

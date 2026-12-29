@@ -1,8 +1,8 @@
 // L'interface se lit et se manie partout : largeurs de téléphone, cibles au doigt, contraste sur les vraies images, clavier, zoom à 200 %.
 //   pnpm access            tout (4 min en rendu logiciel)
-//   pnpm access clavier    une partie : accueil, fiche, parcours, mesure, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
+//   pnpm access clavier    une partie : accueil, fiche, parcours, mesure, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
 // Mouvement réduit : le décor est une image fixe, donc la mesure est la même à chaque passage.
-import { launch } from './browser.mjs';
+import { launch, withoutWebgl } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const SCREENS = [
@@ -29,10 +29,15 @@ const report = (name, problems, detail = '') => {
   for (const problem of [...new Set(problems)].slice(0, 12)) console.log(`        ${problem}`);
 };
 
-async function open(screen, path) {
+async function open(screen, path, flat = false) {
   const context = await browser.newContext({ viewport: { width: screen.width, height: screen.height }, isMobile: !!screen.touch, hasTouch: !!screen.touch, reducedMotion: 'reduce' });
+  if (flat) await withoutWebgl(context);
   const page = await context.newPage();
   await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}qualite=performance`);
+  if (flat) {
+    await page.getByText('Décor animé indisponible').waitFor();
+    return page;
+  }
   await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 60000 });
   if (path.includes('mesure')) await page.locator('.gauge').waitFor();
   await page.evaluate(() => window.__world.record(0)); // le contraste se mesure sur le décor, pas sur l'image d'attente
@@ -125,8 +130,9 @@ async function measure(page) {
   return { problems, worst };
 }
 
-async function screen(one, path) {
-  const page = await open(one, path);
+/** `flat` : sans WebGL, donc sans réglages, avec la ligne qui le dit. */
+async function screen(one, path, flat = false) {
+  const page = await open(one, path, flat);
   const problems = await page.evaluate(layout, !!one.touch);
   if (path === '/') {
     await page.locator('summary').first().click();
@@ -134,13 +140,13 @@ async function screen(one, path) {
   }
   const { problems: pale, worst } = await measure(page);
   problems.push(...pale);
-  if (path === '/') {
+  if (path === '/' && !flat) {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await page.getByRole('button', { name: 'Réglages' }).click();
     await page.waitForTimeout(350);
     problems.push(...await page.evaluate(layout, !!one.touch));
   }
-  report(`${one.id.padEnd(14)} ${path}`, problems, `contraste le plus bas ${worst.ratio.toFixed(1)} : ${worst.text}`);
+  report(`${one.id.padEnd(14)} ${path}${flat ? ' sans 3D' : ''}`, problems, `contraste le plus bas ${worst.ratio.toFixed(1)} : ${worst.text}`);
   await page.context().close();
 }
 
@@ -203,6 +209,7 @@ async function keyboard() {
 
 const jobs = [];
 for (const [part, path] of Object.entries(PAGES)) if (wants(part)) jobs.push(...SCREENS.map((one) => () => screen(one, path)));
+if (wants('sans3d')) jobs.push(...SCREENS.map((one) => () => screen(one, '/', true)));
 if (wants('versions')) for (const version of [1, 2, 3, 4]) jobs.push(async () => {
   const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), `/?version=${version}`);
   const { problems, worst } = await measure(page);
