@@ -1,12 +1,12 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11 (performance) : tout ce qui se mesure sans appareil est fait.** Il reste les vrais téléphones (`docs/phases/11-performance.md`, tâches 1, 2 et 7). La phase 12 (le son) peut commencer sans attendre.
+**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11 (performance) : tout ce qui se mesure sans appareil est fait.** Un premier vrai téléphone est mesuré, en partie à refaire (`docs/phases/11-performance.md`, tâches 1, 2 et 7). La phase 12 (le son) peut commencer sans attendre.
 
 ## État
 
 - **Le moteur tourne dans un worker** (D40). La page parle au décor par `openWorld()` (`app/engine/remote.ts`) ; `world.worker.ts` lui répond. Là où le navigateur ne sait pas faire, le même moteur tourne dans la page ; `?fil=page` force ce cas. Le moteur ne touche plus au DOM : il reçoit un `Viewport`.
 - **Le décor vit pendant le téléchargement** : la graine tombe, le récit s'arrête en douceur à 6,6 s si l'arbre manque, puis l'arbre se greffe (`graft`, `host.ts`). « Passer » ou ouvrir une fleur avant son arrivée mène au bon endroit.
-- **Panneau `?mesure`** (`PerfGauge.vue`, `gauge.ts`) : images/s, ce qui les retient (calcul, pixels, sommets), suivi de dix minutes, résultat à copier. Rien n'est envoyé.
+- **Panneau `?mesure`** (`PerfGauge.vue`, `gauge.ts`) : arbre, qualité et ce qu'elle dessine, images/s en moyenne, ce qui les retient (calcul, pixels, sommets), suivi de dix minutes, résultat à copier. Les réglages se ferment pendant la mesure des trois qualités ; le suivi note tout changement. Rien n'est envoyé.
 - L'arbre existe en cinq versions (`looks.ts`, `?version=1..5`). **Version 5, « Lucioles », par défaut.** 29 fleurs, une par entrée du portfolio.
 - Croissance de 20 s, une seule plante du bourgeon à l'arbre ; tout est fonction du temps (`sceneAt`), ce qui servira à la vue cinématographique demandée pour plus tard.
 
@@ -39,14 +39,14 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Suite
 
-1. **Mesurer sur de vrais appareils** : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat dans la phase 11. Puis « Suivre 10 minutes » sur un téléphone. Corriger ce que le panneau désigne, pas autre chose.
+1. **Refaire la mesure sur le même Android** avec le nouveau panneau : `?mesure`, « Mesurer les trois qualités », puis « Suivre 10 minutes » en `balanced` sans toucher aux réglages. Ensuite un iPhone. Résultats dans la phase 11. Corriger ce que le panneau désigne, pas autre chose.
 2. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
 ## En attente
 
-- **Jamais essayé sur un vrai téléphone**, ni sur une vraie carte graphique, ni dans Firefox ou Safari. À regarder d'abord dans Safari : le worker (17 et plus), et le retour dans la page avant.
+- Un seul vrai téléphone essayé (Android, Mali-G57, Chrome). Ni iPhone, ni ordinateur avec carte graphique, ni Firefox, ni Safari. À regarder d'abord dans Safari : le worker (17 et plus), et le retour dans la page avant.
 - Un passage avec un vrai lecteur d'écran (`docs/accessibilite.md`).
 - `references/interface/` et `references/environnement/` ne sont pas dans le dépôt : ni la fiche ni les ruines n'ont été comparées à ces modèles.
 - Vers 2 s du récit, le sol tout près de la caméra montre des taches très sombres. Le texte les couvre sur téléphone.
 - Choix de la version à garder par défaut, et relecture du contenu (`app/data/portfolio.ts`).
-- **Tout envoi sur `main` met le site en ligne** par Vercel. Le travail de la phase 11 est sur la branche `claude/dreamy-babbage-wfcl3v`, pas sur `main`.
+- **Tout envoi sur `main` met le site en ligne** par Vercel. La phase 11 y est (demande de fusion 5) ; le panneau de mesure détaillé est sur la branche `claude/dreamy-babbage-wfcl3v`.

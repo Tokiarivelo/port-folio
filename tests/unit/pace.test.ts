@@ -4,12 +4,17 @@ import { spread } from '../../app/engine/pace';
 import { FrameGovernor, pixelRatioFor, TIER_SETTINGS } from '../../app/engine/quality';
 
 describe('mesure sur appareil', () => {
-  it('une image isolée ne change pas la cadence, une sur dix se voit dans les basses', () => {
+  it('la moyenne compte les arrêts, la cadence habituelle les ignore, les basses les montrent', () => {
     const steady = Array<number>(99).fill(1000 / 60);
-    expect(paceOf([...steady, 400]).fps).toBeCloseTo(60);
+    expect(paceOf(steady).fps).toBeCloseTo(60);
+    expect(paceOf([...steady, 400]).usual).toBeCloseTo(60);
+    // Relevé sur un vrai téléphone : 60 au milieu, 9 au pire. La moyenne dit que ce n'est pas fluide.
+    const bursts = Array.from({ length: 90 }, (_, i) => (i % 9 ? 1000 / 60 : 1000 / 9));
+    expect(paceOf(bursts).usual).toBeCloseTo(60);
+    expect(paceOf(bursts).fps).toBeLessThan(40);
     expect(paceOf([...steady, 400]).low).toBeCloseTo(60);
     expect(paceOf(steady.map((ms, i) => (i % 10 ? ms : 50))).low).toBeCloseTo(20);
-    expect(paceOf([])).toEqual({ fps: 0, low: 0 });
+    expect(paceOf([])).toEqual({ fps: 0, usual: 0, low: 0 });
   });
 
   it('dit ce qui retient les images', () => {

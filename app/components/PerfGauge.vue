@@ -1,58 +1,103 @@
 <script setup lang="ts">
 import { bottleneck, holds, paceOf, TARGET_FPS, type Bottleneck, type Pace } from '~/engine/gauge';
 import type { World, WorldStats } from '~/engine/host';
-import { TIERS, type Tier } from '~/engine/quality';
+import { lookOf } from '~/engine/looks';
+import { TIER_SETTINGS, TIERS, type Tier } from '~/engine/quality';
 
 /**
  * Mesure du décor sur l'appareil même, ouverte par `?mesure` : aucune émulation ne remplace un vrai téléphone.
  * Rien n'est envoyé : le visiteur copie le résultat s'il le veut.
  */
 const { world, still } = defineProps<{ world: World; still: boolean }>();
+/** Pendant la mesure des trois qualités, les réglages se ferment : un changement mélangerait deux qualités sur une ligne. */
+const emit = defineEmits<{ busy: [on: boolean] }>();
 
 const NAMES: Record<Tier, string> = { high: 'Haute', balanced: 'Équilibrée', performance: 'Légère' };
 const LIMITED: Record<Bottleneck, string> = { calcul: 'le calcul', pixels: 'les pixels', sommets: 'les sommets et les appels de dessin' };
 const LONG_MINUTES = 10;
 
-interface Row extends Pace { readonly tier: Tier; readonly stats: WorldStats; readonly limit: Bottleneck | null }
+interface Row extends Pace {
+  readonly stats: WorldStats;
+  /** Cadence avec quatre fois moins de pixels, essayée seulement sous la cible. */
+  readonly quarter: number | null;
+  readonly limit: Bottleneck | null;
+  readonly mixed: boolean;
+}
+interface Minute extends Pace {
+  /** Chaque réglage vu pendant la minute, dans l'ordre. Un seul, sauf si quelqu'un l'a changé. */
+  readonly settings: readonly string[];
+  readonly objects: number;
+}
 
 const live = ref<{ fps: number; stats: WorldStats } | null>(null);
+/** Les mesures des versions déjà essayées restent : on les compare en changeant d'arbre dans les réglages. */
 const rows = ref<Row[]>([]);
 /** Une ligne par minute ouverte : la cadence qui baisse trahit un téléphone qui chauffe, les objets qui s'ajoutent une fuite. */
-const minutes = ref<{ fps: number; objects: number }[]>([]);
+const minutes = ref<Minute[]>([]);
 const doing = ref<string | null>(null);
 const copied = ref(false);
 const text = useTemplateRef('text');
+let seen = new Set<string>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let gone = false;
 
 const number = (value: number, digits = 0): string => value.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const tree = ({ look }: WorldStats): string => lookOf(look).label;
+const quality = ({ tier, scale }: WorldStats): string => `qualité ${NAMES[tier].toLowerCase()}${scale < 1 ? ` à ${number(scale * 100)} % de sa finesse` : ''}`;
+const size = ({ width, height }: WorldStats): string => `${width} × ${height} pixels dessinés (${number((width * height) / 1e6, 2)} Mpx)`;
+const pace = ({ fps, usual, low }: Pace): string => `${number(fps)} images/s en moyenne (${number(usual)} le plus souvent, ${number(low)} au pire)`;
+
+/** Ce que cette qualité dessine, en clair. */
+function content(tier: Tier): string {
+  const { mirror, bloom, shadow, treeDetail, waveOctaves, grass, fireflies, mist, rays, caustics } = TIER_SETTINGS[tier];
+  return [
+    mirror ? `reflet de l’arbre à ${number(mirror * 100)} %` : 'reflet du ciel seul',
+    shadow ? `ombre ${shadow}` : 'sans ombre',
+    bloom ? 'image HDR avec halos' : 'image directe',
+    treeDetail ? 'arbre complet' : 'arbre allégé',
+    `${waveOctaves} tailles de vagues`, `herbe ${number(grass)} au plus`, `${fireflies} lucioles`, `${mist} nappes de brume`, `${rays} rayons`,
+    caustics ? 'lumière sous l’eau' : 'sans lumière sous l’eau',
+  ].join(', ');
+}
+
+function read(): void {
+  const stats = world.stats();
+  seen.add(`${tree(stats)}, ${quality(stats)}`);
+  live.value = { fps: stats.frameMs ? 1000 / stats.frameMs : 0, stats };
+}
+
 /** La cadence pendant `ms`, une fois passées les images de l'installation. */
 async function collect(ms: number): Promise<Pace> {
   await world.record(1200);
+  seen = new Set();
   return paceOf(await world.record(ms));
 }
 
 async function measure(): Promise<void> {
-  rows.value = [];
   copied.value = false;
+  emit('busy', true);
   world.setStill(false); // immobile, il ne dessine rien à compter
-  const { tier: before, scale } = world.stats();
+  const { tier: before, scale, look } = world.stats();
+  rows.value = rows.value.filter((row) => row.stats.look !== look);
   for (const tier of [...TIERS].reverse()) {
     if (gone) return;
     doing.value = `Qualité ${NAMES[tier].toLowerCase()}…`;
     await world.setTier(tier);
-    const pace = await collect(5000);
+    const found = await collect(5000);
+    read();
     const stats = world.stats();
-    let limit: Bottleneck | null = null;
-    if (!holds(tier, pace.fps) && !gone) {
+    const mixed = seen.size > 1 || stats.tier !== tier;
+    let quarter: number | null = null;
+    if (!holds(tier, found.fps) && !gone) {
       doing.value = `Qualité ${NAMES[tier].toLowerCase()}, quatre fois moins de pixels…`;
       await world.setTier(tier, 0.5);
-      limit = bottleneck(pace.fps, (await collect(2500)).fps, stats.workMs);
+      quarter = (await collect(2500)).fps;
     }
-    rows.value.push({ tier, ...pace, stats, limit });
+    rows.value.push({ ...found, stats, quarter, limit: quarter === null ? null : bottleneck(found.fps, quarter, stats.workMs), mixed });
   }
   if (!gone) await world.setTier(before, scale);
   world.setStill(still);
+  emit('busy', false);
   doing.value = null;
 }
 
@@ -63,28 +108,47 @@ async function endure(): Promise<void> {
   // Sans cela, le téléphone éteint son écran avant la fin.
   const lock = await navigator.wakeLock?.request('screen').catch(() => null);
   for (let minute = 1; minute <= LONG_MINUTES && !gone; minute += 1) {
-    doing.value = `Minute ${minute} sur ${LONG_MINUTES}…`;
-    const { fps } = paceOf(await world.record(60_000));
+    doing.value = `Minute ${minute} sur ${LONG_MINUTES}. Gardez la même qualité et le même arbre pour voir s’il chauffe.`;
+    seen = new Set();
+    read();
+    const found = paceOf(await world.record(60_000));
+    read();
     const { textures, geometries } = world.stats();
-    minutes.value.push({ fps, objects: textures + geometries });
+    minutes.value.push({ ...found, settings: [...seen], objects: textures + geometries });
   }
   await lock?.release();
   world.setStill(still);
   doing.value = null;
 }
 
-const verdict = ({ tier, fps, limit }: Row): string => (limit ? `sous la cible de ${TARGET_FPS[tier]}, limité par ${LIMITED[limit]}` : holds(tier, fps) ? 'cible tenue' : `sous la cible de ${TARGET_FPS[tier]}`);
+function verdict({ stats, fps, limit, quarter, mixed }: Row): string {
+  if (mixed) return 'À REFAIRE : un réglage a changé pendant la mesure';
+  if (holds(stats.tier, fps)) return `cible de ${TARGET_FPS[stats.tier]} tenue`;
+  return `sous la cible de ${TARGET_FPS[stats.tier]}, limité par ${LIMITED[limit!]} (${number(quarter!)} images/s avec quatre fois moins de pixels)`;
+}
 
 const report = computed(() => {
   if (!live.value || (!rows.value.length && !minutes.value.length)) return '';
-  return [
-    `Mesure du ${new Date().toLocaleDateString('fr-FR')}`,
+  const { stats } = live.value;
+  const { deviceMemory } = navigator as { deviceMemory?: number };
+  const lines = [
+    `Mesure du ${new Date().toLocaleString('fr-FR')}`,
     `Navigateur : ${navigator.userAgent}`,
-    `Carte graphique : ${live.value.stats.card}`,
+    `Carte graphique : ${stats.card}`,
+    `Appareil : ${navigator.hardwareConcurrency} cœurs${deviceMemory ? `, ${deviceMemory} Go de mémoire ou plus` : ''}, moteur ${stats.apart ? 'dans un worker' : 'dans la page'}`,
     `Écran : ${innerWidth} × ${innerHeight}, densité ${number(devicePixelRatio, 2)}`,
-    ...rows.value.map((row) => `${NAMES[row.tier]} : ${number(row.fps)} images/s (${number(row.low)} au pire), calcul ${number(row.stats.workMs, 1)} ms, ${number(row.stats.pixels / 1e6, 2)} Mpx, ${row.stats.calls} appels, ${number(row.stats.triangles / 1000)} k triangles, ${verdict(row)}`),
-    ...minutes.value.map(({ fps, objects }, i) => `Minute ${i + 1} : ${number(fps)} images/s, ${objects} objets en mémoire vidéo`),
-  ].join('\n');
+  ];
+  rows.value.forEach((row, i) => {
+    if (row.stats.look !== rows.value[i - 1]?.stats.look) lines.push('', `Arbre : ${tree(row.stats)}`);
+    lines.push(
+      `${NAMES[row.stats.tier]} : ${pace(row)}, ${verdict(row)}`,
+      `  ${size(row.stats)}, ${row.stats.calls} appels, ${number(row.stats.triangles / 1000)} k triangles, calcul ${number(row.stats.workMs, 1)} ms par image`,
+      `  ${content(row.stats.tier)}`,
+    );
+  });
+  if (minutes.value.length) lines.push('', 'Suivi dans la durée');
+  minutes.value.forEach((minute, i) => lines.push(`Minute ${i + 1} : ${pace(minute)}, ${minute.objects} objets en mémoire vidéo, ${minute.settings.length > 1 ? `réglage changé : ${minute.settings.join(' → ')}` : minute.settings[0]}`));
+  return lines.join('\n');
 });
 
 async function copy(): Promise<void> {
@@ -95,11 +159,6 @@ async function copy(): Promise<void> {
     text.value?.select(); // le presse-papiers est refusé hors HTTPS : le texte est prêt à être copié à la main
   }
 }
-
-const read = (): void => {
-  const stats = world.stats();
-  live.value = { fps: stats.frameMs ? 1000 / stats.frameMs : 0, stats };
-};
 
 onMounted(() => {
   read();
@@ -115,9 +174,10 @@ onBeforeUnmount(() => {
 <template>
   <details v-if="live" class="gauge paper" open>
     <summary>{{ number(live.fps) }} images/s</summary>
+    <p><strong>{{ tree(live.stats) }}</strong>, {{ quality(live.stats) }}</p>
     <p>
-      Qualité {{ NAMES[live.stats.tier].toLowerCase() }}, {{ number(live.stats.pixels / 1e6, 2) }} million de pixels,
-      {{ live.stats.calls }} appels, {{ number(live.stats.triangles / 1000) }} k triangles, calcul {{ number(live.stats.workMs, 1) }}&nbsp;ms.
+      {{ size(live.stats) }}, {{ live.stats.calls }} appels, {{ number(live.stats.triangles / 1000) }} k triangles,
+      calcul {{ number(live.stats.workMs, 1) }}&nbsp;ms.
     </p>
     <p role="status">{{ doing ?? '' }}</p>
     <div class="actions">
@@ -125,7 +185,7 @@ onBeforeUnmount(() => {
       <button type="button" :disabled="doing !== null" @click="endure">Suivre {{ LONG_MINUTES }} minutes</button>
       <button v-if="report" type="button" @click="copy">{{ copied ? 'Copié' : 'Copier le résultat' }}</button>
     </div>
-    <textarea v-if="report" ref="text" :value="report" readonly rows="6" aria-label="Résultat de la mesure" />
+    <textarea v-if="report" ref="text" :value="report" readonly rows="8" aria-label="Résultat de la mesure" />
   </details>
 </template>
 

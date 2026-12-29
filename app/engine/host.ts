@@ -72,9 +72,14 @@ export interface WorldStats {
   readonly frameMs: number;
   /** Part de cette durée passée dans notre calcul ; le reste attend la carte graphique ou l'écran. */
   readonly workMs: number;
-  /** Pixels réellement dessinés, et la carte qui les dessine. */
-  readonly pixels: number;
+  /** Version de l'arbre à l'écran. */
+  readonly look: LookId;
+  /** Taille réellement dessinée, et la carte qui la dessine. */
+  readonly width: number;
+  readonly height: number;
   readonly card: string;
+  /** Le moteur tourne hors du fil de la page. */
+  readonly apart: boolean;
 }
 
 export interface World {
@@ -865,8 +870,11 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       textures: renderer.info.memory.textures,
       frameMs,
       workMs,
-      pixels: canvas.width * canvas.height,
+      look: look.id as LookId,
+      width: canvas.width,
+      height: canvas.height,
       card,
+      apart: typeof document === 'undefined',
     }),
     dispose: () => {
       disposed = true;
