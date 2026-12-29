@@ -19,6 +19,8 @@ export interface Grade {
 
 /** Valeur linéaire qui ne bouge pas : le feuillage éclairé. */
 const PIVOT = 0.10;
+/** Part du pivot sous laquelle la pente n'assombrit plus : sans ce pied, les ombres d'une nuit déjà sombre tombaient au noir. */
+const TOE = 0.12;
 
 const vec = (color: readonly number[]): string => `vec${color.length}(${color.map((x) => x.toFixed(3)).join(', ')})`;
 
@@ -27,7 +29,7 @@ vec3 CustomToneMapping( vec3 color ) {
   const vec3 WEIGHT = vec3( 0.2126, 0.7152, 0.0722 );
   float value = max( dot( color, WEIGHT ), 1e-5 ), bright = value / ( value + ${PIVOT.toFixed(3)} );
   // Au-delà du pivot, la pente s'éteint : la lune et les braises gardent leur éclat, le bloom son seuil.
-  color *= pow( min( value / ${PIVOT.toFixed(3)}, 1.0 + 0.6 * bright ), ${(contrast - 1).toFixed(3)} );
+  color *= pow( clamp( value / ${PIVOT.toFixed(3)}, ${TOE.toFixed(3)}, 1.0 + 0.6 * bright ), ${(contrast - 1).toFixed(3)} );
   color *= mix( ${vec(shadows)}, ${vec(lights)}, bright );
   color = max( mix( vec3( dot( color, WEIGHT ) ), color, mix( ${saturation[0].toFixed(3)}, ${saturation[1].toFixed(3)}, bright ) ), 0.0 );
   color = NeutralToneMapping( color );

@@ -3,7 +3,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry,
   PointLight, Points, ShaderMaterial, Vector3, Vector4, type Material,
 } from 'three';
-import { ADDITIVE_OUTPUT_GLSL, CALM, MOON_DIR, NOISE_GLSL } from '../air';
+import { ADDITIVE_OUTPUT_GLSL, CALM, MOON_DIR, NOISE, READ_NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { stream, uniform } from '../prng';
 import { SEED_AT } from './seed';
@@ -241,9 +241,9 @@ export function createMist(count: number, lake: number): MistView {
   const sheets = (strength: string): ShaderMaterial => new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { uTime: time, uGrowth: growth, uLake: { value: lake }, uCalm: CALM },
+    uniforms: { uNoise: NOISE, uTime: time, uGrowth: growth, uLake: { value: lake }, uCalm: CALM },
     vertexShader: 'uniform float uGrowth, uLake; varying vec2 vAt; varying vec3 vWorld; void main() { vAt = uv; vec4 at = modelMatrix * vec4(position, 1.0); at.y = uLake + (at.y - uLake) * mix(0.55, 1.0, uGrowth); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }',
-    fragmentShader: `${NOISE_GLSL} uniform float uTime, uGrowth, uLake, uCalm; varying vec2 vAt; varying vec3 vWorld;
+    fragmentShader: `${READ_NOISE_GLSL} uniform float uTime, uGrowth, uLake, uCalm; varying vec2 vAt; varying vec3 vWorld;
 void main() {
   float edge = smoothstep(0.0, 0.32, vAt.x) * smoothstep(1.0, 0.68, vAt.x) * smoothstep(0.0, 0.22, vAt.y) * smoothstep(1.0, 0.25, vAt.y) * smoothstep(0.0, 0.7, vWorld.y - uLake);
   float body = wtFbm(vec2(vWorld.x * 0.055 + uTime * 0.035, vWorld.y * 0.42 + vWorld.z)) * wtFbm(vec2(vWorld.x * 0.13 - uTime * 0.02, vWorld.y * 0.7 - vWorld.z));

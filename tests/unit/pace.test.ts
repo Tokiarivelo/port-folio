@@ -59,9 +59,10 @@ describe('travail étalé', () => {
 
   it('après une pause voulue, le gouverneur oublie les images d’avant', () => {
     const governor = new FrameGovernor();
-    for (let i = 0; i < 40; i += 1) governor.frame(80);
+    for (let i = 0; i < 20; i += 1) governor.frame(80, 'balanced');
     governor.reset();
-    const verdicts = Array.from({ length: 45 }, () => governor.frame(16));
-    expect(verdicts.at(-1)).toBe('keep');
+    const verdicts = Array.from({ length: 140 }, () => governor.frame(16, 'balanced'));
+    expect(verdicts).toContain('keep');
+    expect(verdicts).not.toContain('lower');
   });
 });

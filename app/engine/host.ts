@@ -6,7 +6,7 @@ import {
   Color, CustomToneMapping, DepthTexture, DirectionalLight, LessEqualCompare, LinearFilter, Object3D, PCFShadowMap, PerspectiveCamera, PMREMGenerator, RedFormat, Scene, SRGBColorSpace,
   UnsignedIntType, Vector3, WebGLRenderer, WebGLRenderTarget, type Layers,
 } from 'three';
-import { bakeSky, CALM, loadClouds, MOOD, MOON_DIR } from './air';
+import { AMBIENT, bakeSky, CALM, loadClouds, MOOD, MOON_DIR, SKYLIGHT } from './air';
 import { bakeBark, loadBark } from './bark';
 import { AXIS, besideText, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
 import { WORLD_SEED } from './island';
@@ -134,6 +134,13 @@ const AMBIENT_SIZE = 256;
 /** Part de chaque étape dans le chargement : les fichiers, l'arbre surtout, puis le montage et les shaders. */
 const SHARE = { sky: 0.06, bark: 0.04, tree: 0.62, scene: 0.10 } as const;
 
+/**
+ * Images confiées à la carte sans attendre la première. Sans borne, une machine lente en empile dix, puis se fige une seconde entière ;
+ * passé `PATIENCE_MS`, on dessine quand même.
+ */
+const QUEUE = 3;
+const PATIENCE_MS = 2000;
+
 /** Ce que voit la caméra du reflet (views/water.ts). */
 const MIRROR_LAYERS = new Object3D().layers;
 MIRROR_LAYERS.enable(MIRROR_ONLY);
@@ -161,7 +168,10 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   // que si le reste de la machine permet ce palier.
   const first = options.tier ?? tierForDevice({ ...device, renderer: tierForDevice({ ...device, renderer: '' }) === 'high' ? cardName() : '' });
   const sharpScreen = first !== 'high';
-  const renderer = new WebGLRenderer({ canvas, antialias: sharpScreen, powerPreference: 'high-performance', stencil: false });
+  // Toile opaque : le décor couvre tout. Transparente, elle laissait l'image d'attente percer au bord des feuilles, et le navigateur mélangeait les deux.
+  const wanted = { alpha: false, antialias: sharpScreen, powerPreference: 'high-performance', stencil: false } as const;
+  const renderer = new WebGLRenderer({ canvas, context: (canvas.getContext('webgl2', wanted) as WebGL2RenderingContext | null) ?? undefined, ...wanted });
+  const gl = renderer.getContext() as WebGL2RenderingContext;
   renderer.outputColorSpace = SRGBColorSpace;
   loadFilm(INK_AND_GOLD);
   renderer.toneMapping = CustomToneMapping;
@@ -205,7 +215,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   renderer.shadowMap.autoUpdate = false;
   scene.add(moonlight, moonlight.target);
 
-  const card = nameOf(renderer.getContext());
+  const card = nameOf(gl);
   let load: Load = { tier: options.tier ?? tierForDevice({ ...device, renderer: card }), scale: 1 };
   let locked = options.tier !== null;
   let still = options.still;
@@ -233,6 +243,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let grafting = false;
 
   const governor = new FrameGovernor();
+  /** Un jalon par image confiée à la carte graphique et pas encore finie. */
+  const sent: WebGLSync[] = [];
   const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
   /** Heure du monde, en secondes. Elle n'avance que lorsqu'une image bouge : figer puis reprendre repart du même instant. */
   let clock = options.at ?? (still ? STILL_AT : 0);
@@ -263,14 +275,27 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   /** Allure du récit : elle tombe à 0 en douceur quand il faut attendre l'arbre. */
   let pace = 1;
 
-  function resize(): void {
-    fitted = page;
+  /** La toile n'a pas encore la taille voulue. */
+  let unsized = false;
+
+  /**
+   * Changer la taille d'une toile l'efface. On ne le fait donc qu'au moment de dessiner dedans : fait plus tôt, l'écran devenait noir à chaque
+   * changement de qualité, le temps que l'image suivante arrive.
+   */
+  function fit(): void {
+    unsized = false;
     const { width, height } = page;
     const ratio = pixelRatioFor(load, width, height, page.ratio);
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(width, height, false);
+    renderer.setDrawingBufferSize(width, height, ratio);
     post?.composer.setPixelRatio(ratio);
     post?.composer.setSize(width, height);
+    water?.resize(width, height);
+  }
+
+  function resize(): void {
+    fitted = page;
+    unsized = true;
+    const { width, height } = page;
     camera.aspect = width / height;
     camera.fov = camera.aspect < 0.9 ? 50 : 38;
     framed = -1;
@@ -278,7 +303,6 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     rig.orbit(0, 0, wanted / reach);
     if (!focused) rig.settle();
     reach = wanted;
-    water?.resize(width, height);
     grown?.undergrowth.frame(wanted, !besideText(width, height));
   }
 
@@ -396,6 +420,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   }
 
   function draw(time: number): void {
+    if (unsized) fit();
     place(time);
     grown?.tree?.clear(camera.position, gazed, near);
     for (const view of views) view.update?.(time);
@@ -406,8 +431,15 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     options.onFrame?.();
   }
 
+  /** Une image de trop en attente ? Celles que la carte a finies sortent de la file. Contexte perdu : `null`, donc la file se vide. */
+  function behind(): boolean {
+    while (sent[0] && gl.getSyncParameter(sent[0], gl.SYNC_STATUS) !== gl.UNSIGNALED) gl.deleteSync(sent.shift()!);
+    return sent.length >= QUEUE;
+  }
+
   function tick(now: number): void {
     raf = requestAnimationFrame(tick);
+    if (behind() && now - last < PATIENCE_MS) return;
     const began = performance.now();
     const delta = now - last;
     last = now;
@@ -433,6 +465,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       if (lure.now < 0.05 && !lure.to) attend();
     }
     draw(clock);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (sync) sent.push(sync);
     workMs += (performance.now() - began - workMs) * 0.08;
     if (delta < 500) frameMs += (delta - frameMs) * 0.08;
     recording?.deltas.push(delta);
@@ -440,7 +474,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       recording.done(recording.deltas);
       recording = null;
     }
-    if (!locked && !grafting && options.at === undefined && governor.frame(delta) === 'lower') {
+    if (!locked && !grafting && options.at === undefined && governor.frame(delta, load.tier) === 'lower') {
       const next = lighter(load);
       if (next) void apply(next);
       else locked = true;
@@ -574,7 +608,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     lake = LAKE.value = look.lake ?? 0;
     CAUSTICS.value = settings.caustics ? 1 : 0;
     moonlight.color.copy(new Color(0xa9c8e8)).lerp(new Color(0xffe2c4), look.mood * 0.55);
-    moonlight.intensity = look.calm ? 1.5 : 2.7;
+    moonlight.intensity = look.calm ? 1.9 : 2.7;
     moonlight.castShadow = settings.shadow > 0; // même sans arbre encore : l'allumer plus tard recompilerait le sol
     renderer.shadowMap.enabled = moonlight.castShadow;
     moonlight.shadow.map?.depthTexture?.dispose();
@@ -593,8 +627,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     environment = pmrem.fromCubemap(ambient.texture);
     pmrem.dispose();
     ambient.dispose();
-    scene.environment = environment.texture;
-    scene.environmentIntensity = 2.6;
+    scene.environment = SKYLIGHT.value = environment.texture;
+    scene.environmentIntensity = AMBIENT.value.x;
+    AMBIENT.value.y = environment.texture.mipmaps!.length - 1;
 
     /** Une vue faite est aussitôt rangée : si ce chantier est dépassé, le suivant la libère. */
     const put = <T extends View>(view: T): T => { views.push(view); return view; };

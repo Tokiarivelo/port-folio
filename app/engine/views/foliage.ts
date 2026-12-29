@@ -5,9 +5,9 @@
  */
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter, Matrix4,
-  MeshDepthMaterial, MeshStandardMaterial, Quaternion, RGBADepthPacking, SRGBColorSpace, Vector3, type Material,
+  MeshDepthMaterial, Quaternion, RGBADepthPacking, ShaderMaterial, SRGBColorSpace, UniformsLib, UniformsUtils, Vector3, type IUniform, type Material, type Texture,
 } from 'three';
-import { MOON_DIR } from '../air';
+import { AMBIENT, MOON_DIR, SKYLIGHT } from '../air';
 import { WORLD_SEED } from '../island';
 import { BONE_GLSL, LIFE_GLSL, SIGHT_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { Look } from '../looks';
@@ -351,6 +351,8 @@ function twigGeometry(rng: Rng, cards: number): BufferGeometry {
   return geometry;
 }
 
+const DISC_GLSL = '#define WT_DISC\nattribute vec4 tip; ';
+
 const PLACE_GLSL = /* glsl */ `
 #include <project_vertex>
 #ifdef USE_INSTANCING
@@ -371,26 +373,37 @@ const PLACE_GLSL = /* glsl */ `
   wtStem = normalize(vec3(wtStem.xy + 1e-4, wtStem.z * 0.38));
   vec3 wtSide = normalize(cross(wtStem, vec3(0.35 * sin(hang * 91.0), 0.35 * cos(hang * 57.0), 1.0)));
   vec2 wtCorner = vec2(gl_VertexID % 2, (gl_VertexID / 2) % 2); // quatre sommets par feuille, dans l'ordre
-  float wtSize = tip.w * length(instanceMatrix[0].xyz) * wtOut * (hang > 2.99 ? wtSight(wtFoot, 1.8, 2.4) : wtSight(wtAt.xyz, 0.95, 1.30));
+  // Au dos de la grappe, une feuille est cachée par celles de devant : elle se replie avant d'être peinte pour rien.
+  float wtShown = hang > 2.99 ? 1.0 : smoothstep(-0.62, -0.34, dot(normalize(mat3(instanceMatrix) * position), normalize(cameraPosition - wtFoot)));
+  float wtSize = wtShown * tip.w * length(instanceMatrix[0].xyz) * wtOut * (hang > 2.99 ? wtSight(wtFoot, 1.8, 2.4) : wtSight(wtAt.xyz, 0.95, 1.30));
   mvPosition.xyz += (wtStem * wtCorner.y + wtSide * (wtCorner.x - 0.5)) * wtSize;
 #endif
   gl_Position = projectionMatrix * mvPosition;
 #endif`;
 
-export function createFoliage(model: TreeModel, tier: TierSettings, look: Look, life: LifeUniforms & BoneUniforms, sight: SightUniforms): { object: Group; carried: readonly Carried[]; dispose(): void } {
-  const atlas = drawAtlas(look.leaf);
-  const soft = look.leaf !== 'rameau';
+/**
+ * La feuille s'éclaire à ses sommets, pas à ses pixels. De loin elle en couvre quatre, et la couronne en empile une vingtaine l'une sur l'autre :
+ * un éclairage complet par pixel prenait les deux tiers de l'image sur un téléphone. La normale est celle du nuage, elle varie trop lentement
+ * pour que l'œil voie la différence.
+ */
+function leafMaterial(atlas: Texture, look: Look, uniforms: Record<string, IUniform>): ShaderMaterial {
   const disc = look.leaf === 'ronde';
-  const own = disc ? '#define WT_DISC\nattribute vec4 tip; ' : '';
-  const material = new MeshStandardMaterial({ map: atlas, roughness: 0.62, side: DoubleSide, alphaTest: 0.5, envMapIntensity: 0.62 });
-  material.alphaToCoverage = tier.leafCoverage;
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, life, sight, { uMoon: { value: MOON_DIR }, uRamp: { value: look.ramp.map((c) => new Vector3(...c)) }, uGlow: { value: (look.glow ?? [[0, 0, 0], [0, 0, 0]]).map((c) => new Vector3(...c)) } });
-    shader.vertexShader = `${own}${LIFE_GLSL}${BONE_GLSL}${SIGHT_GLSL}attribute vec4 look; attribute float warm, hang; varying float vWarm; varying vec4 vLeaf; varying vec3 vWorld; varying float vOwn;\n${shader.vertexShader}`
-      .replace('#include <project_vertex>', `${PLACE_GLSL}
-  vLeaf = vec4(look.xyz, clamp(length(position) * ${soft ? '1.45' : '2.0'}, 0.0, 1.0)); vWorld = (modelMatrix * wtAt).xyz; vWarm = warm; vOwn = hang;`);
-    shader.fragmentShader = `uniform vec3 uMoon; uniform float uGrowth; varying vec4 vLeaf; varying vec3 vWorld; varying float vWarm, vOwn;
-uniform vec3 uRamp[5]; uniform vec3 uGlow[2]; uniform float uTime;
+  const soft = look.leaf !== 'rameau';
+  /** La teinte suit la clarté de la feuille : deux couleurs, mélangées au pixel. */
+  const shaded = soft && !disc;
+  const calm = look.calm ?? false;
+  const varyings = `varying highp vec2 vAtlas; varying vec3 vTint, vFill${shaded ? ', vBright' : ''}${look.glow ? ', vUnder, vTip' : ''};`;
+  const vertexShader = /* glsl */ `
+#include <common>
+${disc ? DISC_GLSL : ''}${LIFE_GLSL}${BONE_GLSL}${SIGHT_GLSL}
+attribute vec4 look; attribute float warm, hang;
+uniform vec3 uMoon, uRamp[5], uGlow[2]; uniform samplerCube uSkylight; uniform vec2 uAmbient;
+struct DirectionalLight { vec3 direction, color; }; uniform DirectionalLight directionalLights[NUM_DIR_LIGHTS];
+struct PointLight { vec3 position, color; float distance, decay; }; uniform PointLight pointLights[NUM_POINT_LIGHTS];
+#ifdef USE_SHADOWMAP
+uniform sampler2DShadow directionalShadowMap[1]; uniform mat4 directionalShadowMatrix[1]; uniform bool receiveShadow;
+#endif
+${varyings}
 /** La couleur d'un nuage de la couronne, le long de la rampe de la version. */
 vec3 wtBloom(float t) {
   vec3 c = mix(uRamp[0], uRamp[1], smoothstep(0.0, 0.28, t));
@@ -398,42 +411,90 @@ vec3 wtBloom(float t) {
   c = mix(c, uRamp[3], smoothstep(0.52, 0.78, t));
   return mix(c, uRamp[4], smoothstep(0.78, 1.0, t));
 }
-${shader.fragmentShader}`
-      // Les mipmaps rongent l'opacité : sans correction, la couronne s'éclaircit en s'éloignant.
-      .replace('#include <alphatest_fragment>', `
-vec2 wtTexel = fwidth(vMapUv) * ${ATLAS.toFixed(1)};
-diffuseColor.a *= 1.0 + 0.28 * max(0.0, log2(max(wtTexel.x, wtTexel.y)));
-#include <alphatest_fragment>`)
-      .replace('#include <color_fragment>', `
-vec3 wtTone = wtBloom(clamp(vLeaf.z${soft ? ' + 0.20 * (vLeaf.w - 0.6) + 0.16 * (diffuseColor.r - 0.45)' : ''}, 0.0, 1.0));
-float wtDeep = smoothstep(0.35, 1.0, mix(1.0, vLeaf.y, smoothstep(0.15, 0.7, uGrowth))); // le cœur des nuages reste sombre : c'est lui qui donne le volume
-diffuseColor.rgb *= wtTone * 1.5 * mix(0.16, 1.0, wtDeep) * mix(0.35, 1.0, vLeaf.w);${disc ? `
-// Chaque feuille a son ton : quelques-unes nettement plus claires ou plus mauves que leurs voisines. Les brindilles sont de cuivre.
-float wtOwn = fract(vOwn), wtBrown = step(3.0, vOwn), wtInk = texture2D(map, vMapUv).g;
-vec3 wtDisc = wtBloom(clamp(vLeaf.z + 0.34 * (wtOwn - 0.5), 0.0, 1.0)) * (0.60 + 0.80 * fract(wtOwn * 7.3)) * wtInk * 2.0 * mix(0.30, 1.0, wtDeep) * mix(0.40, 1.0, vLeaf.w);
-diffuseColor.rgb = mix(wtDisc, vec3(0.095, 0.046, 0.034) * wtInk * 2.0 * mix(0.35, 1.0, wtDeep), wtBrown);` : ''}
-// Le feuillage jeune est d'un vert tendre ; il prend la teinte de l'arbre en vieillissant.
-float wtTender = 0.80 * (1.0 - smoothstep(0.06, 0.62, uGrowth))${disc ? ' * (1.0 - wtBrown)' : ''};
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.170, 0.060) * (0.55 + 0.9 * dot(diffuseColor.rgb, vec3(2.0))), wtTender);`)
-      // Une carte vue de dos garde la normale du volume : la grappe reste ronde.
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
-      .replace('#include <aomap_fragment>', soft ? 'reflectedLight.indirectSpecular *= 0.12; reflectedLight.directSpecular *= 0.3; // une masse de petites feuilles ne luit pas\nreflectedLight.indirectDiffuse *= mix(vec3(0.55, 0.60, 0.70), vec3(1.15), smoothstep(-0.6, 0.9, (vec4(normal, 0.0) * viewMatrix).y));' : '')
-      .replace('#include <opaque_fragment>', `
-vec3 wtView = normalize(vWorld - cameraPosition);
-float wtFacing = max(dot(wtView, uMoon), 0.0);
-float wtTop = smoothstep(-0.1, 0.9, (vec4(normal, 0.0) * viewMatrix).y); // la lune prend le dessus et le bord des nuages
-float wtThrough = (0.25 * wtFacing * wtFacing + 1.3 * pow(wtFacing, 22.0)) * wtDeep * vLeaf.w * (0.25 + 1.3 * wtTop);
-outgoingLight += diffuseColor.rgb * vec3(0.80, 0.88, 1.0) * wtThrough * 1.7;
-// Les braises éclairent les feuilles voisines par en dessous.
-outgoingLight += ${look.calm ? '(diffuseColor.rgb * vec3(1.02, 0.70, 0.60) + mix(vec3(0.022, 0.009, 0.010), vec3(0.210, 0.078, 0.026), step(3.0, vOwn)) * texture2D(map, vMapUv).g)' : '(diffuseColor.rgb * 0.8 + vec3(0.050, 0.018, 0.010)) * vec3(1.0, 0.46, 0.22)'} * vWarm * vWarm * ${(2.2 * look.embers).toFixed(2)} * smoothstep(0.9, 1.0, uGrowth);
-${look.glow ? `// Une lampe au cœur de chaque plateau éclaire le dessous ; une onde lente fait luire la pointe des aiguilles.
-float wtUnder = smoothstep(0.35, -0.55, (vec4(normal, 0.0) * viewMatrix).y);
-float wtPulse = 0.72 + 0.28 * sin(uTime * 0.55 + vWorld.x * 0.45 + vWorld.y * 0.7);
-outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 + 0.55 * pow(texture2D(map, vMapUv).g, 2.0)) * (0.10 + 0.95 * vWarm * vWarm) + wtTone * wtUnder * 0.16
-  + (uGlow[1] * 0.5 + wtTone * 0.6) * pow(texture2D(map, vMapUv).g, 3.0) * smoothstep(0.55, 1.0, vLeaf.w) * wtDeep * wtPulse * 0.95);` : ''}
-#include <opaque_fragment>`);
-  };
-  material.customProgramCacheKey = () => `wt-feuille-${look.id}`;
+void main() {
+  vec3 transformed = position;
+  ${PLACE_GLSL}
+  vAtlas = uv;
+  vec3 at = (modelMatrix * wtAt).xyz, n = normalize(mat3(instanceMatrix) * normal), toLight = normalize((viewMatrix * vec4(n, 0.0)).xyz);
+  float inner = clamp(length(position) * ${soft ? '1.45' : '2.0'}, 0.0, 1.0);
+  float deep = smoothstep(0.35, 1.0, mix(1.0, look.y, smoothstep(0.15, 0.7, uGrowth))); // le cœur des nuages reste sombre : c'est lui qui donne le volume
+
+  // Ce que la feuille reçoit : le ciel, la lune, la lumière du pied.
+  vec3 sky = textureLod(uSkylight, n, uAmbient.y).rgb * uAmbient.x;
+  vec3 light = sky${soft ? ' * mix(vec3(0.55, 0.60, 0.70), vec3(1.15), smoothstep(-0.6, 0.9, n.y))' : ''};
+${calm ? `  // Ciel sans lune ni aurores : il n'éclaire presque rien. Cette lumière d'appoint garde lisible le côté à l'ombre, dans le ton de l'image donnée en modèle.
+  light += vec3(0.30, 0.23, 0.29) * (0.65 + 0.35 * n.y);` : ''}
+  float moon = max(dot(toLight, directionalLights[0].direction), 0.0);
+#ifdef USE_SHADOWMAP
+  if (receiveShadow) {
+    vec3 s = (directionalShadowMatrix[0] * vec4(at + n * 0.05, 1.0)).xyz - vec3(0.0, 0.0, 0.0006);
+    vec2 r = 1.6 / vec2(textureSize(directionalShadowMap[0], 0));
+    if (all(lessThan(abs(s - 0.5), vec3(0.5)))) moon *= 0.25 * (texture(directionalShadowMap[0], s + vec3(r.x, r.y * 0.4, 0.0)) + texture(directionalShadowMap[0], s + vec3(-r.x * 0.4, r.y, 0.0))
+      + texture(directionalShadowMap[0], s - vec3(r.x, r.y * 0.4, 0.0)) + texture(directionalShadowMap[0], s - vec3(-r.x * 0.4, r.y, 0.0)));
+  }
+#endif
+  light += directionalLights[0].color * moon * RECIPROCAL_PI;
+  vec3 way = pointLights[0].position - mvPosition.xyz; float far = max(length(way), 0.1);
+  light += pointLights[0].color * RECIPROCAL_PI * max(dot(toLight, way / far), 0.0) * pow(far, -pointLights[0].decay) * pow2(saturate(1.0 - pow4(far / pointLights[0].distance)));
+  // Ce qui la traverse : la lune prend le dessus et le bord des nuages.
+  float facing = max(dot(normalize(at - cameraPosition), uMoon), 0.0);
+  light += vec3(0.80, 0.88, 1.0) * 1.7 * (0.25 * facing * facing + 1.3 * pow(facing, 22.0)) * deep * inner * (0.25 + 1.3 * smoothstep(-0.1, 0.9, n.y));
+  // Les braises éclairent les feuilles voisines par en dessous.
+  float ember = warm * warm * ${(2.2 * look.embers).toFixed(2)} * smoothstep(0.9, 1.0, uGrowth);
+  light += ${calm ? 'vec3(1.02, 0.70, 0.60)' : 'vec3(0.80, 0.37, 0.18)'} * ember;
+
+  // Sa couleur. Le feuillage jeune est d'un vert tendre ; il prend la teinte de l'arbre en vieillissant.
+  float tender = 0.80 * (1.0 - smoothstep(0.06, 0.62, uGrowth)); vec3 green = vec3(0.075, 0.170, 0.060) * tender;
+${disc ? `  // Chaque feuille a son ton : quelques-unes nettement plus claires ou plus mauves que leurs voisines. Les brindilles sont de cuivre.
+  float ton = fract(hang), brown = step(3.0, hang);
+  green *= 1.0 - brown; tender *= 1.0 - brown;
+  vec3 tint = mix(wtBloom(clamp(look.z + 0.34 * (ton - 0.5), 0.0, 1.0)) * (0.60 + 0.80 * fract(ton * 7.3)) * 2.0 * mix(0.30, 1.0, deep) * mix(0.40, 1.0, inner), vec3(0.190, 0.092, 0.068) * mix(0.35, 1.0, deep), brown);
+  vTint = (tint * (1.0 - tender) + green * dot(tint, vec3(1.8))) * light + mix(vec3(0.022, 0.009, 0.010), vec3(0.210, 0.078, 0.026), brown) * ember;
+  vFill = (green * 0.55) * light + sky * 0.005;` : `  float shade = 1.5 * mix(0.16, 1.0, deep) * mix(0.35, 1.0, inner);
+  vec3 tint = wtBloom(clamp(look.z${soft ? ' + 0.20 * (inner - 0.6) - 0.05' : ''}, 0.0, 1.0)) * shade;
+  vTint = (tint * (1.0 - tender) + green * dot(tint, vec3(1.8))) * light;
+  ${shaded ? `tint = wtBloom(clamp(look.z + 0.20 * (inner - 0.6) + 0.05, 0.0, 1.0)) * shade;
+  vBright = (tint * (1.0 - tender) + green * dot(tint, vec3(1.8))) * light;` : ''}
+  vFill = green * 0.55 * light + sky * ${soft ? '0.005' : '0.04'}${calm ? '' : ' + vec3(0.0500, 0.0083, 0.0022) * ember'};`}
+${look.glow ? `  // Une lampe au cœur de chaque plateau éclaire le dessous ; une onde lente fait luire la pointe des aiguilles.
+  vec3 tone = wtBloom(clamp(look.z + 0.20 * (inner - 0.6), 0.0, 1.0));
+  float under = smoothstep(0.35, -0.55, n.y), awake = smoothstep(0.92, 1.0, uGrowth);
+  vUnder = awake * uGlow[0] * under * (0.10 + 0.95 * warm * warm);
+  vTip = awake * (uGlow[1] * 0.5 + tone * 0.6) * smoothstep(0.55, 1.0, inner) * deep * (0.72 + 0.28 * sin(uTime * 0.55 + at.x * 0.45 + at.y * 0.7)) * 0.95;
+  vFill += awake * tone * under * 0.16 + vUnder * 0.012;` : ''}
+}`;
+  // Demi-précision : c'est de la couleur, et une puce de téléphone va deux fois plus vite.
+  const fragmentShader = /* glsl */ `
+precision mediump float;
+uniform sampler2D uAtlas; ${varyings}
+void main() {
+  vec4 leaf = texture2D(uAtlas, vAtlas);
+  // Les mipmaps rongent l'opacité : sans correction, la couronne s'éclaircit en s'éloignant.
+  vec2 texel = fwidth(vAtlas) * ${ATLAS.toFixed(1)};
+  float a = leaf.a * (1.0 + 0.28 * max(0.0, log2(max(texel.x, texel.y))));
+  a = smoothstep(0.5, 0.5 + max(fwidth(a), 1e-3), a);
+  if (a <= 0.0) discard;
+  vec3 c = ${disc ? 'leaf.g * vTint' : `leaf.rgb * ${shaded ? 'mix(vTint, vBright, clamp((leaf.r - 0.14) * 1.6, 0.0, 1.0))' : 'vTint'}`} + vFill;
+  ${look.glow ? 'c += leaf.g * leaf.g * (vUnder * 0.55 + vTip * leaf.g);' : ''}
+  gl_FragColor = vec4(c, a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+  return new ShaderMaterial({
+    uniforms: {
+      ...UniformsUtils.clone(UniformsLib.lights), ...uniforms, uSkylight: SKYLIGHT, uAmbient: AMBIENT, uAtlas: { value: atlas }, uMoon: { value: MOON_DIR },
+      uRamp: { value: look.ramp.map((c) => new Vector3(...c)) }, uGlow: { value: (look.glow ?? [[0, 0, 0], [0, 0, 0]]).map((c) => new Vector3(...c)) },
+    },
+    vertexShader, fragmentShader, lights: true, side: DoubleSide, alphaToCoverage: true,
+  });
+}
+
+export function createFoliage(model: TreeModel, tier: TierSettings, look: Look, life: LifeUniforms & BoneUniforms, sight: SightUniforms): { object: Group; carried: readonly Carried[]; dispose(): void } {
+  const atlas = drawAtlas(look.leaf);
+  const soft = look.leaf !== 'rameau';
+  const disc = look.leaf === 'ronde';
+  const own = disc ? DISC_GLSL : '';
+  const material = leafMaterial(atlas, look, { ...life, ...sight });
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: atlas, alphaTest: 0.4, side: DoubleSide });
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life, sight);
@@ -463,7 +524,12 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
       const mesh = new InstancedMesh(disc ? discGeometry(rng, cards, layer === MIRROR_ONLY ? 1 : 4) : soft ? puffGeometry(rng, cards, look.leaf === 'glycine') : twigGeometry(rng, cards), material, picked.length);
       const looks = new Float32Array(picked.length * 4);
       const warm = new Float32Array(picked.length);
-      picked.forEach((i, slot) => {
+      // Celles qui font face au visiteur d'abord : elles cachent les autres avant qu'on ne les peigne. L'ordre des tirages, lui, ne change pas.
+      const front = picked.map((_, k) => k).sort((a, b) => at.getZ(picked[b]!) - at.getZ(picked[a]!));
+      const slotOf = new Uint32Array(picked.length);
+      front.forEach((k, slot) => { slotOf[k] = slot; });
+      picked.forEach((i, k) => {
+        const slot = slotOf[k]!;
         way.fromBufferAttribute(out, i).normalize();
         turn.setFromUnitVectors(up, way).multiply(spin.setFromAxisAngle(up, rng() * 6.28));
         size.setScalar(uniform(rng, 0.85, 1.3) * every ** 0.42);
@@ -472,10 +538,11 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
         looks.set([Math.min(grow.getX(i), 0.999), grow.getY(i), Math.min(1, Math.max(0, hue)), rng() * 6.28], slot * 4);
         warm[slot] = grow.getW(i);
       });
-      carried.push({ geometry: mesh.geometry, picked });
+      carried.push({ geometry: mesh.geometry, picked: front.map((k) => picked[k]!) });
       mesh.geometry.setAttribute('look', new InstancedBufferAttribute(looks, 4)).setAttribute('warm', new InstancedBufferAttribute(warm, 1));
       mesh.customDepthMaterial = depth;
       mesh.frustumCulled = false;
+      mesh.renderOrder = -1; // avant le bois, dont chaque pixel coûte bien plus cher et que la couronne cache
       if (layer !== null) mesh.layers.set(layer);
       mesh.castShadow = tier.shadow > 0 && layer === MIRROR_ONLY;
       mesh.receiveShadow = tier.shadow > 0 && layer !== MIRROR_ONLY;

@@ -19,8 +19,6 @@ export interface TierSettings {
   readonly treeDetail: boolean;
   /** Cartes par grappe de feuilles. */
   readonly leafCards: number;
-  /** Bords de feuilles adoucis par l'anticrénelage matériel ; demande plusieurs échantillons par pixel. */
-  readonly leafCoverage: boolean;
   /** Côté de la carte d'ombre de lune ; 0 = pas d'ombre portée. */
   readonly shadow: number;
   /** Le lieu, élément par élément : tout se coupe d'ici. */
@@ -37,9 +35,9 @@ export interface TierSettings {
 }
 
 export const TIER_SETTINGS: Readonly<Record<Tier, TierSettings>> = {
-  high: { pixelRatio: 1.75, mirror: 0.5, bloom: true, skySize: 1024, waveOctaves: 6, grass: 17000, fireflies: 260, mist: 7, treeDetail: true, leafCards: 16, leafCoverage: true, shadow: 2048, ruins: true, caustics: true, rays: 14, ferns: 46, wildflowers: 130, reeds: 16 },
-  balanced: { pixelRatio: 1.25, mirror: 0.33, bloom: false, skySize: 768, waveOctaves: 5, grass: 13000, fireflies: 160, mist: 4, treeDetail: true, leafCards: 13, leafCoverage: true, shadow: 1024, ruins: true, caustics: true, rays: 9, ferns: 34, wildflowers: 90, reeds: 12 },
-  performance: { pixelRatio: 1, mirror: 0, bloom: false, skySize: 512, waveOctaves: 3, grass: 7000, fireflies: 80, mist: 0, treeDetail: false, leafCards: 10, leafCoverage: true, shadow: 0, ruins: true, caustics: false, rays: 0, ferns: 20, wildflowers: 50, reeds: 0 },
+  high: { pixelRatio: 1.75, mirror: 0.5, bloom: true, skySize: 1024, waveOctaves: 6, grass: 17000, fireflies: 260, mist: 7, treeDetail: true, leafCards: 16, shadow: 2048, ruins: true, caustics: true, rays: 14, ferns: 46, wildflowers: 130, reeds: 16 },
+  balanced: { pixelRatio: 1.25, mirror: 0.33, bloom: false, skySize: 768, waveOctaves: 5, grass: 13000, fireflies: 160, mist: 4, treeDetail: true, leafCards: 13, shadow: 1024, ruins: true, caustics: true, rays: 9, ferns: 34, wildflowers: 90, reeds: 12 },
+  performance: { pixelRatio: 1, mirror: 0, bloom: false, skySize: 512, waveOctaves: 3, grass: 7000, fireflies: 80, mist: 0, treeDetail: false, leafCards: 10, shadow: 0, ruins: true, caustics: false, rays: 0, ferns: 20, wildflowers: 50, reeds: 0 },
 };
 
 /** Le décor ne dessine jamais plus de pixels qu'un écran Full HD : au-delà, le remplissage et la mémoire coûtent plus que la finesse ne se voit. Le texte, lui, reste net. */
@@ -70,29 +68,35 @@ export function tierForDevice({ renderer, coarsePointer, cores, memory = 8 }: De
 
 export type Verdict = 'measuring' | 'keep' | 'lower';
 
-const WINDOW = 45;
-/** Un trou plus long que ça vient d'un onglet caché, pas d'une machine lente. */
-const GAP_MS = 500;
-const SLOW_MS = 1000 / 45;
+/** Une fenêtre se juge après ce temps, et pas sur moins d'images que cela. */
+const WINDOW_MS = 2000;
+const WINDOW_FRAMES = 8;
+/** En dessous, on allège : un peu sous la cible du palier (gauge.ts), pour ne pas sacrifier la finesse à deux images par seconde. */
+const FLOOR_FPS: Readonly<Record<Tier, number>> = { high: 48, balanced: 38, performance: 27 };
 
-/** Juge la médiane d'une fenêtre d'images : robuste aux à-coups de chargement. */
+/**
+ * Juge la cadence moyenne d'une fenêtre, sans son plus long arrêt : un à-coup isolé (chargement, onglet qui revient) ne dit rien de la machine,
+ * deux en disent long. La médiane, elle, ne voyait pas un ordinateur qui rend dix images d'un coup puis se fige une seconde.
+ */
 export class FrameGovernor {
-  private samples: number[] = [];
+  private total = 0;
+  private longest = 0;
+  private count = 0;
 
   reset(): void {
-    this.samples = [];
+    this.total = this.longest = this.count = 0;
   }
 
-  frame(deltaMs: number): Verdict {
-    if (!(deltaMs > 0) || deltaMs > GAP_MS) {
-      this.reset();
-      return 'measuring';
-    }
-    this.samples.push(deltaMs);
-    if (this.samples.length < WINDOW) return 'measuring';
-    const median = this.samples.sort((a, b) => a - b)[WINDOW >> 1] ?? 0;
-    this.samples = [];
-    return median > SLOW_MS ? 'lower' : 'keep';
+  frame(deltaMs: number, tier: Tier): Verdict {
+    if (!(deltaMs > 0)) return 'measuring';
+    this.total += deltaMs;
+    this.longest = Math.max(this.longest, deltaMs);
+    this.count += 1;
+    const kept = this.total - this.longest;
+    if (kept < WINDOW_MS || this.count <= WINDOW_FRAMES) return 'measuring';
+    const mean = kept / (this.count - 1);
+    this.reset();
+    return mean > 1000 / FLOOR_FPS[tier] ? 'lower' : 'keep';
   }
 }
 

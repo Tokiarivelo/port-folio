@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groundHeight, shoreRadius } from '../../app/engine/island';
 import { fbm } from '../../app/engine/noise';
 import { mulberry32, stream } from '../../app/engine/prng';
-import { FrameGovernor, lighter, parseTier, tierForDevice, type Load, type Verdict } from '../../app/engine/quality';
+import { FrameGovernor, lighter, parseTier, tierForDevice, type Load, type Tier, type Verdict } from '../../app/engine/quality';
 
 const take = (rng: () => number, n: number): number[] => Array.from({ length: n }, rng);
 
@@ -54,19 +54,33 @@ describe('qualité', () => {
     expect(parseTier(null)).toBeNull();
   });
 
-  const feed = (governor: FrameGovernor, delta: number, n: number): Verdict[] => take(() => governor.frame(delta) as never, n) as never;
+  /** Des images de `delta` ms pendant `ms`, puis les jugements rendus en route. */
+  const feed = (governor: FrameGovernor, delta: number, ms: number, tier: Tier = 'balanced'): Verdict[] =>
+    Array.from({ length: Math.ceil(ms / delta) }, () => governor.frame(delta, tier)).filter((verdict) => verdict !== 'measuring');
 
   it('allège sur une machine lente, garde sur une rapide', () => {
-    expect(feed(new FrameGovernor(), 40, 45).at(-1)).toBe('lower');
-    expect(feed(new FrameGovernor(), 16.7, 45).at(-1)).toBe('keep');
+    expect(feed(new FrameGovernor(), 40, 2500)).toEqual(['lower']);
+    expect(feed(new FrameGovernor(), 16.7, 2500)).toEqual(['keep']);
+    // Très lente : jugée dès qu'il y a assez d'images, sans attendre une minute.
+    expect(feed(new FrameGovernor(), 1200, 12_000)).toEqual(['lower']);
+  });
+
+  it('demande plus d’un palier haut que d’un palier bas', () => {
+    const at30 = (tier: Tier): Verdict[] => feed(new FrameGovernor(), 1000 / 30, 2500, tier);
+    expect([at30('high'), at30('balanced'), at30('performance')]).toEqual([['lower'], ['lower'], ['keep']]);
+  });
+
+  it('voit les gels répétés que la cadence habituelle cache', () => {
+    const governor = new FrameGovernor();
+    const verdicts = Array.from({ length: 60 }, (_, i) => governor.frame(i % 10 ? 16.7 : 900, 'balanced'));
+    expect(verdicts).toContain('lower');
   });
 
   it('ignore les à-coups et les onglets cachés', () => {
     const governor = new FrameGovernor();
-    feed(governor, 40, 30);
-    governor.frame(4000);
-    expect(feed(governor, 16.7, 44)).not.toContain('lower');
-    expect(governor.frame(300)).toBe('keep');
+    feed(governor, 16.7, 1000);
+    governor.frame(4000, 'balanced');
+    expect(feed(governor, 16.7, 1500)).toEqual(['keep']);
   });
 
   it('descend marche après marche, puis s’arrête', () => {

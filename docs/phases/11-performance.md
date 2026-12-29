@@ -3,9 +3,9 @@
 **But** : fluide sur de vrais appareils, pas seulement ici. Règle : `.claude/rules/performance.md`.
 
 1. [ ] Mesurer sur un Android de milieu de gamme, un iPhone, un portable à puce Intel et une machine récente ; tableau appareil, palier, images/s, mémoire · 60
-   Un premier Android est mesuré (tableau plus bas), `balanced` à refaire. Manquent l'iPhone et les portables. Ouvrir le site avec `?mesure`, « Mesurer les trois qualités » (30 s environ), « Copier le résultat ».
-2. [ ] Trouver la limite (pixels, sommets, processeur) avant de corriger · 60
-   Le même panneau la donne, palier par palier (`gauge.ts`). Sur Mali-G57, `high` est limité par les pixels.
+   Un Android et un portable de 2015 sont mesurés (tableaux plus bas). Manquent l'iPhone et une machine récente. Ouvrir le site avec `?mesure`, « Mesurer les trois qualités » (30 s environ), « Copier le résultat ».
+2. [x] Trouver la limite (pixels, sommets, processeur) avant de corriger · 60
+   Le même panneau la donne, palier par palier (`gauge.ts`). Sur Mali-G57, en `balanced`, groupe de dessin par groupe de dessin : les feuilles prenaient 60 ms sur 92, par leur éclairage au pixel sur une vingtaine de couches. Corrigé (D44) ; plus aucun groupe ne domine.
 3. [x] Chargement dans l'ordre : texte, nuit, arbre, fleurs, reste ; la scène vit déjà pendant ce temps
    La graine tombe pendant le téléchargement, l'arbre se greffe ensuite. En 4G lente : texte à 0,3 s, décor vivant à 3,8 s (11,8 s avant), arbre à 10 s. `pnpm visit retard`.
 4. [x] Décodeurs KTX2 et Meshopt servis par le site, chargés seulement s'il le faut · 56
@@ -23,7 +23,27 @@
 - [x] Tout le décor sous 5 Mo téléchargés, sous 200 Mo de mémoire vidéo : 1,7 Mo ; 195 Mo au pire (écran dense, `high`), 71 Mo sur téléphone (`pnpm mesure poids video`)
 - [x] Lighthouse mobile à 95 ou plus en performance et accessibilité : 99 et 100, deux passages de suite, sur le site produit servi en local
 
-## Vrais appareils
+## Vrais appareils, avant et après D44 à D47
+
+Mesurés le 29 décembre 2026, version 5, arbre adulte, ancienne et nouvelle version à tour de rôle, cadence moyenne.
+
+| Appareil | Palier | Avant | Après |
+|---|---|---|---|
+| TCL T702W, Mali-G57 MC2, Chrome 159, 43 °C | `performance` | 23 images/s | 57 |
+| | `balanced` | 11 | 37 |
+| | `high` | 6 | 17 |
+| Portable, GeForce GTX 960M, 1872 × 966 | `balanced` | 33 | 59 |
+| | `high` | non mesuré | 59 |
+| Même portable, puce Intel Iris Pro P5200 | `balanced` | 3 (gels de 1,1 s) | 6 (0,5 s) |
+| | `high` | 4 (gels de 1,4 s) | 8 (0,4 s) |
+
+- **Nouveau visiteur sur ce téléphone**, réglages automatiques : le décor reste en `balanced`, pleine finesse (450 × 778), 60 images/s pendant la pousse puis 40 à 42 devant l'arbre adulte. Avant : descente jusqu'à `performance` × 0,55 (198 × 343) à 22 images/s.
+- `balanced` reste donc **un peu sous ses 45 images/s** sur ce téléphone chaud, arbre adulte.
+- **Chiffres de la puce Intel pessimistes** : processeur à 94 °C, occupé par d'autres programmes, carte bridée à 450-700 MHz sur 1200.
+- **Lumière**, film de l'écran du téléphone (0 à 255) : arbre adulte 42 → 50 ; creux du récit 26 → 45, sans plus aucun noir soudain.
+- Console en `high` : 36 erreurs WebGL (« invalid mailbox », image incomplète) → 0, même essai.
+
+## Vrais appareils, premier relevé
 
 Android de milieu de gamme, Mali-G57 MC2, Chrome 159, 360 × 679 à densité 3, le 29 décembre 2026. Panneau d'avant : cadence médiane, arbre non noté.
 

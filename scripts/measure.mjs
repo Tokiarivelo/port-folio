@@ -207,7 +207,8 @@ async function chargement() {
   await page.addInitScript(muteCard);
   await inWorker(page, muteCard);
   await page.addInitScript(() => {
-    const seen = window.__seen = { text: 0, largest: 0, what: '', taps: [], tasks: [] };
+    const seen = window.__seen = { text: 0, largest: 0, what: '', clicks: 0, taps: [], tasks: [] };
+    addEventListener('click', () => { seen.clicks += 1; }, true);
     const watch = (type, each, extra) => new PerformanceObserver((list) => list.getEntries().forEach(each)).observe({ type, buffered: true, ...extra });
     watch('paint', (entry) => { if (entry.name === 'first-contentful-paint') seen.text = entry.startTime; });
     watch('largest-contentful-paint', (entry) => { seen.largest = entry.startTime; seen.what = entry.element?.tagName ?? ''; });
@@ -224,9 +225,13 @@ async function chargement() {
   const until = Date.now() + 40_000;
   // Un appui toutes les 600 ms, du premier affichage jusqu'après l'arrivée de l'arbre.
   let grown = 0;
+  let sent = 0;
   while (Date.now() < until && (!grown || Date.now() - grown < 1200)) {
     const box = await summary.boundingBox().catch(() => null);
-    if (box) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    if (box) {
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      sent += 1;
+    }
     await page.waitForTimeout(600);
     if (!grown && await page.evaluate(() => Boolean(window.__world?.stats().tree))) {
       grown = Date.now();
@@ -238,7 +243,7 @@ async function chargement() {
   const worst = seen.taps.reduce((a, b) => (b.wait > a.wait ? b : a), { wait: 0, at: 0, all: 0 });
   report('chargement', 'premier texte', seen.text > 0 && seen.text < LIMITS.text, s(seen.text));
   report('chargement', 'plus grand élément', seen.largest > 0 && seen.largest < LIMITS.text, `${s(seen.largest)} ${seen.what}`);
-  report('chargement', 'réaction à un appui', seen.taps.length > 5 && worst.wait < LIMITS.reaction, `au pire ${worst.wait.toFixed(0)} ms, à ${s(worst.at)}, sur ${seen.taps.length} appuis`);
+  report('chargement', 'réaction à un appui', sent > 0 && seen.clicks === sent && worst.wait < LIMITS.reaction, `au pire ${worst.wait.toFixed(0)} ms, à ${s(worst.at)}, ${seen.clicks} appuis reçus sur ${sent}`);
   // Un appui tombe rarement au pire moment : la plus longue tâche dit ce qu'il attendrait s'il y tombait.
   const longest = seen.tasks.reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
   report('chargement', 'plus longue tâche', longest[1] < LIMITS.reaction, `${longest[1]} ms à ${s(longest[0])} ; plus de 100 ms : ${seen.tasks.filter(([, ms]) => ms > 100).map(([at, ms]) => `${ms} à ${s(at)}`).join(', ')}`);

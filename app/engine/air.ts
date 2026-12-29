@@ -5,10 +5,12 @@
  */
 import {
   BackSide, CubeCamera, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Mesh, RepeatWrapping,
-  RGBAFormat, RGBFormat, Scene, ShaderMaterial, SphereGeometry, UnsignedInt101111Type, Vector3, WebGLCubeRenderTarget, DataTexture,
+  RGBAFormat, RGBFormat, Scene, ShaderMaterial, SphereGeometry, UnsignedInt101111Type, Vector2, Vector3, WebGLCubeRenderTarget, DataTexture,
   type CubeTexture, type Texture, type WebGLRenderer,
 } from 'three';
+import { WORLD_SEED } from './island';
 import { loadTexture } from './pixels';
+import { stream } from './prng';
 
 /** Vers la lune : derrière la couronne, au bord gauche de la couronne, pour l'éclairer à contre-jour et poser sa route sur le lac. */
 export const MOON_DIR = new Vector3(-0.345, 0.285, -1).normalize();
@@ -27,10 +29,38 @@ vec3 wtSlope(vec2 p) {
 }
 `;
 
+/** Côté de la grille de hasard de `NOISE` : au-delà, le motif se répète. */
+const GRID = 256;
+
+/** Les quatre coins de chaque case de la grille, rangés dans un même texel. */
+function noiseGrid(): DataTexture {
+  const rng = stream(WORLD_SEED, 'grain');
+  const draw = Uint8Array.from({ length: GRID * GRID }, () => rng() * 256);
+  const data = new Uint8Array(GRID * GRID * 4);
+  for (let y = 0; y < GRID; y += 1) for (let x = 0; x < GRID; x += 1) {
+    const [right, up] = [(x + 1) % GRID, ((y + 1) % GRID) * GRID];
+    data.set([draw[y * GRID + x]!, draw[y * GRID + right]!, draw[up + x]!, draw[up + right]!], (y * GRID + x) * 4);
+  }
+  const grid = new DataTexture(data, GRID, GRID);
+  grid.needsUpdate = true;
+  return grid;
+}
+export const NOISE = { value: noiseGrid() };
+
+/** Le même bruit, lu au lieu d'être calculé : une lecture remplace quatre hachages. Pour ce qui en demande des dizaines par pixel ; exige `uNoise`. */
+export const READ_NOISE_GLSL = `uniform highp sampler2D uNoise;\n${NOISE_GLSL}`
+  .replace(/float wtNoise\(vec2 p\) \{[\s\S]*?f\.y\); \}/, `vec4 wtCorners(vec2 i) { return texelFetch(uNoise, ivec2(i) & ${GRID - 1}, 0); }
+float wtNoise(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); vec4 q = wtCorners(i); q.xy = mix(q.xz, q.yw, f.x); return mix(q.x, q.y, f.y); }`)
+  .replace(/float a = wtHash\(i\), b = [^;]*;/, 'vec4 q = wtCorners(i); float a = q.x, b = q.y, c = q.z, d = q.w;');
+
 /** L'humeur du ciel, partagée par tout ce qui se fond dans l'horizon : 0 nuit de cosmos, 1 crépuscule lavande (voir `Look.mood`). */
 export const MOOD = { value: 0 };
 /** 1 : la nuit calme de `Look.calm`. */
 export const CALM = { value: 0 };
+
+/** La lumière du ciel, floue, pour ce qui s'éclaire au sommet (views/foliage.ts) ; puis sa force, et le niveau où elle est la plus douce. */
+export const SKYLIGHT: { value: Texture | null } = { value: null };
+export const AMBIENT = { value: new Vector2(2.6, 0) };
 
 /** Le bas du ciel dans une direction, sans nuages : ce dans quoi fondent les collines et l'eau lointaine. Exige `uMoon`, `uMood` et `uCalm`. */
 export const HORIZON_GLSL = /* glsl */ `
@@ -44,8 +74,8 @@ vec3 wtHorizon(vec3 d, float h) {
   vec3 high = mix(vec3(0.0036, 0.0050, 0.0220), vec3(0.0045, 0.0140, 0.0950), uMood);
   vec3 c = mix(low, high, 1.0 - exp(-h * mix(3.6, 2.9, uMood)))
     + (vec3(0.520, 0.215, 0.150) * exp(-h * 15.0) + vec3(0.130, 0.055, 0.130) * exp(-h * 6.0)) * pow(dawn, mix(26.0, 9.0, uMood));
-  // Nuit calme : une lueur sarcelle posée sur l'eau derrière l'arbre, puis presque noir.
-  vec3 teal = mix(vec3(0.0025, 0.0120, 0.0180), vec3(0.0170, 0.0920, 0.1180), pow(dawn, 5.0)) * exp(-h * 7.5) + vec3(0.0005, 0.0011, 0.0024);
+  // Nuit calme : une lueur sarcelle posée sur l'eau derrière l'arbre, puis un bleu profond, jamais noir.
+  vec3 teal = mix(vec3(0.0060, 0.0270, 0.0380), vec3(0.0190, 0.1000, 0.1280), pow(dawn, 5.0)) * exp(-h * 5.2) + vec3(0.0026, 0.0088, 0.0165);
   return mix(c, teal, uCalm);
 }
 `;
