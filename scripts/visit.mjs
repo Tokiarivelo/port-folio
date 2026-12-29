@@ -1,13 +1,13 @@
 // Se comporte comme un visiteur sur le site produit et vérifie ce qui casse sans bruit : mémoire, pause, navigation, perte du GPU.
 //   pnpm visit                     tout, deux parties à la fois
-//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard
+//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue
 //   pnpm visit http://localhost:3000   serveur de développement
 import { inWorker, launch } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const args = process.argv.slice(2);
 const url = args.find((arg) => arg.startsWith('http'));
-const PARTS = { qualite, parcours, versions, retard };
+const PARTS = { qualite, parcours, versions, retard, langue };
 const wanted = args.filter((arg) => arg !== url);
 const unknown = wanted.filter((name) => !PARTS[name]);
 if (unknown.length) throw new Error(`Partie inconnue : ${unknown.join(', ')}. Choix : ${Object.keys(PARTS).join(', ')}`);
@@ -190,6 +190,63 @@ async function retard() {
     }
     return false;
   }));
+}
+
+/** Changer de langue ouvre la même page, sans rouvrir le décor ; et la politique de sécurité ne bloque rien, moteur dans la page compris. */
+async function langue() {
+  const { page, errors } = await arrive(880, 550);
+  await page.getByRole('button', { name: 'Passer' }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Réglages' }).waitFor({ timeout: 10000 });
+  const english = () => page.evaluate(async () => {
+    const scripts = performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => /\/_nuxt\/.*\.js/.test(name));
+    const texts = await Promise.all([...new Set(scripts)].map(async (name) => (await fetch(name, { cache: 'force-cache' })).text()));
+    return texts.filter((text) => text.includes('Read it all on one page')).length;
+  });
+  const before = await english();
+  await page.evaluate(() => { window.__same = window.__world; });
+  // D'abord ouvrir une fleur et revenir : l'adresse perd son `?qualite=…`. Avec lui, le routeur voit deux pages là où un visiteur n'en a qu'une.
+  await page.getByText('Projets', { exact: true }).click();
+  await page.getByRole('link', { name: 'Digidom', exact: true }).click();
+  await page.waitForURL('**/fleur/digidom');
+  await page.getByRole('link', { name: 'English' }).click();
+  await page.waitForURL('**/en/fleur/digidom', { timeout: 5000 }).catch(() => {});
+  check('« English » ouvre la même fiche en anglais', await appears(page.getByText('Project lead and developer at Hairun')) && await page.evaluate(() => document.documentElement.lang === 'en'));
+  check('le décor est resté le même, réglages traduits', await page.evaluate(() => window.__same === window.__world) && await appears(page.getByRole('button', { name: 'Settings' })));
+  check('l’anglais ne se télécharge qu’à la demande', before === 0 && await english() === 1);
+  check('l’adresse de référence suit la page', await page.evaluate(() => document.querySelector('link[rel=canonical]').href.endsWith('/en/fleur/digidom')));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => location.pathname === '/en');
+  check('Échap revient à l’arbre, en anglais', await appears(page.getByRole('link', { name: 'Read it all on one page' })));
+  await page.getByRole('link', { name: 'Français' }).click();
+  check('l’accueil repasse en français', await appears(page.getByRole('link', { name: 'M’écrire' })) && new URL(page.url()).pathname === '/');
+  await page.getByRole('link', { name: 'English' }).click();
+  check('et de nouveau en anglais', await appears(page.getByRole('link', { name: 'Email me' })) && new URL(page.url()).pathname === '/en');
+
+  // Le CV se télécharge vraiment, et l'engrenage dit son nom au survol comme au clavier.
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download the CV' }).click()]);
+  check('le CV se télécharge, en anglais', saved.suggestedFilename() === 'CV-Andriamandroso-Tokiarivelo-en.pdf' && await saved.failure() === null);
+  const gear = page.getByRole('button', { name: 'Settings' });
+  const tip = () => gear.evaluate((el) => { const { opacity, content } = getComputedStyle(el, '::after'); return Number(opacity) > 0.9 && content.includes('Settings'); });
+  const hidden = !(await tip());
+  await gear.hover();
+  await page.waitForTimeout(700);
+  check('l’engrenage montre son nom au survol', hidden && await tip());
+  check('aucune erreur dans la console, politique de sécurité comprise', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
+
+  // Arrivée directe : le HTML anglais ne doit pas être refait en français au réveil de la page. Moteur dans la page : il suit la politique de celle-ci.
+  const { page: direct, errors: faults } = await arrive(880, 550, async (fresh) => { fresh.goto = ((go) => (address) => go.call(fresh, address.replace('/?', '/en/fleur/hairun-lead?fil=page&')))(fresh.goto); });
+  await direct.waitForFunction(() => window.__world?.stats().tree, null, { timeout: 40000 });
+  check('arrivée directe en anglais, moteur dans la page', await direct.getByRole('heading', { name: 'Lead JavaScript developer' }).isVisible() && faults.length === 0, faults.join(' | ').slice(0, 300));
+  const blocked = await direct.evaluate(async () => {
+    let seen = '';
+    document.addEventListener('securitypolicyviolation', ({ violatedDirective }) => { seen = violatedDirective; });
+    document.head.append(Object.assign(document.createElement('script'), { textContent: 'window.__intrus = true' }));
+    await new Promise((done) => { setTimeout(done, 100); });
+    return !window.__intrus && seen.startsWith('script-src');
+  });
+  check('un script ajouté à la page est refusé', blocked);
+  await direct.context().close();
 }
 
 const jobs = Object.keys(PARTS).filter((name) => !wanted.length || wanted.includes(name));

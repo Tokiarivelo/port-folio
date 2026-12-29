@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { categories, flowerById, flowersOf } from '~/data/portfolio';
+import { ArrowLeft, ArrowRight, Lock } from '@lucide/vue';
+import { categories } from '~/data/portfolio';
 
 // Sur téléphone, la fiche se place elle-même à mi-hauteur : la page ne remonte pas en haut.
 definePageMeta({ scrollToTop: false });
 
+const { flowerById, flowersOf, labels, to, ui } = useWords();
 const flower = flowerById(String(useRoute().params.id));
 if (!flower) throw createError({ status: 404, statusText: 'Cette fleur n’existe pas', fatal: true });
 
@@ -13,7 +15,7 @@ const near = (step: number) => siblings[(rank + step + siblings.length) % siblin
 const [previous, next] = [near(-1), near(1)];
 
 useHead({ title: flower.title });
-useSeoMeta({ description: flower.summary, ogTitle: flower.title, ogDescription: flower.summary });
+useSeoMeta({ description: flower.summary });
 
 const page = useTemplateRef('page');
 const middle = useTemplateRef('middle');
@@ -44,10 +46,10 @@ onMounted(() => {
     <article ref="page" class="paper page">
       <SpeciesPlate :category="flower.category" class="plate" />
       <div class="bar">
-        <button type="button" class="handle" aria-label="Changer la hauteur de la fiche" @click="pull" />
-        <NuxtLink to="/" class="back tap">Retour à l’arbre</NuxtLink>
+        <button type="button" class="handle" :aria-label="ui.height" @click="pull" />
+        <NuxtLink :to="to('/')" class="back tap with-icon"><ArrowLeft />{{ ui.back }}</NuxtLink>
       </div>
-      <p class="category"><CategoryGlyph :category="flower.category" /> {{ categories[flower.category].label }}, {{ rank + 1 }} sur {{ siblings.length }}</p>
+      <p class="category"><CategoryGlyph :category="flower.category" /> {{ ui.rank(labels[flower.category], rank + 1, siblings.length) }}</p>
       <h1 ref="heading" tabindex="-1">{{ flower.title }}</h1>
       <p class="summary">{{ flower.summary }}</p>
       <img v-if="flower.image" :src="`/images/projets/${flower.image.file}`" :alt="flower.image.alt" width="1200" height="750" decoding="async">
@@ -55,18 +57,19 @@ onMounted(() => {
         <li v-for="detail in flower.details" :key="detail">{{ detail }}</li>
       </ul>
       <dl v-if="flower.role || flower.period || flower.tech.length">
-        <template v-if="flower.role"><dt>Rôle</dt><dd>{{ flower.role }}</dd></template>
-        <template v-if="flower.period"><dt>Période</dt><dd>{{ flower.period }}</dd></template>
-        <template v-if="flower.tech.length"><dt>Outils</dt><dd>{{ flower.tech.join(', ') }}</dd></template>
+        <template v-if="flower.role"><dt>{{ ui.role }}</dt><dd>{{ flower.role }}</dd></template>
+        <template v-if="flower.period"><dt>{{ ui.period }}</dt><dd>{{ flower.period }}</dd></template>
+        <template v-if="flower.tech.length"><dt>{{ ui.tools }}</dt><dd>{{ flower.tech.join(', ') }}</dd></template>
       </dl>
-      <p v-if="flower.restricted" class="private">Dépôt privé : le code et les écrans ne sont pas publiés.</p>
+      <p v-if="flower.restricted" class="private with-icon"><Lock />{{ ui.restricted }}</p>
       <p v-if="flower.links" class="links">
-        <a v-for="(link, index) in flower.links" :key="link.url" class="tap" :href="link.url" :class="{ button: index === 0 }">{{ link.label }}</a>
+        <a v-for="(link, index) in flower.links" :key="link.url" class="tap with-icon" :href="link.url" :class="{ button: index === 0 }"><LinkIcon :url="link.url" />{{ link.label }}</a>
       </p>
-      <nav v-if="siblings.length > 1" aria-label="Fleurs voisines">
-        <NuxtLink v-if="siblings.length > 2" :to="`/fleur/${previous.id}`"><span>Précédente</span>{{ previous.title }}</NuxtLink>
-        <NuxtLink :to="`/fleur/${next.id}`" class="next"><span>Suivante</span>{{ next.title }}</NuxtLink>
+      <nav v-if="siblings.length > 1" :aria-label="ui.neighbours">
+        <NuxtLink v-if="siblings.length > 2" :to="to(`/fleur/${previous.id}`)"><span class="with-icon"><ArrowLeft />{{ ui.previous }}</span>{{ previous.title }}</NuxtLink>
+        <NuxtLink :to="to(`/fleur/${next.id}`)" class="next"><span class="with-icon">{{ ui.next }}<ArrowRight /></span>{{ next.title }}</NuxtLink>
       </nav>
+      <p class="language"><LangLink /></p>
     </article>
   </main>
 </template>
@@ -204,7 +207,7 @@ nav {
 }
 
 nav span {
-  display: block;
+  display: flex;
   color: var(--moon);
   font-family: var(--sans);
   font-size: 0.9375rem;
@@ -214,9 +217,17 @@ nav a {
   padding-block: 0.4rem;
 }
 
+.language {
+  margin-top: 1.25rem;
+}
+
 .next {
   margin-left: auto;
   text-align: right;
+}
+
+.next span {
+  justify-content: flex-end;
 }
 
 /*
@@ -260,14 +271,14 @@ nav a {
     corner-shape: round;
   }
 
-  /* Reste en haut pendant la lecture. À droite, la place du bouton Réglages, fixe sur cette page. */
+  /* Reste en haut pendant la lecture. À droite, la place de l'engrenage des réglages, fixe sur cette page. */
   .page > .bar {
     position: sticky;
     top: 0;
     z-index: 1;
     min-height: 4.25rem;
     margin-inline: calc(-1 * var(--gutter));
-    padding: 0.6rem 8rem 0 var(--gutter);
+    padding: 0.6rem 5rem 0 var(--gutter);
     background: linear-gradient(var(--deep) 78%, transparent);
   }
 

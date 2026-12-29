@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import type { Look, LookId } from '~/engine/looks';
+import { Gauge, Move, RotateCcw, Settings, Trees, Wind } from '@lucide/vue';
+import type { Ui } from '~/data/ui';
+import { LOOK_IDS, type LookId } from '~/engine/choices';
 import type { Tier } from '~/engine/quality';
 
 /** Tous les réglages du décor derrière un seul bouton. Le volet est un `popover` : Échap et un appui à côté le ferment d'eux-mêmes. */
-defineProps<{ looks: readonly Pick<Look, 'id' | 'label'>[]; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean }>();
+defineProps<{ ui: Ui; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean }>();
 const emit = defineEmits<{ look: [id: string]; tier: [tier: string]; still: []; replay: [] }>();
 const panel = useTemplateRef('panel');
 
-const TIERS: Record<Tier, string> = { performance: 'Légère', balanced: 'Équilibrée', high: 'Haute' };
 const value = (event: Event): string => (event.target as HTMLInputElement).value;
 
 function replay(): void {
@@ -17,28 +18,26 @@ function replay(): void {
 </script>
 
 <template>
-  <button type="button" class="open" popovertarget="reglages">Réglages</button>
+  <button type="button" class="icon tip end" popovertarget="reglages" :aria-label="ui.settings"><Settings /></button>
   <section id="reglages" ref="panel" popover aria-labelledby="reglages-titre" class="paper">
-    <h2 id="reglages-titre">Réglages du décor</h2>
+    <h2 id="reglages-titre">{{ ui.settingsTitle }}</h2>
     <fieldset class="tiers">
-      <legend>Qualité</legend>
-      <label v-for="(label, id) in TIERS" :key="id"><input type="radio" name="qualite" :value="id" :checked="tier === id" @change="emit('tier', value($event))"> {{ label }}</label>
+      <legend><Gauge />{{ ui.quality }}</legend>
+      <label v-for="(label, id) in ui.tiers" :key="id"><input type="radio" name="qualite" :value="id" :checked="tier === id" @change="emit('tier', value($event))"> {{ label }}</label>
     </fieldset>
     <fieldset class="looks" :disabled="changing">
-      <legend>Version de l’arbre</legend>
-      <label v-for="{ id, label } in looks" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ label.split(' · ').pop() }}</label>
+      <legend><Trees />{{ ui.version }}</legend>
+      <label v-for="id in LOOK_IDS" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ ui.looks[id] }}</label>
     </fieldset>
     <fieldset class="motion">
-      <legend>Mouvement</legend>
-      <label><input type="checkbox" :checked="!still" @change="emit('still')"> Décor animé</label>
-      <button v-if="replayable" type="button" @click="replay">Revoir la croissance</button>
+      <legend><Wind />{{ ui.motion }}</legend>
+      <label><input type="checkbox" :checked="!still" @change="emit('still')"> {{ ui.animated }}</label>
+      <button v-if="replayable" type="button" class="with-icon" @click="replay"><RotateCcw />{{ ui.replay }}</button>
     </fieldset>
     <div class="help">
-      <h3>Se déplacer</h3>
+      <h3><Move />{{ ui.move }}</h3>
       <dl>
-        <dt>Tourner</dt><dd>glisser, ou flèches ← →</dd>
-        <dt>Approcher</dt><dd>molette, deux doigts, ou + et −</dd>
-        <dt>Revenir</dt><dd>Échap</dd>
+        <template v-for="[action, how] in ui.help" :key="action"><dt>{{ action }}</dt><dd>{{ how }}</dd></template>
       </dl>
     </div>
   </section>
@@ -95,6 +94,9 @@ legend {
 
 legend,
 h3 {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
   padding: 0;
   color: var(--warm);
   font-family: var(--serif);

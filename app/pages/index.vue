@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { categories, flowersOf, person, type Category } from '~/data/portfolio';
+import { Download, FileText, Mail } from '@lucide/vue';
+import { cvOf } from '~/data/lang';
+import { categories, type Category } from '~/data/portfolio';
 
-const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label: categories[id].label, items: flowersOf(id) }));
+const { flowersOf, labels, lang, person, to, ui } = useWords();
+const groups = (Object.keys(categories) as Category[]).map((id) => ({ id, label: labels[id], items: flowersOf(id) }));
 
 // Au retour d'une fleur, la liste se rouvre à sa page, et le clavier reprend là où il était.
 const { last } = useVisitor();
 const reopened = groups.find(({ items }) => items.some(({ id }) => id === last.value))?.id;
 onMounted(() => {
-  if (reopened && !useNuxtApp().isHydrating) document.querySelector<HTMLElement>(`.home a[href="/fleur/${last.value}"]`)?.focus({ preventScroll: true });
+  if (reopened && !useNuxtApp().isHydrating) document.querySelector<HTMLElement>(`.home a[href="${to(`/fleur/${last.value}`)}"]`)?.focus({ preventScroll: true });
 });
 </script>
 
@@ -19,7 +22,7 @@ onMounted(() => {
       <p>{{ person.intro }}</p>
     </header>
 
-    <nav aria-label="Contenu du portfolio">
+    <nav :aria-label="ui.nav">
       <details v-for="group in groups" :key="group.id" name="almanach" :data-category="group.id" :open="group.id === reopened">
         <summary>
           <CategoryGlyph :category="group.id" />
@@ -28,16 +31,18 @@ onMounted(() => {
         </summary>
         <ul>
           <li v-for="flower in group.items" :key="flower.id">
-            <NuxtLink :to="`/fleur/${flower.id}`">{{ flower.title }}</NuxtLink>
+            <NuxtLink :to="to(`/fleur/${flower.id}`)">{{ flower.title }}</NuxtLink>
           </li>
         </ul>
       </details>
     </nav>
 
     <footer>
-      <a :href="`mailto:${person.email}`" class="button">M’écrire</a>
-      <a v-for="link in person.links" :key="link.url" class="tap" :href="link.url">{{ link.label }}</a>
-      <NuxtLink to="/parcours" class="tap">Tout lire sur une page</NuxtLink>
+      <a :href="`mailto:${person.email}`" class="button"><Mail />{{ ui.write }}</a>
+      <a :href="cvOf(lang)" download class="button plain"><Download />{{ ui.cv }}</a>
+      <span class="brands"><a v-for="link in person.links" :key="link.url" class="icon tip" :href="link.url" :aria-label="link.label"><LinkIcon :url="link.url" /><span>{{ link.label }}</span></a></span>
+      <NuxtLink :to="to('/parcours')" class="tap with-icon"><FileText />{{ ui.readAll }}</NuxtLink>
+      <LangLink />
     </footer>
   </main>
 </template>
@@ -124,8 +129,32 @@ li a {
 footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
+  gap: 0.75rem 1rem;
   align-items: center;
+}
+
+/* Ensemble à la ligne, le premier logo au bord du texte. */
+.brands {
+  display: inline-flex;
+  margin-left: -0.75rem;
+}
+
+.brands span {
+  display: none;
+}
+
+/* Sans survol, pas d'infobulle : le nom s'écrit à côté du logo. */
+@media (hover: none) {
+  .brands .icon {
+    display: inline-flex;
+    gap: 0.5em;
+    width: auto;
+    padding: 0 0.75rem;
+  }
+
+  .brands span {
+    display: inline;
+  }
 }
 
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem), (pointer: coarse) {

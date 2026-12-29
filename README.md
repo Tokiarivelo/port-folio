@@ -21,6 +21,10 @@ Node 24.15 ou plus récent est recommandé par Nuxt 4.7.
 | `pnpm look` | Images de contrôle : trois qualités, téléphone, sans WebGL, mouvement réduit |
 | `pnpm visit` | Parcours d'un visiteur dans un vrai navigateur |
 | `pnpm mesure` | Triangles, mémoire, poids, chargement en 4G lente |
+| `pnpm run access` | Largeurs, cibles au doigt, contraste, clavier |
+| `pnpm firefox` | Le parcours dans un vrai Firefox |
+| `pnpm cv` | Refait le CV en PDF, en français et en anglais, à partir des textes du site |
+| `pnpm partage` | Refait les images de partage, une par fleur et par langue |
 | `pnpm captures` | Refait les captures des projets publics |
 
 `?qualite=performance|balanced|high` force une qualité, `?t=12` fige le décor.
@@ -30,6 +34,9 @@ Node 24.15 ou plus récent est recommandé par Nuxt 4.7.
 | Dossier | Contenu |
 |---|---|
 | `app/data/portfolio.ts` | Tous les textes. C'est le fichier à modifier pour mettre à jour le portfolio |
+| `app/data/en.ts` | Leur traduction anglaise, servie sous `/en` |
+| `app/data/site.ts` | L'adresse du site, à changer avec le domaine |
+| `modules/publication.ts` | Politique de sécurité, plan du site, licences |
 | `app/pages`, `app/components` | Les pages |
 | `app/engine` | Le décor 3D, sans dépendance à Vue |
 | `docs/phases` | Le plan, phase par phase |

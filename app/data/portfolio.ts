@@ -1,5 +1,6 @@
 /**
- * Le contenu du portfolio : une fleur par entrée. Seule source des textes ; ni les composants ni la 3D n'en contiennent.
+ * Le contenu du portfolio, en français : une fleur par entrée. Seule source des textes ; ni les composants ni la 3D n'en contiennent.
+ * Chaque texte a sa traduction dans `en.ts` (un test le vérifie) ; les mots de l'interface sont dans `ui.ts`.
  * Chaque fait vient du CV (octobre 2026) ou du README du dépôt public. Règles : .claude/rules/contenu.md.
  */
 export const categories = {
@@ -34,7 +35,17 @@ export interface Flower {
   readonly featured?: boolean;
 }
 
-export const person = {
+export interface Person {
+  readonly name: string;
+  readonly role: string;
+  readonly intro: string;
+  readonly place: string;
+  readonly email: string;
+  readonly links: readonly FlowerLink[];
+  readonly languages: readonly string[];
+}
+
+export const person: Person = {
   name: 'Andriamandroso Tokiarivelo Anjaniaina',
   role: 'Lead développeur full-stack et architecte logiciel',
   intro:
@@ -46,7 +57,7 @@ export const person = {
     { label: 'GitLab', url: 'https://gitlab.com/tokiarivelo.hairun' },
   ],
   languages: ['Malagasy (natif)', 'Français (courant)', 'Anglais (professionnel)'],
-} as const;
+};
 
 export const flowers: readonly Flower[] = [
   {
@@ -184,15 +195,6 @@ export const flowers: readonly Flower[] = [
     summary: 'Découverte et gestion d’API pour des plateformes d’interopérabilité.',
     details: ['Trois portails (public, administrateur, fournisseur) et une API dans un monorepo aux paquets partagés.'],
     tech: ['NestJS', 'React', 'Vite', 'PostgreSQL'],
-    restricted: true,
-  },
-  {
-    id: 'e-voting',
-    category: 'projet',
-    title: 'e-Voting',
-    summary: 'Prototype d’authentification d’électeurs par QR code et empreinte digitale.',
-    details: ['Comparaison d’empreinte un pour un sur terminal biométrique, API centrale et tableau d’administration.'],
-    tech: ['Android (Java)', 'NestJS 11', 'Next.js 16', 'Prisma'],
     restricted: true,
   },
   {
@@ -370,7 +372,3 @@ export const flowers: readonly Flower[] = [
     tech: [],
   },
 ];
-
-export const flowerById = (id: string): Flower | undefined => flowers.find((flower) => flower.id === id);
-
-export const flowersOf = (category: Category): readonly Flower[] => flowers.filter((flower) => flower.category === category);

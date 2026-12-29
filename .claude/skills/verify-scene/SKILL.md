@@ -20,8 +20,9 @@ Images dans `tests/visual/out/`. **Les ouvrir et les regarder**, en grand sur la
 ```bash
 pnpm check    # types, lint, tests ensemble, puis génération et poids
 pnpm look     # toutes les vues, sur le site produit
-pnpm access   # téléphone, contraste, clavier, zoom
-pnpm visit    # parcours, mémoire, arbre en retard ; découpable : pnpm visit parcours
+pnpm run access   # téléphone, contraste, clavier, zoom
+pnpm visit    # parcours, mémoire, arbre en retard, langues ; découpable : pnpm visit parcours
+pnpm firefox  # récit, réglages, fiche et anglais dans un vrai Firefox
 ```
 
 | Vue | Ce qu'on y contrôle |

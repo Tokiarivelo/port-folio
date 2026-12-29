@@ -1,22 +1,24 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11 (performance) : tout ce qui se mesure sans appareil est fait.** Un téléphone et un portable sont mesurés, avant et après une passe d'optimisation et de lumière (D44 à D47 ; `docs/phases/11-performance.md`, restent les tâches 1 et 7). La phase 12 (le son) peut commencer sans attendre.
+**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11** : il ne reste qu'un iPhone et une machine récente à mesurer. **Phase 13 (publication)** : tout ce qui ne dépend ni d'une réponse ni d'un appareil est fait, sur la branche `phase-13-publication`. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel. La phase 12 (le son) peut commencer.
 
 ## État
 
-- **Le moteur tourne dans un worker** (D40). La page parle au décor par `openWorld()` (`app/engine/remote.ts`) ; `world.worker.ts` lui répond. Là où le navigateur ne sait pas faire, le même moteur tourne dans la page ; `?fil=page` force ce cas. Le moteur ne touche plus au DOM : il reçoit un `Viewport`.
-- **Le décor vit pendant le téléchargement** : la graine tombe, le récit s'arrête en douceur à 6,6 s si l'arbre manque, puis l'arbre se greffe (`graft`, `host.ts`). « Passer » ou ouvrir une fleur avant son arrivée mène au bon endroit.
-- **Panneau `?mesure`** (`PerfGauge.vue`, `gauge.ts`) : arbre, qualité et ce qu'elle dessine, images/s en moyenne, ce qui les retient (calcul, pixels, sommets), suivi de dix minutes, résultat à copier. Les réglages se ferment pendant la mesure des trois qualités ; le suivi note tout changement. Rien n'est envoyé.
-- L'arbre existe en cinq versions (`looks.ts`, `?version=1..5`). **Version 5, « Lucioles », par défaut.** 29 fleurs, une par entrée du portfolio.
-- Croissance de 20 s, une seule plante du bourgeon à l'arbre ; tout est fonction du temps (`sceneAt`), ce qui servira à la vue cinématographique demandée pour plus tard.
+- **Deux langues.** Le français est la source (`portfolio.ts`, `ui.ts`), l'anglais sa traduction (`en.ts`), sous `/en` avec les mêmes identifiants. `useWords()` donne les textes de la page, `useLiveWords()` ceux qui survivent à un changement de page. Une vraie route par langue, jamais d'`alias` (D49).
+- **28 fleurs.** Un projet de client a été retiré faute d'accord ; son ancrage reste vide (D55).
+- **Le CV et les images de partage sont produits à partir des textes** : `pnpm cv`, `pnpm partage`. Un test échoue s'ils sont périmés.
+- **Icônes** Lucide, logos par `simple-icons` (`LinkIcon.vue`). Une icône seule porte `aria-label` et la classe `tip` : infobulle au survol et au clavier, nom écrit au doigt.
+- **Publication** (`modules/publication.ts`) : politique de sécurité dans chaque page, plan du site, `robots.txt`, `licences.txt`. Les autres en-têtes sont dans `vercel.json`, et `scripts/serve.mjs` les rejoue en local. L'adresse du site est dans `app/data/site.ts`.
+- **Le moteur tourne dans un worker** (D40), dans la page là où le navigateur ne sait pas faire (`?fil=page` force ce cas). Il ne touche pas au DOM : il reçoit un `Viewport`.
+- L'arbre existe en cinq versions (`?version=1..5`). « Lucioles » reste celle par défaut, faute d'autre choix.
 
-## Contrôles du 29 décembre, après D44 à D47
+## Contrôles du 29 décembre
 
-- `pnpm check`, `pnpm run access`, `pnpm visit` : passés. `pnpm look` : 19 vues et 29 plongées de la version 5, images regardées ; `nuit.webp` et `aube.webp` refaites.
-- Deux contrôles échouaient sur une machine rapide, avant comme après : « Décor animé » (`visit`) photographiait pendant le fondu de la toile, « réaction à un appui » (`mesure`) exigeait plus de cinq appuis lents. Corrigés.
-- `pnpm mesure` : 490 000 triangles au pire de la croissance sur 500 000 ; 195 Mo de mémoire vidéo au pire sur 200 ; 1,7 Mo téléchargés ; texte à 0,6 s, pire réaction 30 à 70 ms sur une machine déjà chargée.
-- Lighthouse mobile : 99 en performance, 100 ailleurs (avant cette passe, non refait).
-- JavaScript initial 85,3 Ko sur 90 ; moteur 226,4 sur 230. **Il ne reste presque rien pour un nouvel objet**, ni en triangles, ni en mémoire, ni en code.
+- `pnpm check` : passé, 149 tests. `pnpm run access`, `pnpm visit`, `pnpm firefox` : toutes les parties passées. `pnpm look` : 21 vues et 28 plongées, images regardées.
+- JavaScript initial 87,9 Ko sur 90 ; moteur 226,7 sur 230. **Il ne reste presque rien** : une icône de plus sur l'accueil coûte environ 0,2 Ko.
+- Suivi de dix minutes sur l'Android : 38 images/s, 43 °C au début comme à la fin (phase 11). Le téléphone était déjà chaud.
+- `pnpm mesure poids chargement` : 1,68 Mo à la première visite, texte à 0,5 s, réaction en 35 ms au pire, décor vivant à 2,8 s en 4G lente.
+- Non refaits depuis les textes anglais et les icônes : Lighthouse, `pnpm mesure croissance video veille` (le moteur n'a pas changé).
 
 ## Téléphone d'abord
 
@@ -28,29 +30,30 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Outils
 
-- Tout se découpe en parties, à lancer deux ou trois à la fois au plus, sinon le rendu logiciel sature : `pnpm run access` (`accueil`, `fiche`, `parcours`, `mesure`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
-- Dans un script, `await __world.record(0)` avant toute capture : sinon on photographie l'image d'attente. `inWorker()` (`browser.mjs`) agit dans le worker, où `addInitScript` n'entre pas.
-- `pnpm look --recit --de 2 --a 8 --pas 0.5` : détail de la germination.
+- `pnpm access` est devenu une commande de pnpm : écrire **`pnpm run access`**.
+- Tout se découpe en parties, à lancer deux ou trois à la fois au plus, sinon le rendu logiciel sature : `pnpm run access` (`accueil`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
+- `pnpm visit langue` retire volontairement `?qualite=…` de l'adresse : avec lui, un lien mort entre les langues passait inaperçu.
+- Dans un script, `await __world.record(0)` avant toute capture : sinon on photographie l'image d'attente.
+- Suivi sur téléphone : aucun autre onglet ne doit s'ouvrir pendant les dix minutes, sinon tout est à refaire.
 - Artefact privé « The World Tree » : `pnpm artefact`, puis envoyer `build/artefact`. Il garde le moteur dans la page.
 - Refaire un arbre : `~/.venvs/bpy/bin/python scripts/blender/build_tree.py lucioles`, puis `node scripts/pack-tree.mjs build/lucioles.glb public/models/lucioles.glb`.
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D48. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D55. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
-1. Sur le même Android : `?mesure`, « Suivre 10 minutes » en `balanced`, sans toucher aux réglages (la chaleur n'est pas mesurée). Ensuite un iPhone. Résultats dans la phase 11.
-   Pour gagner encore en `balanced` : les feuilles valent 9 ms, réparties entre sommets et pixels ; la part fixe (calcul, affichage) en vaut 11.
-2. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
+1. Réponses aux neuf points de la page privée « Relecture du portfolio » : corriger `portfolio.ts` et `en.ts`, puis `pnpm cv`, `pnpm build && pnpm partage`, `pnpm check`.
+2. Accord, puis fusion de `phase-13-publication`. Ensuite, sur l'adresse publique : en-têtes, `/sitemap.xml`, et l'aperçu d'un lien partagé.
+3. Contrôles automatiques sur GitHub (`pnpm check` à chaque demande de fusion), phase 13, tâche 6.
+4. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
 ## En attente
 
-- Appareils essayés : un Android (Mali-G57) et un portable (GTX 960M, Intel P5200), tous deux sous Chrome. Ni iPhone, ni Firefox, ni Safari.
-- **Une image fixe sans réglages sur ce portable = Chrome sans WebGL.** Forcé en Vulkan (`--use-angle=vulkan`), il n'en ouvre aucun ; ses lanceurs sont repassés en OpenGL le 29 décembre (copies `.bak-vulkan`). La page le dit désormais : « Décor animé indisponible dans ce navigateur ».
-- Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable (24 s avant D44), puis 5 à 8 s. À regarder d'abord dans Safari : le worker (17 et plus), et le retour dans la page avant.
+- **Safari et un iPhone** : jamais essayés. À regarder d'abord : le worker (17 et plus), et le retour dans la page avant.
+- Firefox n'a tourné qu'en rendu logiciel : tout marche, la fluidité n'est pas mesurée.
 - Un passage avec un vrai lecteur d'écran (`docs/accessibilite.md`).
-- `references/interface/` et `references/environnement/` ne sont pas dans le dépôt : ni la fiche ni les ruines n'ont été comparées à ces modèles.
+- Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit : « Décor animé indisponible dans ce navigateur ».
+- Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.
 - Vers 2 s du récit, le sol tout près de la caméra montre des taches très sombres. Le texte les couvre sur téléphone.
-- Choix de la version à garder par défaut, et relecture du contenu (`app/data/portfolio.ts`).
-- **Tout envoi sur `main` met le site en ligne** par Vercel. La phase 11 y est (demande de fusion 5) ; le panneau de mesure détaillé est sur la branche `claude/dreamy-babbage-wfcl3v`.

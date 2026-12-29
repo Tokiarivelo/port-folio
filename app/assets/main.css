@@ -83,10 +83,93 @@ button,
 }
 
 .button {
-  display: inline-flex;
-  align-items: center;
   border-color: var(--gold);
   text-decoration: none;
+}
+
+/* Icônes (Lucide, et `LinkIcon` pour les marques) : au trait du texte, jamais seules à dire quelque chose. */
+.lucide,
+.brand {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  stroke-width: 1.75;
+  pointer-events: none; /* un appui sur le dessin est un appui sur le bouton */
+}
+
+.with-icon,
+.button {
+  display: inline-flex;
+  gap: 0.5em;
+  align-items: center;
+}
+
+.button.plain {
+  border-color: var(--line);
+}
+
+/* Un bouton sans texte : son nom est dans `aria-label`, et l'infobulle l'écrit au survol comme au clavier. */
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  font-size: 1.0625rem;
+}
+
+.tip {
+  position: relative;
+}
+
+/* Elle n'existe que montrée (`content`) : cachée, elle agrandirait encore la page. */
+.tip::after {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  z-index: 3;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgb(9 19 34 / 0.97);
+  color: var(--warm);
+  font: 400 0.9375rem/1.4 var(--sans);
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50% 0;
+  animation: tip 0.15s var(--ease-out) backwards;
+}
+
+/* Contre le bord droit de l'écran : l'infobulle s'aligne sur le bouton. */
+.tip.end::after {
+  right: 0;
+  left: auto;
+  translate: none;
+}
+
+.tip:focus-visible::after {
+  content: attr(aria-label);
+  content: attr(aria-label) / ''; /* déjà lu par un lecteur d'écran : le nom du bouton */
+}
+
+/* Au doigt, un survol reste collé après l'appui : pas d'infobulle. */
+@media (hover: hover) {
+  .tip:hover::after {
+    content: attr(aria-label);
+    content: attr(aria-label) / '';
+    animation-delay: 0.25s;
+  }
+}
+
+/* Volet ouvert : son titre dit déjà la même chose. */
+.tip:has(+ :popover-open)::after {
+  content: none;
+}
+
+@keyframes tip {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Une page de l'almanach : papier de nuit, double filet, coins échancrés quand le navigateur sait les tracer. */

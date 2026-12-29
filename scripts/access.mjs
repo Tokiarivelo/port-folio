@@ -1,6 +1,6 @@
 // L'interface se lit et se manie partout : largeurs de téléphone, cibles au doigt, contraste sur les vraies images, clavier, zoom à 200 %.
-//   pnpm access            tout (4 min en rendu logiciel)
-//   pnpm access clavier    une partie : accueil, fiche, parcours, mesure, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
+//   pnpm run access            tout (4 min en rendu logiciel)
+//   pnpm run access clavier    une partie : accueil, fiche, parcours, mesure, anglais, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
 // Mouvement réduit : le décor est une image fixe, donc la mesure est la même à chaque passage.
 import { launch, withoutWebgl } from './browser.mjs';
 import { serve } from './serve.mjs';
@@ -15,7 +15,8 @@ const SCREENS = [
   // Un navigateur zoomé à 200 % donne à la page la moitié de sa largeur : c'est la même chose, vue de la page.
   { id: 'zoom 200 %', width: 640, height: 400 },
 ];
-const PAGES = { accueil: '/', fiche: '/fleur/mitsinjo-grid', parcours: '/parcours', mesure: '/?mesure' };
+const PAGES = { accueil: ['/'], fiche: ['/fleur/mitsinjo-grid'], parcours: ['/parcours'], mesure: ['/?mesure'], anglais: ['/en', '/en/fleur/hairun-fullstack', '/en/parcours'] };
+const isHome = (path) => path === '/' || path === '/en';
 const parts = process.argv.slice(2);
 const wants = (part) => !parts.length || parts.includes(part);
 
@@ -134,15 +135,15 @@ async function measure(page) {
 async function screen(one, path, flat = false) {
   const page = await open(one, path, flat);
   const problems = await page.evaluate(layout, !!one.touch);
-  if (path === '/') {
+  if (isHome(path)) {
     await page.locator('summary').first().click();
     problems.push(...await page.evaluate(layout, !!one.touch));
   }
   const { problems: pale, worst } = await measure(page);
   problems.push(...pale);
-  if (path === '/' && !flat) {
+  if (isHome(path) && !flat) {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByRole('button', { name: /^(Réglages|Settings)$/ }).click();
     await page.waitForTimeout(350);
     problems.push(...await page.evaluate(layout, !!one.touch));
   }
@@ -208,7 +209,7 @@ async function keyboard() {
 }
 
 const jobs = [];
-for (const [part, path] of Object.entries(PAGES)) if (wants(part)) jobs.push(...SCREENS.map((one) => () => screen(one, path)));
+for (const [part, paths] of Object.entries(PAGES)) if (wants(part)) jobs.push(...paths.flatMap((path) => SCREENS.map((one) => () => screen(one, path))));
 if (wants('sans3d')) jobs.push(...SCREENS.map((one) => () => screen(one, '/', true)));
 if (wants('versions')) for (const version of [1, 2, 3, 4]) jobs.push(async () => {
   const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), `/?version=${version}`);

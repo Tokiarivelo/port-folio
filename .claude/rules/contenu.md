@@ -12,4 +12,6 @@ paths:
 - **Données personnelles** : ni téléphone, ni adresse postale. L'e-mail est celui du CV.
 - **Captures** : pages publiques seulement. Jamais derrière une connexion, jamais de formulaire rempli, jamais de données d'un utilisateur réel à l'écran. Regarder chaque capture avant de la garder.
 - **Liens** : vérifier qu'ils répondent et montrent bien le projet. Un lien mort se retire.
+- **Deux langues** : tout texte de `portfolio.ts` a sa traduction dans `en.ts` (un test le vérifie). Mêmes faits, mêmes chiffres, mêmes liens.
+- **Un texte change** : `pnpm cv`, puis `pnpm build && pnpm partage`. Un test échoue tant que le CV et les images de partage datent d'avant. Un projet retiré l'est donc aussi d'eux.
 - Style : une phrase dit ce que fait le projet et pour qui. Ni superlatif, ni liste de technologies dans le résumé.

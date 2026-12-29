@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /** La graine s'emplit d'or à mesure que le décor arrive. Elle n'attend rien ni personne : la page se lit déjà. */
-defineProps<{ progress: number }>();
+defineProps<{ progress: number; label: string; text: string }>();
 </script>
 
 <template>
-  <div class="seed" role="progressbar" aria-label="Chargement du décor" :aria-valuenow="Math.round(progress * 100)" aria-valuemin="0" aria-valuemax="100">
+  <div class="seed" role="progressbar" :aria-label="label" :aria-valuenow="Math.round(progress * 100)" aria-valuemin="0" aria-valuemax="100">
     <svg viewBox="0 0 48 60" width="40" height="50" aria-hidden="true">
       <defs><clipPath id="graine"><path d="M24 2C35 8 44 20 44 34 44 48 35 58 24 58S4 48 4 34C4 20 13 8 24 2Z" /></clipPath></defs>
       <g clip-path="url(#graine)">
@@ -13,7 +13,7 @@ defineProps<{ progress: number }>();
       </g>
       <path class="lines" d="M24 2C35 8 44 20 44 34 44 48 35 58 24 58S4 48 4 34C4 20 13 8 24 2ZM24 4V57M24 18 11 13M24 18 37 13M24 30 5 24M24 30 43 24M24 42 6 38M24 42 42 38M24 53 13 50M24 53 35 50" />
     </svg>
-    <span>Un monde prend racine…</span>
+    <span>{{ text }}</span>
   </div>
 </template>
 

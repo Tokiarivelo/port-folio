@@ -21,9 +21,9 @@ describe.each(LOOKS.map(({ tree, label }) => ({ tree, label })))('modèle de l�
     return index === undefined ? 0 : (gltf.accessors[index]?.count ?? 0) / 3;
   };
 
-  it('porte autant d’ancrages que le portfolio a de fleurs', () => {
-    expect(sockets).toHaveLength(flowers.length);
-    expect(new Set(sockets.map(({ name }) => name)).size).toBe(flowers.length);
+  it('a un ancrage pour chaque fleur du portfolio ; un ancrage en trop reste vide', () => {
+    expect(sockets.length).toBeGreaterThanOrEqual(flowers.length);
+    expect(new Set(sockets.map(({ name }) => name)).size).toBe(sockets.length);
   });
 
   it('écarte les fleurs les unes des autres et les tient dans la couronne', () => {
