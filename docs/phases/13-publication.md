@@ -15,7 +15,7 @@
 6. [ ] Dépôt Git, contrôles automatiques (`pnpm check`), choix de l'hébergeur statique et du domaine
    Dépôt GitHub, Vercel, adresse Vercel gardée (`app/data/site.ts`, une ligne à changer). **Manquent les contrôles automatiques** sur GitHub.
 7. [x] En-têtes : cache long pour `/_nuxt/`, politique de sécurité du contenu
-   `vercel.json` et `modules/publication.ts` (D50), rejoués en local. Un script ajouté à la page est refusé : `pnpm visit langue`.
+   `vercel.json` et `modules/publication.ts` (D50), rejoués en local, et lus sur l'aperçu Vercel de la demande de fusion 9. Un script ajouté à la page est refusé : `pnpm visit langue`.
 8. [ ] Essai dans Chrome, Firefox et Safari, sur ordinateur et téléphone
    Chrome sur ordinateur et Android, Firefox 162 sur ordinateur (`pnpm firefox` : récit, réglages, fiche, anglais, format téléphone, console vide). **Restent Safari et un iPhone.** Firefox a été essayé sans fenêtre, en rendu logiciel : sa fluidité n'est pas mesurée.
 

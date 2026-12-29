@@ -44,7 +44,7 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Suite
 
-1. Accord, puis fusion de `phase-13-publication` (demande de fusion 9). Ensuite, sur l'adresse publique : en-têtes, `/sitemap.xml`, et l'aperçu d'un lien partagé.
+1. Accord, puis fusion de `phase-13-publication` (demande de fusion 9). Les en-têtes et l'anglais sont vérifiés sur l'aperçu Vercel. Ensuite, sur l'adresse publique : l'aperçu d'un lien partagé, et une visite depuis un appareil neuf.
 2. Contrôles automatiques sur GitHub (`pnpm check` à chaque demande de fusion), phase 13, tâche 6.
 3. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
