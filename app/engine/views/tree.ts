@@ -183,12 +183,16 @@ ${fine ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 
 }
 
 export interface TreeView extends View {
-  /** 0 : rien n'a poussé ; 1 : l'arbre adulte. */
-  grow(value: number): void;
+  /** 0 : rien n'a poussé ; 1 : l'arbre adulte. Le reste : voir `Bones.pose`. */
+  grow(value: number, leafage?: number, out?: readonly number[]): void;
+  /** Les ancrages au bout des branches que suit le récit. */
+  follow(sockets: readonly number[]): void;
   /** La ligne du tronc à cet âge : la tige de la plantule la suit, elles ne font qu'une. */
   spine(): Float32Array | null;
   /** Où est un ancrage de fleur à cet âge. */
   socket(index: number, out: Vector3): void;
+  /** D'où part le rameau qui la porte : voir `Bones.perch`. */
+  perch(index: number, from: Vector3, heading: Vector3): void;
   /** Écarte le feuillage entre l'œil et une fleur ; `amount` de 0 à 1. */
   clear(eye: Vector3, spot: Vector3, amount: number): void;
 }
@@ -229,13 +233,15 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   return {
     object,
     update: (time) => { life.uTime.value = time; },
-    grow: (value) => {
+    grow: (value, leafage, out) => {
       life.uGrowth.value = value;
       object.visible = value > 0;
-      bones.pose(value);
+      bones.pose(value, leafage, out);
     },
+    follow: bones.follow,
     spine: bones.spine,
     socket: bones.socket,
+    perch: bones.perch,
     clear: (eye, spot, amount) => {
       sight.uEye.value.copy(eye);
       sight.uSpot.value.set(spot.x, spot.y, spot.z, amount);

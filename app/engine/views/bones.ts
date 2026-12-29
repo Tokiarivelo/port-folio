@@ -1,6 +1,6 @@
 /** Porte le squelette de `growth.ts` jusqu'aux shaders : un numéro de nœud par sommet, et la place de chaque nœud dans une texture. */
-import { BufferAttribute, DataTexture, FloatType, InstancedBufferAttribute, NearestFilter, RGBAFormat, Vector2, type BufferGeometry, type Vector3 } from 'three';
-import { AXIS_WIDTH, carriers, createPose, leavesAt, poseAt, skeletonSteps, type Pose, type Skeleton } from '../growth';
+import { BufferAttribute, DataTexture, FloatType, InstancedBufferAttribute, NearestFilter, RGBAFormat, Vector3, type BufferGeometry } from 'three';
+import { AXIS_WIDTH, carriers, createPose, leavesAt, poseAt, shootsOf, sizeAt, skeletonSteps, type Pose, type Shoots, type Skeleton } from '../growth';
 import { groundHeight } from '../island';
 import { atOnce, spread } from '../pace';
 import { BONES_WIDE, type BoneUniforms } from '../life.glsl';
@@ -22,6 +22,8 @@ interface Rig {
 
 /** `_GROW.y` est la longueur depuis le pied, divisée par ce nombre (build_tree.py). */
 const ALONG = 40;
+/** Longueur de branche laissée au rameau qui porte une fleur du récit, en mètres. */
+const PERCH = 3.4;
 /** Un squelette par arbre chargé : changer de palier ne le recalcule pas. */
 const rigs = new WeakMap<TreeModel, Rig>();
 
@@ -72,22 +74,29 @@ export interface Bones {
   readonly uniforms: BoneUniforms;
   /** Les instances que les rameaux emportent en s'allongeant. */
   carry(parts: readonly Carried[]): void;
-  /** Place le squelette pour cet âge (0 à 1). À 1, le shader lit le modèle tel quel. */
-  pose(age: number): void;
+  /** Les ancrages au bout des branches que suit le récit, dans l'ordre. */
+  follow(sockets: readonly number[]): void;
+  /** Place le squelette pour cet âge (0 à 1). À 1, le shader lit le modèle tel quel. `leafage` : part du feuillage ; `out` : sortie de chaque branche suivie. */
+  pose(age: number, leafage?: number, out?: readonly number[]): void;
   /** La ligne du tronc à l'âge posé : x, y, z par point, du pied à la fourche. Le même tableau à chaque appel. */
   spine(): Float32Array | null;
   /** Où est un ancrage de fleur à l'âge posé : son rameau l'emporte. */
   socket(index: number, out: Vector3): void;
+  /** D'où part le rameau d'un ancrage, `PERCH` mètres plus bas sur sa branche, et vers où file la branche à cet endroit. */
+  perch(index: number, from: Vector3, heading: Vector3): void;
   dispose(): void;
 }
 
 /** Rien n'est calculé tant que l'arbre est adulte : seul le récit de la croissance paie. */
 export function createBones(model: TreeModel): Bones {
-  const uniforms: BoneUniforms = { uBones: { value: null }, uLeaf: { value: new Vector2(1, 1) } };
+  const uniforms: BoneUniforms = { uBones: { value: null }, uLeaf: { value: new Vector3(1, 1, 1) } };
   let carried: readonly Carried[] = [];
   let pose: Pose | null = null;
   let texture: DataTexture | null = null;
   let spine: Float32Array | null = null;
+  let route: readonly number[] = [];
+  let shoots: Shoots | null = null;
+  const before = new Vector3();
 
   function prepare(): void {
     const { skeleton, leaves } = rigOf(model);
@@ -102,12 +111,18 @@ export function createBones(model: TreeModel): Bones {
   return {
     uniforms,
     carry: (parts) => { carried = parts; },
-    pose: (age) => {
+    follow: (sockets) => {
+      route = sockets;
+      shoots = null;
+    },
+    pose: (age, leafage = 1, out) => {
       const { share, size } = leavesAt(age);
-      uniforms.uLeaf.value.set(share, size);
+      uniforms.uLeaf.value.set(share * leafage, size, sizeAt(age) ** 1.6);
       if (age >= 1) return;
       if (!pose) prepare();
-      poseAt(rigOf(model).skeleton, age, pose!);
+      const { skeleton, sockets } = rigOf(model);
+      if (out) shoots ??= shootsOf(skeleton, route.map((socket) => sockets[socket]!));
+      poseAt(skeleton, age, pose!, shoots ?? undefined, out);
       texture!.needsUpdate = true;
     },
     spine: () => {
@@ -124,6 +139,15 @@ export function createBones(model: TreeModel): Bones {
       const { at, rest } = pose;
       const long = rest[node + 3]!;
       out.set(at[node]! + (out.x - rest[node]!) * long, at[node + 1]! + (out.y - rest[node + 1]!) * long, at[node + 2]! + (out.z - rest[node + 2]!) * long);
+    },
+    perch: (index, from, heading) => {
+      if (!pose) return;
+      const { skeleton: { parent, rest }, sockets } = rigOf(model);
+      const end = model.sockets[index]!.position;
+      let node = sockets[index]!;
+      while (parent[parent[node]!]! >= 0 && Math.hypot(rest[node * 3]! - end.x, rest[node * 3 + 1]! - end.y, rest[node * 3 + 2]! - end.z) < PERCH) node = parent[node]!;
+      from.fromArray(pose.at, node * 4);
+      heading.copy(from).sub(before.fromArray(pose.at, parent[node]! * 4)).normalize();
     },
     dispose: () => texture?.dispose(),
   };

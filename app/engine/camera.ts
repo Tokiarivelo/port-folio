@@ -157,5 +157,13 @@ export function subjectShift(width: number, height: number, near: number): reado
   return [-0.17 + (0.17 - sheet / width / 2) * near, 0.02 - 0.02 * near];
 }
 
+/**
+ * Pendant le film, l'image entière est à la branche : la fleur se tient d'un côté, sa légende de l'autre (`side` : 1, légende à droite ; -1, à gauche).
+ * Texte dessous : la fleur monte et la légende passe sous elle. La page pose la légende avec la même fonction.
+ */
+export function filmShift(width: number, height: number, side: number): readonly [x: number, y: number] {
+  return besideText(width, height) ? [0.15 * side, 0] : [0, side ? 0.13 : 0.02];
+}
+
 /** Recul de la vue d'ensemble selon le format : une image étroite recule pour garder toute la couronne. */
 export const overviewReach = (aspect: number): number => curve([[0.45, 64], [0.8, 54], [1.25, 41], [1.7, 39]], aspect);

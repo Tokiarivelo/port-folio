@@ -1,4 +1,4 @@
-import type { World, WorldOptions, WorldStats } from './host';
+import type { Cue, World, WorldOptions, WorldStats } from './host';
 import type { Tier } from './quality';
 import type { Phase } from './timeline';
 import { viewportOf, watchViewport } from './viewport';
@@ -12,6 +12,7 @@ export type Told =
   | { readonly kind: 'progress' | 'story'; readonly value: number }
   | { readonly kind: 'tier'; readonly value: Tier }
   | { readonly kind: 'phase'; readonly value: Phase }
+  | { readonly kind: 'cue'; readonly value: Cue }
   | { readonly kind: 'open' | 'stats'; readonly stats: WorldStats }
   | { readonly kind: 'answer'; readonly id: number; readonly value: unknown; readonly stats: WorldStats }
   | { readonly kind: 'failed'; readonly why: string };
@@ -32,7 +33,7 @@ function hire(canvas: HTMLCanvasElement): Promise<Worker | null> {
   });
 }
 
-function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, onPhase, onStory, ...options }: Wanted): Promise<World> {
+function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, onPhase, onCue, onStory, ...options }: Wanted): Promise<World> {
   let stats: WorldStats;
   let asked = 0;
   const waiting = new Map<number, (value: unknown) => void>();
@@ -69,6 +70,7 @@ function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, o
       if (data.kind === 'progress') onProgress?.(data.value);
       else if (data.kind === 'tier') onTier?.(data.value);
       else if (data.kind === 'phase') onPhase?.(data.value);
+      else if (data.kind === 'cue') onCue?.(data.value);
       else if (data.kind === 'story') onStory?.(data.value);
       else if (data.kind === 'failed') {
         worker.terminate();

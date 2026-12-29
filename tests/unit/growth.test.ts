@@ -3,10 +3,10 @@ import { NodeIO, type Mesh } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AXIS_WIDTH, buildSkeleton, createPose, leavesAt, poseAt, sizeAt, type Pose, type Skeleton } from '../../app/engine/growth';
+import { AXIS_WIDTH, buildSkeleton, createPose, leavesAt, poseAt, shootsOf, sizeAt, type Pose, type Skeleton } from '../../app/engine/growth';
 import { groundHeight } from '../../app/engine/island';
 import { LOOKS } from '../../app/engine/looks';
-import { sceneAt, stemAt } from '../../app/engine/timeline';
+import { FILM_AT, sceneAt, stemAt, STOPS, shootAt } from '../../app/engine/timeline';
 
 const FOOT = groundHeight(0, 0);
 const SCALE = 24;
@@ -77,7 +77,7 @@ describe.each(LOOKS.map(({ tree, label }) => ({ tree, label })))('pousse, $label
   it('ne rétrécit jamais à l’écran pendant que la caméra recule', () => {
     const pose: Pose = createPose(skeleton);
     let widest = 0;
-    for (let t = 5; t <= 20; t += 0.1) {
+    for (let t = 5; t < FILM_AT; t += 0.1) {
       const { growth, sprout, distance } = sceneAt(t);
       let top = stemAt(sprout).length;
       if (growth > 0) {
@@ -87,6 +87,23 @@ describe.each(LOOKS.map(({ tree, label }) => ({ tree, label })))('pousse, $label
       expect(top / distance, `à ${t.toFixed(1)} s`).toBeGreaterThan(widest * 0.9);
       widest = Math.max(widest, top / distance);
     }
+  });
+
+  it('déplie les branches suivies une à une, sans toucher aux autres', () => {
+    const { count, grow, parent, root, leader } = skeleton;
+    const trunk = new Set(leader);
+    const tips = Array.from({ length: count }, (_, i) => i).filter((i) => grow[i]! > 0.8 && root[i] === 0 && !trunk.has(i) && !parent.includes(i));
+    const ends = Array.from({ length: STOPS }, (_, k) => tips[Math.floor((k * tips.length) / STOPS)]!);
+    const shoots = shootsOf(skeleton, ends);
+    ends.forEach((end, k) => expect(shoots.limb[end]).toBe(k));
+    const [free, led] = [createPose(skeleton), createPose(skeleton)];
+    const t = FILM_AT + 2 * 5.2 + 0.2;
+    const { growth } = sceneAt(t);
+    poseAt(skeleton, growth, free);
+    poseAt(skeleton, growth, led, shoots, ends.map((_, k) => shootAt(k, t)));
+    expect(led.rest[ends[STOPS - 1]! * 4 + 3]).toBeLessThan(0.01); // la dernière est encore dans son bourgeon
+    expect(led.rest[ends[0]! * 4 + 3]).toBeGreaterThan(0.2); // la première est sortie
+    for (let i = 0; i < count; i += 1) if (shoots.limb[i]! < 0 && root[i] === 0) expect(led.at[i * 4 + 3]).toBeCloseTo(free.at[i * 4 + 3]!, 5);
   });
 
   it('ne prend aucune branche pour une racine, ni l’inverse', () => {

@@ -1,6 +1,10 @@
 /** Page de démonstration du moteur, sans Nuxt : `pnpm artefact` la rassemble dans build/artefact, prête à publier. */
-import { flowers } from '../../app/data/portfolio';
+import { createApp, h, ref } from 'vue';
+import FilmCaption from '../../app/components/FilmCaption.vue';
+import { flowers, journey } from '../../app/data/portfolio';
+import { french } from '../../app/data/ui';
 import { DEFAULT_LOOK, parseLook, parseTier, type LookId } from '../../app/engine/choices';
+import type { Cue } from '../../app/engine/host';
 import { LOOKS, lookOf } from '../../app/engine/looks';
 import { openWorld } from '../../app/engine/remote';
 
@@ -12,6 +16,7 @@ const still = get<HTMLButtonElement>('still');
 const story = get<HTMLButtonElement>('story');
 const tag = get('tag');
 const first: LookId = parseLook(new URLSearchParams(location.search).get('version')) ?? DEFAULT_LOOK;
+const cue = ref<Cue>({ stop: -1, shown: false, side: 1 });
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 try {
@@ -19,7 +24,11 @@ try {
   const world = await openWorld(canvas, {
     tier: null, still: calm, look: first, story: calm ? undefined : 'play',
     cloudsUrl: 'nuages.webp', treesUrl: '', barkUrl: 'ecorce.webp',
-    flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured })),
+    flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined })),
+    onCue: (next) => {
+      cue.value = next;
+      document.body.classList.toggle('film', next.stop >= 0);
+    },
     onTier: (value) => { tier.value = value; },
     onPhase: (phase) => {
       telling = phase === 'growing' || phase === 'paused' || phase === 'skipping';
@@ -28,6 +37,7 @@ try {
     },
   }, 'page'); // une page publiée seule n'a pas le droit d'ouvrir un worker
   document.body.classList.add('on');
+  createApp({ render: () => (cue.value.stop >= 0 ? h(FilmCaption, { cue: cue.value, paused: false, words: french }) : null) }).mount('#film');
 
   const mark = (id: LookId): void => { for (const button of versions.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.value === id)); };
   for (const { id } of LOOKS) {

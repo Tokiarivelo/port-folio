@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { flowers } from '../../app/data/portfolio';
-import { besideText, CameraRig, FLIGHT_SECONDS, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
+import { Vector3 } from 'three';
+import { flowers, journey } from '../../app/data/portfolio';
+import { besideText, CameraRig, filmShift, FLIGHT_SECONDS, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
 import { DEFAULT_LOOK, LOOK_IDS, parseLook } from '../../app/engine/choices';
 import { LOOKS } from '../../app/engine/looks';
-import { nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
+import { bloomAt, captioned, FILM_AT, lateBloomAt, nextPhase, OPENING, pairAt, sceneAt, shotAt, shootAt, sprigAt, SPROUT_PAIRS, stemAt, STOP_SECONDS, STOPS, STORY_END } from '../../app/engine/timeline';
 import { plant } from '../../app/engine/views/flowers';
+import { tipAt } from '../../app/engine/views/sprig';
 
 const HOME: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
 const FLOWER: Pose = { yaw: 2.4, reach: 12, height: 9, lookX: -6, lookY: 9, lookZ: -3 };
@@ -28,7 +30,8 @@ describe('récit de la croissance', () => {
 
   it('finit exactement sur la vue d’ensemble, l’arbre grand et toutes les fleurs ouvertes', () => {
     const end = sceneAt(STORY_END);
-    expect(end).toMatchObject({ growth: 1, bloom: 1, seed: 0, distance: HOME.reach, eyeY: HOME.height, lookX: HOME.lookX, lookY: HOME.lookY, turn: 0 });
+    expect(lateBloomAt(1) + OPENING).toBeLessThan(STORY_END);
+    expect(end).toMatchObject({ growth: 1, leafage: 1, stop: -1, aside: 0, seed: 0, distance: HOME.reach, eyeY: HOME.height, lookX: HOME.lookX, lookY: HOME.lookY, turn: 0 });
   });
 
   it('fait pousser la plantule sans à-coup, et la remplace par l’arbre avant de l’effacer', () => {
@@ -53,6 +56,58 @@ describe('récit de la croissance', () => {
     expect(nextPhase('paused', 'skip')).toBe('skipping');
     expect(nextPhase('skipping', 'replay')).toBe('skipping');
     expect(nextPhase('exploring', 'replay')).toBe('growing');
+  });
+});
+
+describe('film des branches', () => {
+  it('raconte une branche par entrée, de la plus ancienne à la plus récente', () => {
+    expect(journey).toHaveLength(STOPS);
+    const years = journey.map((id) => Number(/\d{4}/.exec(flowers.find((flower) => flower.id === id)?.period ?? '')?.[0]));
+    expect(years.every(Number.isFinite)).toBe(true);
+    expect(years).toEqual([...years].sort((a, b) => a - b));
+  });
+
+  it('suit chaque branche tour à tour : elle pousse, fleurit, puis laisse lire', () => {
+    for (let stop = 0; stop < STOPS; stop += 1) {
+      const start = FILM_AT + stop * STOP_SECONDS;
+      expect(sceneAt(start + 0.01).stop).toBe(stop);
+      expect(sceneAt(start + STOP_SECONDS - 0.01).stop).toBe(stop);
+      expect(sprigAt(stop, start + 0.1)).toBeLessThan(0.5); // le rameau avance sous nos yeux
+      expect(sprigAt(stop, bloomAt(stop) + 0.6)).toBeGreaterThan(0.99); // il est là quand la fleur s'ouvre
+      let read = 0;
+      for (let t = start; t < start + STOP_SECONDS; t += 0.05) {
+        expect(shootAt(stop, t + 0.05)).toBeGreaterThanOrEqual(shootAt(stop, t));
+        if (!captioned(sceneAt(t))) continue;
+        read += 0.05;
+        expect(t).toBeGreaterThan(bloomAt(stop));
+      }
+      expect(read).toBeGreaterThan(3);
+    }
+    expect(captioned(sceneAt(5)) || captioned(sceneAt(STORY_END))).toBe(false);
+  });
+
+  it('ne saute pas pendant un plan, et ne s’arrête jamais', () => {
+    for (let into = 1 / 60; into < STOP_SECONDS; into += 1 / 60) {
+      const [before, after] = [shotAt(into - 1 / 60), shotAt(into)];
+      expect(Math.abs(after.swing - before.swing)).toBeLessThan(0.02);
+      expect(Math.abs(after.pull - before.pull)).toBeLessThan(0.02);
+      expect(after.swing).toBeLessThan(before.swing);
+    }
+  });
+
+  it('mène le bout du rameau de la branche à la fleur, sans détour', () => {
+    const [from, heading, to, facing] = [new Vector3(1, 6, 0), new Vector3(1, 0, 0), new Vector3(4, 7, 1), new Vector3(0, 1, 0)];
+    const tip = (reach: number): Vector3 => tipAt(from, heading, to, facing, reach, new Vector3());
+    expect(tip(0).distanceTo(from)).toBeCloseTo(0, 6);
+    expect(tip(1).distanceTo(to)).toBeCloseTo(0, 6);
+    for (let s = 0.05; s <= 1; s += 0.05) expect(tip(s).distanceTo(to)).toBeLessThan(tip(s - 0.05).distanceTo(to));
+  });
+
+  it('laisse la place à la légende : à côté sur un écran large, dessous sur un écran debout', () => {
+    expect(filmShift(1280, 800, 1)[0]).toBeGreaterThan(0.1);
+    expect(filmShift(1280, 800, -1)[0]).toBeLessThan(-0.1);
+    expect(filmShift(390, 844, 1)).toEqual(filmShift(390, 844, -1));
+    expect(filmShift(390, 844, 1)[1]).toBeGreaterThan(0.1);
   });
 });
 
@@ -118,9 +173,17 @@ describe('versions et fleurs', () => {
   });
 
   it('donne à chaque fleur sa place, une seule fois', () => {
-    const sockets = flowers.map((_, i) => ({ x: Math.sin(i * 7), facing: Math.cos(i * 3) }));
+    const sockets = flowers.map((_, i) => ({ x: Math.sin(i * 7), y: Math.cos(i * 5), facing: Math.cos(i * 3) }));
     const places = plant(flowers, sockets);
     expect([...places].sort((a, b) => a - b)).toEqual(flowers.map((_, i) => i));
+  });
+
+  it('range le récit de bas en haut : les branches basses sont les plus vieilles', () => {
+    const sockets = flowers.map((_, i) => ({ x: Math.sin(i * 7), y: Math.cos(i * 5), facing: Math.cos(i * 3) }));
+    const seeds = flowers.map((flower) => ({ ...flower, stop: journey.includes(flower.id) ? journey.indexOf(flower.id) : undefined }));
+    const places = plant(seeds, sockets);
+    const heights = journey.map((id) => sockets[places[flowers.findIndex((flower) => flower.id === id)]!]!.y);
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
   });
 });
 

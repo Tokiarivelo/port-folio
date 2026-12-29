@@ -8,7 +8,9 @@ import {
 } from 'three';
 import { AMBIENT, bakeSky, CALM, loadClouds, MOOD, MOON_DIR, SKYLIGHT } from './air';
 import { bakeBark, loadBark } from './bark';
-import { AXIS, besideText, CameraRig, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
+import { AXIS, besideText, CameraRig, filmShift, overviewReach, subjectShift, viewOf, type Blocker, type Pose } from './camera';
+import { createCut } from './cut';
+import { sizeAt } from './growth';
 import { WORLD_SEED } from './island';
 import type { LookId } from './choices';
 import { lookOf } from './looks';
@@ -16,7 +18,7 @@ import { breathe } from './pace';
 import { blankCanvas } from './pixels';
 import type { Post } from './post';
 import { FrameGovernor, lighter, pixelRatioFor, TIER_SETTINGS, tierForDevice, type Load, type Tier, type TierSettings } from './quality';
-import { nextPhase, sceneAt, smooth, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
+import { captioned, nextPhase, sceneAt, shootAt, shotAt, smooth, sprigAt, sprigsAt, STOPS, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
 import { INK_AND_GOLD, loadFilm } from './film';
 import { CAUSTICS, LAKE } from './shallows';
@@ -27,6 +29,7 @@ import { createUndergrowth, type UndergrowthView } from './views/undergrowth';
 import { createSeed, SEED_AT } from './views/seed';
 import { createLand } from './views/land';
 import { bonesReady, prepareBones } from './views/bones';
+import { createSprigs, tipAt, type SprigsView } from './views/sprig';
 import { createSprout, type SproutView } from './views/sprout';
 import { createSky } from './views/sky';
 import { createTree, leafCentres, loadTree, type TreeModel, type TreeView } from './views/tree';
@@ -34,6 +37,16 @@ import { MIRROR_ONLY, NOT_MIRRORED, type View } from './views/view';
 import { createWater, type WaterView } from './views/water';
 import type { Viewport } from './viewport';
 import { createWonders } from './views/wonders';
+
+/** Où en est le film, pour la page : elle s'efface, puis écrit la légende de la fleur qui s'ouvre. */
+export interface Cue {
+  /** Branche suivie, ou -1 hors du film. */
+  readonly stop: number;
+  /** La fleur est ouverte : sa légende peut s'écrire. */
+  readonly shown: boolean;
+  /** Côté libre de l'image : 1 à droite, -1 à gauche. */
+  readonly side: number;
+}
 
 export interface WorldOptions {
   /** Choix du visiteur : jamais corrigé par le gouverneur. */
@@ -57,6 +70,7 @@ export interface WorldOptions {
   readonly onProgress?: (share: number) => void;
   readonly onTier?: (tier: Tier) => void;
   readonly onPhase?: (phase: Phase) => void;
+  readonly onCue?: (cue: Cue) => void;
   /** L'instant du récit, à chaque image tant qu'il avance. */
   readonly onStory?: (time: number) => void;
   /** Après chaque image dessinée. */
@@ -129,6 +143,8 @@ const CLOSE = 4.7;
 /** Rayon qui cache, en mètres : une grappe de feuilles, un point du bois. */
 const LEAF_RADIUS = 0.85;
 const WOOD_RADIUS = 0.55;
+/** Pendant le film, on se tient plus loin : la branche se voit avec sa fleur. */
+const FILM_BACK = 1.35;
 const SKIP_MS = 600;
 /** Le récit attend l'arbre ici, la plantule bien ouverte, si le téléchargement n'est pas fini : le bois commence à 6,9 s (timeline.ts). */
 const HOLD_AT = 6.6;
@@ -234,6 +250,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let post: Post | null = null;
   let tree: TreeModel | null = firstTree;
   let flowers: FlowersView | null = null;
+  let sprigs: SprigsView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
   let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView | null; mist: MistView | null } | null = null;
   let fireflies: FirefliesView | null = null;
@@ -279,6 +296,17 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let frame: StoryFrame = sceneAt(storyTime);
   let shadowAt = -1;
   let skipTimer: ReturnType<typeof setTimeout> | undefined;
+  const cut = createCut();
+  /** Le plan dont l'image d'avant est gardée, le temps du fondu. */
+  let kept = -1;
+  /** Les plans du film, un par branche : d'où regarder la fleur, à quelle distance, et de quel côté l'image reste libre. */
+  let shots: { readonly live: Vector3; readonly facing: Vector3; readonly socket: number; readonly yaw: number; readonly rise: number; readonly far: number; readonly side: number }[] = [];
+  const out: number[] = new Array<number>(STOPS).fill(1);
+  const start = new Vector3();
+  const heading = new Vector3();
+  /** Ce que vise la caméra du film : le bout du rameau, qui devient la fleur. */
+  const tip = new Vector3();
+  const said = { stop: -1, shown: false };
   /** Allure du récit : elle tombe à 0 en douceur quand il faut attendre l'arbre. */
   let pace = 1;
 
@@ -313,13 +341,38 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     grown?.undergrowth.frame(wanted, !besideText(width, height));
   }
 
+  /** Le plan en cours, si le récit suit une branche. */
+  const shot = (): (typeof shots)[number] | null => (telling() && !options.eye ? shots[frame.stop] ?? null : null);
+  const telling = (): boolean => phase !== 'exploring' || told !== null;
+
   /** Le texte occupe la gauche sur grand écran, le bas sur téléphone : le sujet se décale à l'opposé, un peu plus face à une fleur. */
   function compose(): void {
-    if (near === framed) return;
-    framed = near;
+    const aside = telling() ? frame.aside : 0;
+    const side = shot()?.side ?? 0;
+    const key = near + aside * 10 + side * 100;
+    if (key === framed) return;
+    framed = key;
     const { width, height } = page;
     const [x, y] = subjectShift(width, height, near);
-    camera.setViewOffset(width, height, width * x, height * y, width, height);
+    const [filmX, filmY] = filmShift(width, height, side);
+    camera.setViewOffset(width, height, width * (x + (filmX - x) * aside), height * (y + (filmY - y) * aside), width, height);
+  }
+
+  /** Les plans du film, tirés de la place adulte des fleurs : la même prise de vue pour tous les âges. */
+  function scout(): void {
+    const route = (flowers?.anchors ?? []).filter(({ stop }) => stop !== undefined).sort((a, b) => a.stop! - b.stop!);
+    // Le feuillage est clairsemé pendant le film : seul le bois peut passer devant l'œil, et de plus près il coupe l'image.
+    const timber = blockers.flatMap(([x, y, z, radius]): Blocker[] => (radius === WOOD_RADIUS ? [[x, y, z, 1.1]] : []));
+    grown?.tree?.follow(route.map(({ socket }) => socket));
+    shots = route.map(({ at, out: facing, live, size, socket }) => {
+      const far = CLOSE * (0.6 + 0.55 * size) * FILM_BACK;
+      const pose = viewOf([at.x, at.y, at.z], [facing.x, facing.y, facing.z], timber, far);
+      const dx = AXIS.x + Math.sin(pose.yaw) * pose.reach - at.x;
+      const dz = AXIS.z + Math.cos(pose.yaw) * pose.reach - at.z;
+      // La branche vient du tronc : l'autre côté de l'image est vide, la légende y va.
+      const side = (AXIS.x - at.x) * dz - (AXIS.z - at.z) * dx > 0 ? -1 : 1;
+      return { live, facing, socket, yaw: Math.atan2(dx, dz), rise: Math.asin((pose.height - at.y) / far), far, side };
+    });
   }
 
   function place(time: number): void {
@@ -330,11 +383,21 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       camera.lookAt(toX, toY, toZ);
       return;
     }
-    const telling = phase !== 'exploring' || told !== null;
     const free = 1 - 0.85 * near;
     const sway = (Math.sin(time * 0.05) * 0.045 + pointer.x * 0.05) * free;
     const lift = (pointer.y * 0.5 + Math.sin(time * 0.07) * 0.15) * free;
-    if (telling) {
+    const plan = shot();
+    if (plan) {
+      const { swing, rise, pull } = shotAt(frame.into);
+      const { side } = plan;
+      const away = plan.far * pull * sizeAt(frame.growth) ** 0.6 * (camera.aspect < 0.9 ? 1.1 : 1);
+      const yaw = plan.yaw + swing * side + sway * 0.5;
+      const high = plan.rise + rise;
+      camera.position.set(tip.x + Math.sin(yaw) * Math.cos(high) * away, Math.max(lake + 0.6, tip.y + Math.sin(high) * away), tip.z + Math.cos(yaw) * Math.cos(high) * away);
+      camera.lookAt(tip);
+      return;
+    }
+    if (telling()) {
       // Un écran étroit recule plus : la plantule tient dans n'importe quelle largeur, l'arbre non.
       const stretch = 1 + (reach / 39 - 1) * smooth((frame.distance - 10) / 20);
       const angle = frame.turn + sway;
@@ -352,7 +415,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     frame = sceneAt(storyTime);
     if (!grown) return;
     const growth = tree ? frame.growth : 0;
-    grown.tree?.grow(growth);
+    const told = storyTime < STORY_END && shots.length > 0;
+    for (let k = 0; told && k < STOPS; k += 1) out[k] = shootAt(k, storyTime);
+    grown.tree?.grow(growth, tree ? frame.leafage : 1, told ? out : undefined);
     grown.grass.grow(growth);
     grown.grass.wave(storyTime < STORY_END ? frame.dust : -1);
     grown.wonders.grow(growth);
@@ -363,12 +428,30 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     grown.glow.follow(tree || awaited ? frame.seedLift : 0, growth, shown === frame ? frame.seed : 1);
     grown.seed.tell(shown);
     grown.sprout.tell(shown, growth > 0 && growth < 1 ? grown.tree?.spine() ?? null : null);
-    flowers?.bloom(frame.bloom, growth, grown.tree?.socket);
+    flowers?.bloom(storyTime, growth, grown.tree?.socket);
+    const wide = told && growth > 0 ? sizeAt(growth) ** 0.6 * sprigsAt(storyTime) : 0;
+    for (let k = 0; k < shots.length; k += 1) {
+      const { socket, live, facing } = shots[k]!;
+      if (wide) grown.tree?.perch(socket, start, heading);
+      const reach = sprigAt(k, storyTime);
+      sprigs?.lay(k, start, heading, live, facing, reach, wide);
+      if (k === frame.stop) tipAt(start, heading, live, facing, reach, tip);
+    }
     // L'ombre se redessine par paliers de croissance, puis plus du tout.
     if (moonlight.castShadow && Math.abs(growth - shadowAt) > (growth === 1 ? 0 : 0.012)) {
       shadowAt = growth;
       renderer.shadowMap.needsUpdate = true;
     }
+  }
+
+  /** Prévient la page, une fois par changement. */
+  function say(): void {
+    const stop = storyTime < STORY_END && shots.length ? frame.stop : -1;
+    const shown = stop >= 0 && captioned(frame);
+    if (stop === said.stop && shown === said.shown) return;
+    said.stop = stop;
+    said.shown = shown;
+    options.onCue?.({ stop, shown, side: shots[stop]?.side ?? 1 });
   }
 
   function move(event: PhaseEvent): void {
@@ -428,14 +511,40 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
 
   function draw(time: number): void {
     if (unsized) fit();
+    const fading = telling() && !options.eye && shots.length > 0 && frame.fade > 0;
+    const plan = frame.stop < 0 ? STOPS : frame.stop;
+    if (fading && kept !== plan) {
+      // La dernière image du plan d'avant se redessine ici : on obtient le même fondu par lecture ou par saut.
+      const now = storyTime;
+      storyTime -= frame.into + 1e-3;
+      tellStory();
+      paint(time);
+      cut.keep(renderer);
+      storyTime = now;
+      tellStory();
+      kept = plan;
+    } else if (!fading && kept >= 0) {
+      cut.drop();
+      kept = -1;
+    }
+    paint(time);
+    if (fading) cut.lay(renderer, frame.fade);
+    say();
+    options.onFrame?.();
+  }
+
+  function paint(time: number): void {
     place(time);
-    grown?.tree?.clear(camera.position, gazed, near);
+    const plan = shot();
+    const spot = plan?.live ?? gazed;
+    const close = plan ? 1 : near;
+    grown?.tree?.clear(camera.position, spot, close);
+    if (plan) grown?.glow.escort(tip, camera.position);
     for (const view of views) view.update?.(time);
     renderer.info.reset();
-    post?.aim(camera.position.distanceTo(gazed), near);
+    post?.aim(camera.position.distanceTo(spot), close);
     if (post) post.render();
     else renderer.render(scene, camera);
-    options.onFrame?.();
   }
 
   /** Une image de trop en attente ? Celles que la carte a finies sortent de la file. Contexte perdu : `null`, donc la file se vide. */
@@ -512,6 +621,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     grown = null;
     fireflies = null;
     flowers = null;
+    sprigs = null;
     water = null;
     environment?.dispose();
     bark?.dispose();
@@ -519,6 +629,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     releaseSky();
     post?.dispose();
     post = null;
+    shots = [];
+    cut.drop();
+    kept = -1;
   }
 
   /** La carte d'ombre, sur un octet de couleur que personne ne lit : three en réserverait quatre. */
@@ -541,6 +654,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     renderer.setRenderTarget(post?.drawn ?? null);
     renderer.compile(seenBy(camera.layers), camera, scene);
     renderer.setRenderTarget(before);
+    if (all) cut.compile(renderer);
     await breathe();
     if (disposed) return;
     if (water?.mirror) {
@@ -566,6 +680,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     readonly tree: TreeView;
     readonly rays: RaysView;
     readonly flowers: FlowersView;
+    readonly sprigs: SprigsView;
   }
 
   /** Tout ce qui dépend du modèle d'arbre, monté par étapes sans rien montrer. `null` : ce chantier est dépassé. */
@@ -590,7 +705,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     const blossoms = keep(createFlowers(options.flowers, model.sockets, look.flower));
     await breathe();
     if (stale()) return drop();
-    return { views: made, bark: wood, tree: trunk, rays: beams, flowers: blossoms };
+    return { views: made, bark: wood, tree: trunk, rays: beams, flowers: blossoms, sprigs: keep(createSprigs(STOPS, look.bark)) };
   }
 
   /** Met l'arbre dans la scène, à l'âge où en est le récit. */
@@ -600,8 +715,10 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     grown.tree = grove.tree;
     grown.rays = grove.rays;
     flowers = grove.flowers;
+    sprigs = grove.sprigs;
     views.push(...grove.views);
     for (const view of grove.views) scene.add(view.object);
+    scout();
     shadowAt = -1;
   }
 
@@ -926,6 +1043,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       clearTimeout(skipTimer);
       cancelAnimationFrame(raf);
       clear();
+      cut.dispose();
       clouds.dispose();
       relief.dispose();
       moonlight.dispose();

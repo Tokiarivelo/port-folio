@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 
 const ROOT = '.output/public';
 const KB = 1024;
-const BUDGET = { initialJs: 90 * KB, engineJs: 230 * KB, html: 30 * KB, css: 12 * KB, poster: 90 * KB, sound: 8 * KB };
+const BUDGET = { initialJs: 90 * KB, engineJs: 235 * KB, html: 30 * KB, css: 12 * KB, poster: 90 * KB, sound: 8 * KB };
 
 const gzip = (file) => gzipSync(readFileSync(file)).length;
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');

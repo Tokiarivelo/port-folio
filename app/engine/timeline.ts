@@ -1,13 +1,21 @@
 /**
- * La croissance, de la noix qui tombe à l'arbre en fleurs. `sceneAt(t)` est pure : passer, figer ou rejouer ne font que changer `t`.
- * Les bornes portent les noms du cahier des charges (§ 3.4).
+ * Le récit : la noix tombe, la plantule devient un jeune arbre, puis la caméra suit une branche après l'autre, de la plus ancienne à la plus
+ * récente ; au bout de chacune, une fleur s'ouvre. À la fin, le feuillage se referme et l'arbre entier se découvre.
+ * `sceneAt(t)` est pure : passer, figer ou rejouer ne font que changer `t`.
  */
+/** Branches suivies : autant que d'entrées dans `journey` (app/data/portfolio.ts), un test le vérifie. */
+export const STOPS = 8;
+/** La première branche, puis le temps passé sur chacune : pousser, fleurir, laisser lire. */
+export const FILM_AT = 10.2;
+export const STOP_SECONDS = 5.2;
+/** Dernière coupe : la couronne se ferme, la caméra recule. */
+export const FINALE_AT = FILM_AT + STOPS * STOP_SECONDS;
+export const STORY_END = FINALE_AT + 6;
 export const STORY = [
-  ['seed-fall', 0], ['seed-impact', 2], ['roots-start', 3], ['sprout-visible', 4], ['first-leaves', 6], ['sapling', 9], ['trunk-grown', 13],
-  ['branches-grown', 15], ['leaves-appeared', 17.6], ['flowers-bloomed', 20],
+  ['seed-fall', 0], ['seed-impact', 2], ['roots-start', 3], ['sprout-visible', 4], ['first-leaves', 6], ['sapling', 9], ['branches-followed', FILM_AT],
+  ['crown-closes', FINALE_AT], ['flowers-bloomed', STORY_END - 0.4], ['world-revealed', STORY_END],
 ] as const;
 export type StoryEvent = (typeof STORY)[number][0];
-export const STORY_END = 20;
 
 type Keys = readonly (readonly [number, number])[];
 
@@ -37,14 +45,21 @@ export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 export const smooth = (x: number): number => clamp01(x) ** 2 * (3 - 2 * clamp01(x));
 
 /** Âge du bois : la tige de la plantule commence à se lignifier vers 7 s. L'arbre a sa taille quand les dernières fleurs s'ouvrent. */
-const GROWTH: Keys = [[6.9, 0], [8.2, 0.03], [9.4, 0.09], [10.8, 0.20], [12.2, 0.37], [14.2, 0.62], [16.2, 0.87], [17.8, 1]];
+const GROWTH: Keys = [[6.9, 0], [8.1, 0.04], [9.2, 0.16], [FILM_AT, 0.33], [FILM_AT + 1.5, 0.42], [FINALE_AT, 0.90], [FINALE_AT + 3, 1]];
+/** Part du feuillage laissée aux branches : clairsemé tant qu'on les suit, il se referme d'un coup à la fin. */
+const LEAFAGE: Keys = [[FILM_AT - 0.1, 1], [FILM_AT, 0.24], [FINALE_AT, 0.12], [FINALE_AT + 2.6, 1]];
 /** Longueur de la tige de la plantule, en mètres, selon les secondes depuis la fente de la noix. */
 const STEM: Keys = [[0, 0], [0.55, 0.95], [1.4, 1.52], [2.6, 1.72], [3.3, 1.98], [4.0, 2.40], [5.0, 2.72], [6.5, 3.10], [9, 3.60]];
-const DISTANCE: Keys = [[0, 13], [2.2, 8.6], [3.4, 6.4], [5, 6.7], [7, 9.0], [8.6, 11.2], [10.2, 15.2], [12.5, 24], [15, 32.8], [17.6, 38], [20, 39]];
-const EYE_Y: Keys = [[0, 4.2], [2.6, 3.5], [4.4, 4.7], [6, 4.5], [8, 4.0], [10, 3.8], [13, 3.6], [20, 2.7]];
-const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4.2, 2.45], [5.6, 2.6], [7, 3.0], [8.6, 3.5], [10.2, 4.3], [13, 5.6], [16, 6.3], [20, 6.6]];
-const LOOK_X: Keys = [[7, 0], [13, 0.9], [20, 1.3]];
-const TURN: Keys = [[0, 0.42], [3, 0.32], [7, 0.14], [12, -0.18], [20, 0]];
+// Les plans larges : la graine et la plantule, puis le recul final. Entre les deux coupes, la caméra est sur les branches (`shotAt`).
+const DISTANCE: Keys = [[0, 13], [2.2, 8.6], [3.4, 6.4], [5, 6.7], [7, 9.0], [8.6, 11.8], [FILM_AT, 17], [FINALE_AT, 17], [STORY_END, 39]];
+const EYE_Y: Keys = [[0, 4.2], [2.6, 3.5], [4.4, 4.7], [6, 4.5], [8, 4.0], [FILM_AT, 3.8], [FINALE_AT, 6.4], [STORY_END, 2.7]];
+const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4.2, 2.45], [5.6, 2.6], [7, 3.0], [8.6, 3.5], [FILM_AT, 4.5], [FINALE_AT, 8.6], [STORY_END, 6.6]];
+const LOOK_X: Keys = [[7, 0], [FINALE_AT, 0.4], [STORY_END, 1.3]];
+const TURN: Keys = [[0, 0.42], [3, 0.32], [7, 0.14], [FILM_AT, -0.06], [FINALE_AT, 0.55], [STORY_END, 0]];
+/** Le texte de la page s'efface pour le film et revient pendant le recul : 1, l'image est à la branche ; 0, elle fait place au texte. */
+const ASIDE: Keys = [[FINALE_AT + 1.6, 1], [STORY_END - 0.6, 0]];
+/** Un plan se fond dans le suivant, le temps de deux battements. */
+const DISSOLVE = 0.75;
 /** La noix se fend à cet instant ; la plantule compte ses secondes d'ici. */
 export const CRACK = 2.9;
 
@@ -64,8 +79,16 @@ export interface StoryFrame {
   /** Secondes depuis l'impact, pour la poussière ; négatif avant. */
   readonly dust: number;
   readonly growth: number;
-  /** 0 à 1, toutes fleurs ; chacune a son retard. Les premiers boutons sortent sur un arbre encore jeune. */
-  readonly bloom: number;
+  /** Part du feuillage laissée aux branches. */
+  readonly leafage: number;
+  /** Branche suivie, ou -1 : plan large. */
+  readonly stop: number;
+  /** Secondes depuis le début du plan. */
+  readonly into: number;
+  /** Ce qu'il reste du plan d'avant, de 1 à 0. */
+  readonly fade: number;
+  /** 1 : l'image entière est au film ; 0 : elle laisse sa place au texte de la page. */
+  readonly aside: number;
   readonly distance: number;
   readonly eyeY: number;
   readonly lookX: number;
@@ -77,6 +100,8 @@ export function sceneAt(time: number): StoryFrame {
   const t = Math.min(STORY_END, Math.max(0, time));
   const fall = clamp01(t / 2);
   const after = t - 2;
+  const plan = t < FILM_AT ? -1 : Math.min(STOPS, Math.floor((t - FILM_AT) / STOP_SECONDS + 1e-9));
+  const into = plan < 0 ? t : t - FILM_AT - plan * STOP_SECONDS;
   return {
     seedLift: 8.5 * (1 - fall * fall),
     squash: after < 0 ? -0.10 * smooth(fall * 2 - 1) : 0.34 * Math.exp(-after * 5) * Math.cos(after * 15),
@@ -86,7 +111,11 @@ export function sceneAt(time: number): StoryFrame {
     sprout: t - CRACK,
     dust: after,
     growth: curve(GROWTH, t),
-    bloom: clamp01((t - 13.2) / (STORY_END - 13.2)),
+    leafage: curve(LEAFAGE, t),
+    stop: plan < STOPS ? plan : -1,
+    into,
+    fade: plan < 0 ? 0 : 1 - smooth(into / DISSOLVE),
+    aside: plan < 0 ? 0 : curve(ASIDE, t),
     distance: curve(DISTANCE, t),
     eyeY: curve(EYE_Y, t),
     lookX: curve(LOOK_X, t),
@@ -94,6 +123,31 @@ export function sceneAt(time: number): StoryFrame {
     turn: curve(TURN, t),
   };
 }
+
+const stopAt = (stop: number): number => FILM_AT + stop * STOP_SECONDS;
+/** Elle a commencé pendant le plan d'avant : à la coupe, la branche file déjà. */
+const SHOOT: Keys = [[-1.8, 0], [0, 0.42], [1.0, 0.82], [2.1, 1]];
+/** Pousse d'une branche suivie, de 0 (dans son bourgeon) à 1 (le bout est là). */
+export const shootAt = (stop: number, time: number): number => (time >= STORY_END ? 1 : curve(SHOOT, time - stopAt(stop)));
+/** Son rameau, celui qui porte la fleur, part quand la branche est presque là : c'est lui qu'on voit avancer. */
+export const sprigAt = (stop: number, time: number): number => smooth((time - stopAt(stop) + 0.35) / 2.1) ** 0.8;
+/** Épaisseur des rameaux : la couronne refermée les remplace. */
+export const sprigsAt = (time: number): number => 1 - smooth((time - FINALE_AT - 0.6) / 1.8);
+/** Le bouton s'ouvre quand la branche ralentit, en `OPENING` secondes. */
+export const OPENING = 1.7;
+export const bloomAt = (stop: number): number => stopAt(stop) + 1.25;
+/** Les fleurs qu'on n'a pas suivies s'ouvrent pendant le recul, l'une après l'autre ; `rank` de 0 à 1. */
+export const lateBloomAt = (rank: number): number => FINALE_AT + 0.9 + 2.9 * rank;
+
+/** Légende à l'écran : la fleur s'ouvre, puis on a le temps de lire. */
+const CAPTION = [1.75, STOP_SECONDS - 0.2] as const;
+export const captioned = ({ stop, into }: StoryFrame): boolean => stop >= 0 && into >= CAPTION[0] && into < CAPTION[1];
+
+/** Le travelling le long d'une branche : cap et hauteur autour du plan d'arrivée (radians), recul (part de la distance). Jamais d'arrêt. */
+const SWING: Keys = [[0, 0.62], [2.2, 0.14], [STOP_SECONDS, -0.12]];
+const RISE: Keys = [[0, -0.20], [2.2, 0.0], [STOP_SECONDS, 0.05]];
+const PULL: Keys = [[0, 0.86], [2.4, 1.04], [STOP_SECONDS, 0.92]];
+export const shotAt = (into: number): { readonly swing: number; readonly rise: number; readonly pull: number } => ({ swing: curve(SWING, into), rise: curve(RISE, into), pull: curve(PULL, into) });
 
 /** Nombre de feuilles d'une plantule : deux cotylédons, puis des paires croisées ; la dernière reste en bourgeon. */
 export const SPROUT_PAIRS = 5;

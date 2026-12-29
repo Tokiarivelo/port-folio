@@ -3,11 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>The World Tree</title>
-<meta name="claude:search" content="Interactive real-time 3D night scene of The World Tree in five versions: a giant tree with round steel-blue and lavender leaves, copper wood and swarms of golden fireflies over dark teal water, a giant Japanese bonsai with jade and pink foliage pads and glowing silver deadwood, a green-to-blue umbrella canopy with luminous fan flowers, a violet wisteria, and the first cosmos tree. The viewer drags to orbit, zooms, opens flowers, replays the growth and changes quality. Also: magic tree, fantasy landscape, floating islands, three.js WebGL demo.">
+<meta name="claude:search" content="Interactive real-time 3D night scene of The World Tree in five versions: a giant tree with round steel-blue and lavender leaves, copper wood and swarms of golden fireflies over dark teal water, a giant Japanese bonsai with jade and pink foliage pads and glowing silver deadwood, a green-to-blue umbrella canopy with luminous fan flowers, a violet wisteria, and the first cosmos tree. The viewer drags to orbit, zooms, opens flowers, watches the opening film (the camera follows eight growing branches in chronological order; at each new flower a game-style callout types out the title and summary of a project or job), replays the growth and changes quality. Also: magic tree, fantasy landscape, floating islands, three.js WebGL demo.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{color-scheme:dark;--bg:#0b0a22;--ink:#f1ecff;--soft:#c9bfe8}
 *{box-sizing:border-box;min-width:0}
+#film{--night:#07111f;--moon:#a9c8e8;--text:#e6eef8;--warm:#fff3d6;--gold:#ffd36a;--serif:Alegreya,Georgia,serif;--gutter:clamp(1.25rem,4vw,2.5rem);--ease-out:cubic-bezier(0,0,.2,1)}
+#film p,#film ol{margin-block:0}
+#film .title{margin-top:.35rem}
+#film .text{margin-top:.45rem}
+.film h1,.film #versions,.film #tier,.film #still{display:none}
+.film nav{left:auto;z-index:2}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow:hidden}
 canvas{touch-action:none;cursor:grab;position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.2s}
@@ -31,12 +37,14 @@ button:hover,select:hover{background:#2a2160}
 #card h2{margin:0 0 6px;font:500 26px/1.15 Alegreya,Georgia,serif}
 #card p{margin:0 0 14px;color:var(--soft)}
 [hidden]{display:none!important}
+@media(max-aspect-ratio:23/20),(max-width:559px){.film nav{top:0;bottom:auto}}
 @media(max-width:560px){#versions{width:100%}#versions button{flex:1 0 auto;padding:0 6px;font-size:14px}nav{gap:8px}}
 </style>
 </head>
 <body>
 <canvas id="scene" aria-label="Décor 3D : l'arbre-monde la nuit, sur son île"></canvas>
 <h1>The World Tree</h1>
+<div id="film"></div>
 <p id="state" role="status">La nuit s'installe…</p>
 <section id="card" aria-live="polite" hidden><h2 id="name"></h2><p id="line"></p><button id="back" type="button">Revenir à l'arbre</button></section>
 <p id="tag" aria-hidden="true" hidden></p>

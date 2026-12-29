@@ -60,6 +60,16 @@ onMounted(() => {
   padding: 2rem var(--gutter);
 }
 
+/* Pendant le film, la page s'efface. Elle reste en place pour le clavier et le lecteur d'écran : y entrer la fait revenir. */
+.home {
+  transition: opacity 0.7s var(--ease-out);
+}
+
+:global(html.film .home:not(:focus-within)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 h1 span {
   display: block;
 }

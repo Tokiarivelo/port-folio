@@ -288,6 +288,8 @@ void main() {
 export interface GlowView extends View {
   /** Hauteur de la noix qui tombe, puis croissance : la lumière quitte la graine pour éclairer le tronc. */
   follow(lift: number, growth: number, seed: number): void;
+  /** Pendant le film, elle accompagne le bout de la branche, entre lui et l'œil : la sève éclaire le bois et les feuilles qu'elle fait sortir. */
+  escort(at: Vector3, eye: Vector3): void;
 }
 
 /** La lumière d'or au pied : celle de la graine, puis celle que l'arbre garde d'elle. Une vue à part, car elle survit à la graine. */
@@ -302,6 +304,10 @@ export function createGlow(): GlowView {
       const spent = 1 - seed; // la noix se vide : sa lumière baisse et s'écarte de la tige, puis l'arbre la reprend
       light.position.set(1.4 * grown, SEED_AT.y + 0.35 + 1.95 * grown + lift, 0.9 + 1.5 * spent + 3 * grown);
       power = GLOW_POWER * (1 - 0.2 * grown) * (1 - 0.5 * spent * (1 - grown));
+    },
+    escort: (at, eye) => {
+      light.position.lerpVectors(at, eye, 0.34).y -= 0.35; // près de la fleur : plus loin, elle brûlerait la branche qui passe devant l'œil
+      power = GLOW_POWER * 0.12;
     },
     dispose: () => light.dispose(),
   };

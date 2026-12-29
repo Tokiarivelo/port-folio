@@ -201,6 +201,55 @@ const LEAFING = [0.015, 0.16] as const;
 const REACH = [[0, 0.30], [0.05, 0.42], [0.2, 0.92], [0.8, 1 + FRONT_SOFT]] as const;
 const front = (age: number): number => curve(REACH, age);
 
+/** Les branches que suit le récit : elles poussent à leur heure, pas à celle de l'arbre. */
+export interface Shoots {
+  /** Branche de chaque nœud, -1 pour les autres. */
+  readonly limb: Int8Array;
+  /** Place du nœud le long de sa branche, 0 au tronc, 1 au bout. */
+  readonly along: Float32Array;
+  /** 1 : le nœud n'existe pas avant son heure. 0 : la branche passe par lui, mais d'autres aussi ; il peut être sorti plus tôt. */
+  readonly own: Uint8Array;
+}
+
+/** Longueur propre à une branche suivie, en mètres : ce qu'on voit sortir du bourgeon. */
+const OWN = 4;
+/** Part de la branche en train de s'ouvrir à la fois. */
+const UNFOLD = 0.3;
+
+/** `ends` : le nœud au bout de chaque branche suivie, dans l'ordre du récit. */
+export function shootsOf({ count, parent, rest, leader }: Skeleton, ends: readonly number[]): Shoots {
+  const limb = new Int8Array(count).fill(-1);
+  const along = new Float32Array(count);
+  const own = new Uint8Array(count);
+  const used = new Uint8Array(count);
+  const trunk = new Set(leader);
+  const step = (i: number): number => { const p = parent[i]!; return p < 0 ? 0 : far(rest[i * 3]! - rest[p * 3]!, rest[i * 3 + 1]! - rest[p * 3 + 1]!, rest[i * 3 + 2]! - rest[p * 3 + 2]!); };
+  const climb = (end: number, visit: (node: number, left: number) => void): number => {
+    let left = 0;
+    for (let i = end; i >= 0 && !trunk.has(i); i = parent[i]!) {
+      visit(i, left);
+      left += step(i);
+    }
+    return Math.max(left, 0.1);
+  };
+  const long = ends.map((end) => climb(end, (i) => { used[i]! += 1; }));
+  ends.forEach((end, k) => climb(end, (i, left) => {
+    if (limb[i]! >= 0) return;
+    limb[i] = k;
+    along[i] = 1 - left / long[k]!;
+    own[i] = Number(used[i] === 1 && left < OWN);
+  }));
+  // Ce que la branche porte sort avec elle.
+  for (let i = 0; i < count; i += 1) {
+    const p = parent[i]!;
+    if (limb[i]! >= 0 || p < 0 || !own[p]) continue;
+    limb[i] = limb[p]!;
+    along[i] = Math.min(1, along[p]! + step(i) / long[limb[p]!]!);
+    own[i] = 1;
+  }
+  return { limb, along, own };
+}
+
 /** Un arbre à un âge donné, rangé comme la texture que lit le shader : quatre nombres par nœud dans chaque tableau. */
 export interface Pose {
   readonly data: Float32Array;
@@ -265,9 +314,10 @@ export function carriers({ count, rest, grow, root }: Skeleton): (x: number, y: 
 
 /**
  * Place chaque nœud pour cet âge (0 : la plantule vient de se lignifier ; 1 : l'arbre adulte, exactement celui du modèle).
+ * `shoots`, `out` : les branches suivies, et de combien chacune est sortie.
  * Une jeune tige file droit vers la lumière ; ses branches s'ouvrent et retombent en prenant du poids.
  */
-export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: Skeleton, age: number, pose: Pose): void {
+export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: Skeleton, age: number, pose: Pose, shoots?: Shoots, out?: readonly number[]): void {
   const u = clamp01(age);
   const size = sizeAt(u);
   const reached = front(u);
@@ -285,8 +335,14 @@ export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: S
     const g = grow[i]!;
     const p = parent[i]!;
     const bough = smooth((g - FORK[0]) / (FORK[1] - FORK[0])); // 0 sur le tronc, 1 sur une branche
-    const open = u >= 1 ? 1 : smooth((reached - g - late[i]! * waiting * bough) / soft);
-    at[i * 4 + 3] = u >= 1 ? 1 : size ** 1.6 * (0.10 + 0.94 * open) * born;
+    let open = u >= 1 ? 1 : smooth((reached - g - late[i]! * waiting * bough) / soft);
+    let bud = 0.10;
+    if (shoots && out && u < 1 && shoots.limb[i]! >= 0) {
+      const drawn = smooth((out[shoots.limb[i]!]! * (1 + UNFOLD) - shoots.along[i]!) / UNFOLD);
+      open = shoots.own[i] ? drawn : Math.max(open, drawn);
+      if (shoots.own[i]) bud = 0.10 * drawn; // ni bois ni feuille avant son heure
+    }
+    at[i * 4 + 3] = u >= 1 ? 1 : size ** 1.6 * (bud + 0.94 * open) * born;
     if (root[i] === 1 || p < 0) {
       // Les racines gardent leur dessin et s'étendent autour du pied : elles restent posées au sol.
       held[i * 4 + 3] = spread;

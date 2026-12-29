@@ -3,6 +3,7 @@
 //   pnpm look bureau             une seule
 //   pnpm look --url http://localhost:3000 bureau      sur le serveur de développement
 //   pnpm look --recit --version 5        planche de la croissance, une image par seconde (--de 3 --a 9 --pas 0.5 pour un détail, --nom pour l'image)
+//   pnpm look --recit --legendes --format 390x844 --palier balanced      la même, avec le texte de la page, sur un téléphone
 //   pnpm look --fleurs --version 5       planche des plongées, une par fleur
 //   pnpm look --poster           refait les images fixes public/nuit.webp (arbre grand) et public/aube.webp (avant la noix)
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -62,10 +63,13 @@ const args = process.argv.slice(2);
 const at = args.indexOf('--url');
 const url = at >= 0 ? args.splice(at, 2)[1] : null;
 const poster = args.includes('--poster');
+const captions = args.includes('--legendes');
+const format = (() => { const i = args.indexOf('--format'); return i >= 0 ? args.splice(i, 2)[1].split('x').map(Number) : [800, 500]; })();
 const pull = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : fallback; };
 const version = pull('--version', '5');
 const label = pull('--nom', version);
-const [from, to, step] = [pull('--de', '0'), pull('--a', '20'), pull('--pas', '1')].map(Number);
+const sheetTier = pull('--palier', 'performance'); // des planches seulement ; chaque vue a le sien
+const [from, to, step] = [pull('--de', '0'), pull('--a', '57.8'), pull('--pas', '1')].map(Number);
 const views = poster
   ? [
       { id: 'poster', path: '/?qualite=high&t=12', width: 1600, height: 900, bare: true, saveAs: 'public/nuit.webp' },
@@ -82,14 +86,14 @@ let failed = false;
 /** Range des images PNG sur une planche numérotée. */
 async function sheet(name, shots) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(5,1fr);align-content:start;gap:4px;background:#000;font:14px sans-serif;color:#fff">${shots.map(([label, png]) => `<figure style="margin:0;position:relative"><img style="width:100%;display:block" src="data:image/png;base64,${png.toString('base64')}"><figcaption style="position:absolute;top:2px;left:4px;background:#000a">${label}</figcaption></figure>`).join('')}`);
+  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${Math.min(5, shots.length)},1fr);align-content:start;gap:4px;background:#000;font:14px sans-serif;color:#fff">${shots.map(([label, png]) => `<figure style="margin:0;position:relative"><img style="width:100%;display:block" src="data:image/png;base64,${png.toString('base64')}"><figcaption style="position:absolute;top:2px;left:4px;background:#000a">${label}</figcaption></figure>`).join('')}`);
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
   await page.close();
 }
 
 async function openSmall(path, calm) {
-  const page = await browser.newPage({ viewport: { width: 800, height: 500 }, reducedMotion: calm ? 'reduce' : 'no-preference' });
-  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}qualite=performance&version=${version}`, { waitUntil: 'load' });
+  const page = await browser.newPage({ viewport: { width: format[0], height: format[1] }, reducedMotion: calm ? 'reduce' : 'no-preference' });
+  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}qualite=${sheetTier}&version=${version}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 60000 });
   await page.addStyleTag({ content: '.stage canvas { transition: none !important }' });
   return page;
@@ -98,9 +102,11 @@ async function openSmall(path, calm) {
 if (args.includes('--recit')) {
   const shots = [];
   const page = await openSmall('/?t=12&recit=0', true);
-  await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
+  // Le décor seul, ou avec ce que la page écrit dessus (`--legendes`).
+  if (!captions) await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
   for (let second = from; second <= to + 1e-6; second += step) {
     await page.evaluate(async (at) => { await window.__world.tellAt(at); await window.__world.record(0); }, second);
+    if (captions) await page.waitForTimeout(800); // la page s'efface
     shots.push([`${Number(second.toFixed(2))} s`, await page.screenshot()]);
   }
   await sheet(`recit-${label}`, shots);

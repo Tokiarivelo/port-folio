@@ -1,4 +1,4 @@
-import type { Texture, Vector2, Vector3, Vector4 } from 'three';
+import type { Texture, Vector3, Vector4 } from 'three';
 
 /**
  * Âge et vent, partagés par le bois, les feuilles et les fleurs : une feuille suit exactement le rameau qui la porte.
@@ -22,7 +22,7 @@ export const BONES_WIDE = 128;
  * `flow` : sens du bois. En travers, l'écart suit l'épaisseur, sinon les cordes d'un jeune tronc s'écartent comme celles d'un vieux. Zéro : sans objet.
  */
 export const BONE_GLSL = /* glsl */ `
-uniform highp sampler2D uBones; uniform vec2 uLeaf; attribute float bone;
+uniform highp sampler2D uBones; uniform vec3 uLeaf; attribute float bone;
 vec3 wtBone(vec3 axis, vec3 flow, out float thick) {
   thick = 1.0;
   if (uGrowth >= 1.0) return axis;
@@ -42,8 +42,8 @@ float wtLeafOut(float rank) { return uLeaf.y * smoothstep(0.0, 0.12, uLeaf.x * 1
 
 export interface BoneUniforms {
   readonly uBones: { value: Texture | null };
-  /** Part des grappes sorties, puis leur taille. */
-  readonly uLeaf: { value: Vector2 };
+  /** Part des grappes sorties, leur taille, puis l'épaisseur du bois bien ouvert à cet âge. */
+  readonly uLeaf: { value: Vector3 };
 }
 
 /** Combien reste d'une chose posée en `at` quand une fleur est choisie : 0 dans le couloir entre l'œil et elle, 1 ailleurs. */

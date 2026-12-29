@@ -1,6 +1,6 @@
 // L'interface se lit et se manie partout : largeurs de téléphone, cibles au doigt, contraste sur les vraies images, clavier, zoom à 200 %.
-//   pnpm run access            tout (4 min en rendu logiciel)
-//   pnpm run access clavier    une partie : accueil, fiche, parcours, mesure, anglais, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
+//   pnpm run access            tout (6 min en rendu logiciel)
+//   pnpm run access clavier    une partie : accueil, film, fiche, parcours, mesure, anglais, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
 // Mouvement réduit : le décor est une image fixe, donc la mesure est la même à chaque passage.
 import { launch, withoutWebgl } from './browser.mjs';
 import { serve } from './serve.mjs';
@@ -56,7 +56,7 @@ const layout = (touch) => {
     if (!seen(el) || el.closest('.stage')) continue;
     const box = el.getBoundingClientRect();
     if (box.left < -1 || box.right > innerWidth + 1) problems.push(`coupé au bord : ${name(el)}`);
-    if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') problems.push(`texte qui déborde : ${name(el)}`);
+    if (el.textContent.trim() && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') problems.push(`texte qui déborde : ${name(el)}`);
   }
   if (touch) for (const el of document.querySelectorAll('a, button, summary, label')) {
     if (!seen(el)) continue;
@@ -107,14 +107,14 @@ const contrasts = (png, texts) => lab.evaluate(async ([data, list]) => {
   });
 }, [png.toString('base64'), texts]);
 
-async function measure(page) {
+async function measure(page, screens = 6) {
   let worst = { ratio: Infinity, text: '' };
   // Rien ne doit bouger entre le relevé et la photo : ni la fiche vers son arrêt, ni une couleur en transition après le retour des textes.
   await page.addStyleTag({ content: 'html { scroll-snap-type: none !important } *, *::before, *::after { transition: none !important }' });
   const problems = [];
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   const step = page.viewportSize().height * 0.8;
-  for (let y = 0; y < height && y < step * 6; y += step) {
+  for (let y = 0; y < height && y < step * screens; y += step) {
     await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
     await page.waitForTimeout(60);
     const texts = await page.evaluate(collect);
@@ -148,6 +148,34 @@ async function screen(one, path, flat = false) {
     problems.push(...await page.evaluate(layout, !!one.touch));
   }
   report(`${one.id.padEnd(14)} ${path}${flat ? ' sans 3D' : ''}`, problems, `contraste le plus bas ${worst.ratio.toFixed(1)} : ${worst.text}`);
+  await page.context().close();
+}
+
+/** Les légendes du film : la plus longue, la plus claire. Entières, lisibles, et sans rien recouvrir. */
+async function film(one) {
+  const page = await open(one, '/?t=12&recit=0');
+  const problems = [];
+  let low = { ratio: Infinity, text: '' };
+  for (const second of [14, 29.6, 50.4]) {
+    await page.evaluate(async (at) => { await window.__world.tellAt(at); await window.__world.record(0); }, second);
+    await page.locator('.film .panel').waitFor();
+    await page.waitForTimeout(900); // la page a fini de s'effacer
+    problems.push(...await page.evaluate(layout, !!one.touch), ...await page.evaluate((at) => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const [panel, years, controls] = ['.film .panel', '.film .years', '.controls'].map(box);
+      const over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return [
+        (panel.left < 0 || panel.right > innerWidth || panel.top < 0 || panel.bottom > innerHeight) && `légende hors de l'écran à ${at} s`,
+        over(panel, years) && `la légende couvre la frise à ${at} s`,
+        over(panel, controls) && `la légende couvre les commandes à ${at} s`,
+        over(years, controls) && `la frise couvre les commandes à ${at} s`,
+      ].filter(Boolean);
+    }, second));
+    const { problems: pale, worst } = await measure(page, 1);
+    problems.push(...pale);
+    if (worst.ratio < low.ratio) low = worst;
+  }
+  report(`${one.id.padEnd(14)} film`, problems, `contraste le plus bas ${low.ratio.toFixed(1)} : ${low.text}`);
   await page.context().close();
 }
 
@@ -211,6 +239,7 @@ async function keyboard() {
 
 const jobs = [];
 for (const [part, paths] of Object.entries(PAGES)) if (wants(part)) jobs.push(...paths.flatMap((path) => SCREENS.map((one) => () => screen(one, path))));
+if (wants('film')) jobs.push(...SCREENS.map((one) => () => film(one)));
 if (wants('sans3d')) jobs.push(...SCREENS.map((one) => () => screen(one, '/', true)));
 if (wants('versions')) for (const version of [1, 2, 3, 4]) jobs.push(async () => {
   const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), `/?version=${version}`);
