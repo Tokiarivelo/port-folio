@@ -228,10 +228,16 @@ export function createSeed(): SeedView {
     position.setXYZ(i, position.getX(i) * slim, y, position.getZ(i) * slim);
   }
   geometry.computeVertexNormals();
+  const opening = { value: 0 };
   const material = new ShaderMaterial({
-    uniforms: { uTime: time, uMoon: { value: MOON_DIR } },
-    vertexShader: `varying vec3 vAt, vN, vWorld;
-void main() { vAt = position; vN = normalize(mat3(modelMatrix) * normal); vec4 at = modelMatrix * vec4(position, 1.0); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`,
+    uniforms: { uTime: time, uMoon: { value: MOON_DIR }, uCrack: opening },
+    vertexShader: `uniform float uCrack; varying vec3 vAt, vN, vWorld;
+void main() {
+  vAt = position; vN = normalize(mat3(modelMatrix) * normal);
+  // La coque se fend du haut : les deux moitiés s'écartent en charnière sur leur base, et la couture tendue montre l'or du dedans.
+  float hinge = smoothstep(-0.7, 1.0, position.y) * uCrack;
+  vec4 at = modelMatrix * vec4(position + vec3(sign(position.x) * step(0.001, abs(position.x)) * 0.30 * hinge, -0.10 * hinge * smoothstep(0.2, 0.0, abs(position.x)), 0.0), 1.0); vWorld = at.xyz; gl_Position = projectionMatrix * viewMatrix * at;
+}`,
     fragmentShader: `${NOISE_GLSL} uniform float uTime; uniform vec3 uMoon; varying vec3 vAt, vN, vWorld;
 void main() {
   vec3 view = normalize(cameraPosition - vWorld), n = normalize(vN);
@@ -313,7 +319,8 @@ void main() {
   return {
     object: new Group().add(seed, halo, dust),
     update: (now) => { time.value = now; },
-    tell: ({ seedLift, squash, seed: size, dust: seconds }) => {
+    tell: ({ seedLift, squash, seed: size, sunk, crack, dust: seconds }) => {
+      opening.value = crack;
       const shown = size > 0.01;
       seed.visible = shown;
       halo.visible = shown;
@@ -321,7 +328,7 @@ void main() {
       seed.scale.set(wide, 1 - squash, wide).multiplyScalar(SEED_HEIGHT * 0.5 * Math.max(size, 0.01));
       seed.position.copy(SEED_AT);
       // Le bas de la noix reste posé pendant qu'elle s'écrase.
-      seed.position.y += seedLift - (squash > 0 ? squash * SEED_HEIGHT * 0.5 : 0);
+      seed.position.y += seedLift - sunk - (squash > 0 ? squash * SEED_HEIGHT * 0.5 : 0);
       halo.position.copy(seed.position);
       halo.scale.setScalar(Math.max(size, 0.01));
       since.value = seconds;
@@ -333,7 +340,7 @@ void main() {
 
 export interface GlowView extends View {
   /** Hauteur de la noix qui tombe, puis croissance : la lumière quitte la graine pour éclairer le tronc. */
-  follow(lift: number, growth: number): void;
+  follow(lift: number, growth: number, seed: number): void;
 }
 
 /** La lumière d'or au pied : celle de la graine, puis celle que l'arbre garde d'elle. Une vue à part, car elle survit à la graine. */
@@ -343,10 +350,11 @@ export function createGlow(): GlowView {
   return {
     object: light,
     update: (now) => { light.intensity = power * (0.86 + 0.14 * Math.sin(now * 1.25)); },
-    follow: (lift, growth) => {
+    follow: (lift, growth, seed) => {
       const grown = Math.min(1, growth * 1.6);
-      light.position.set(1.4 * grown, SEED_AT.y + 0.35 + 1.95 * grown + lift, 0.9 + 4.5 * grown);
-      power = GLOW_POWER * (1 - 0.2 * grown);
+      const spent = 1 - seed; // la noix se vide : sa lumière baisse et s'écarte de la tige, puis l'arbre la reprend
+      light.position.set(1.4 * grown, SEED_AT.y + 0.35 + 1.95 * grown + lift, 0.9 + 1.5 * spent + 3 * grown);
+      power = GLOW_POWER * (1 - 0.2 * grown) * (1 - 0.5 * spent * (1 - grown));
     },
     dispose: () => light.dispose(),
   };

@@ -1,17 +1,18 @@
 # Phase 6. La croissance
 
-**But** : la noix tombe, le monde prend racine. 16 secondes qu'on peut passer, mettre en pause et revoir. Skill : `motion-design`.
+**But** : la noix tombe, s'ouvre, et une vraie plante pousse jusqu'à l'arbre-monde. 20 secondes qu'on peut passer, mettre en pause et revoir. Skill : `motion-design`.
 
 | Temps | Évènement | À l'image |
 |---|---|---|
-| 0 à 2 s | `seed-fall` | La noix tombe dans la lumière de lune |
+| 0 à 2 s | `seed-fall` | La noix tombe dans la nuit, sur une île nue |
 | 2 à 3 s | `seed-impact` | Écrasement bref, poussière, onde dans l'herbe |
-| 3 à 5 s | `roots-start` | Les racines s'étirent, l'or coule dans les gravures |
-| 5 à 7 s | `sprout-visible` | Une pousse sort |
-| 7 à 10 s | `trunk-grown` | Le tronc monte et se tord, la caméra recule |
-| 10 à 12 s | `branches-grown` | Les branches s'ouvrent |
-| 12 à 14 s | `leaves-appeared` | Les feuilles, de l'intérieur vers les bouts |
-| 14 à 16 s | `flowers-bloomed` | Les fleurs s'ouvrent, catégorie par catégorie |
+| 3 à 4 s | `roots-start` | La noix se fend par le haut, la lumière du dedans paraît |
+| 4 à 6 s | `sprout-visible` | La tige sort en crosse, se redresse, ouvre ses deux cotylédons ; la noix se vide et s'enfonce |
+| 6 à 9 s | `first-leaves` | Les feuilles se déroulent du bourgeon, paire après paire |
+| 9 à 13 s | `sapling` | La tige devient bois : jeune arbre élancé, vert tendre, la caméra recule |
+| 13 à 15 s | `trunk-grown` | Le tronc épaissit et se tord, le houppier s'ouvre |
+| 15 à 17,6 s | `branches-grown`, `leaves-appeared` | Les branches s'étalent et retombent, les feuilles prennent leur bleu |
+| 17 à 20 s | `flowers-bloomed` | Les lucioles s'allument, les fleurs s'ouvrent, catégorie par catégorie |
 | fin | `world-revealed`, `exploration-enabled` | La main passe au visiteur |
 
 1. [x] `app/engine/timeline.ts` : `sceneAt(t)` pure, bornes dans un tableau · 51
@@ -22,10 +23,14 @@
 6. [x] Une seule lecture par visiteur : aux visites suivantes l'arbre est déjà grand
 7. [x] Arrivée directe sur une fleur ou mouvement réduit : pas de cinématique
 8. [x] États du site écrits comme une machine à états · 34
+9. [x] Reprise : `app/engine/growth.ts`, squelette retrouvé depuis le modèle ; chaque segment s'allonge et emporte ce qu'il porte
+10. [x] Reprise : la plantule (`views/sprout.ts`), entre la noix et le jeune arbre
+11. [x] Reprise : à la première visite, l'image d'attente est l'île nue (`public/aube.webp`), plus l'arbre adulte
 
 **Accepté quand**
 - [x] Test : `sceneAt(t)` identique par lecture et par saut, pour 200 instants → `tests/unit/story.test.ts`
-- [x] Aucune étape ne « saute » : planche de 16 images, une par seconde, regardée → `pnpm look --recit --version n` ; l’arbre grandit depuis le pied, comme une pousse
+- [x] Aucune étape ne « saute » : planche d'une image par seconde, regardée → `pnpm look --recit --version n`
+- [x] À chaque instant, l'image est une plante entière et crédible, jamais un morceau de l'arbre adulte → même planche, et `tests/unit/growth.test.ts`
 - [x] Passer prend moins d'une seconde, à tout moment → minuterie de 0,6 s
 - [x] Le contenu HTML reste utilisable pendant toute la séquence
 

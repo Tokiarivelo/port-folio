@@ -2,9 +2,9 @@
 //   pnpm look                    toutes les vues sur le site produit (.output/public)
 //   pnpm look bureau             une seule
 //   pnpm look --url http://localhost:3000 bureau      sur le serveur de développement
-//   pnpm look --recit --version 5        planche de la croissance, une image par seconde
+//   pnpm look --recit --version 5        planche de la croissance, une image par seconde (--de 3 --a 9 --pas 0.5 pour un détail, --nom pour l'image)
 //   pnpm look --fleurs --version 5       planche des plongées, une par fleur
-//   pnpm look --poster           refait l'image fixe public/nuit.webp
+//   pnpm look --poster           refait les images fixes public/nuit.webp (arbre grand) et public/aube.webp (avant la noix)
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launch, toWebp } from './browser.mjs';
 import { serve } from './serve.mjs';
@@ -62,8 +62,13 @@ const url = at >= 0 ? args.splice(at, 2)[1] : null;
 const poster = args.includes('--poster');
 const pull = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : fallback; };
 const version = pull('--version', '5');
+const label = pull('--nom', version);
+const [from, to, step] = [pull('--de', '0'), pull('--a', '20'), pull('--pas', '1')].map(Number);
 const views = poster
-  ? [{ id: 'poster', path: '/?qualite=high&t=12', width: 1600, height: 900, bare: true }]
+  ? [
+      { id: 'poster', path: '/?qualite=high&t=12', width: 1600, height: 900, bare: true, saveAs: 'public/nuit.webp' },
+      { id: 'aube', path: '/?qualite=high&t=0&recit=0', width: 1600, height: 900, bare: true, saveAs: 'public/aube.webp' },
+    ]
   : VIEWS.filter(({ id }) => !args.length || args.includes(id));
 
 mkdirSync(OUT, { recursive: true });
@@ -75,7 +80,7 @@ let failed = false;
 /** Range des images PNG sur une planche numérotée. */
 async function sheet(name, shots) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:#000;font:14px sans-serif;color:#fff">${shots.map(([label, png]) => `<figure style="margin:0;position:relative"><img style="width:100%;display:block" src="data:image/png;base64,${png.toString('base64')}"><figcaption style="position:absolute;top:2px;left:4px;background:#000a">${label}</figcaption></figure>`).join('')}`);
+  await page.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(5,1fr);align-content:start;gap:4px;background:#000;font:14px sans-serif;color:#fff">${shots.map(([label, png]) => `<figure style="margin:0;position:relative"><img style="width:100%;display:block" src="data:image/png;base64,${png.toString('base64')}"><figcaption style="position:absolute;top:2px;left:4px;background:#000a">${label}</figcaption></figure>`).join('')}`);
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
   await page.close();
 }
@@ -92,12 +97,12 @@ if (args.includes('--recit')) {
   const shots = [];
   const page = await openSmall('/?t=12&recit=0', true);
   await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
-  for (let second = 0; second <= 16; second += 1) {
+  for (let second = from; second <= to + 1e-6; second += step) {
     await page.evaluate((at) => window.__world.tellAt(at), second);
-    shots.push([`${second} s`, await page.screenshot()]);
+    shots.push([`${Number(second.toFixed(2))} s`, await page.screenshot()]);
   }
-  await sheet(`recit-${version}`, shots);
-  console.log(`ok    planche recit-${version}`);
+  await sheet(`recit-${label}`, shots);
+  console.log(`ok    planche recit-${label}`);
 }
 if (args.includes('--fleurs')) {
   const page = await openSmall('/', true);
@@ -154,8 +159,8 @@ for (const view of views) {
   for (const problem of problems) console.log(`        ${problem}`);
   if (poster && ready) {
     const webp = await toWebp(browser, png, { width: 1280, quality: 0.7 });
-    writeFileSync('public/nuit.webp', webp);
-    console.log(`        public/nuit.webp ${(webp.length / 1024).toFixed(0)} Ko`);
+    writeFileSync(view.saveAs, webp);
+    console.log(`        ${view.saveAs} ${(webp.length / 1024).toFixed(0)} Ko`);
   }
   await context.close();
 }

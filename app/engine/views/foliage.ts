@@ -9,10 +9,11 @@ import {
 } from 'three';
 import { MOON_DIR } from '../air';
 import { WORLD_SEED } from '../island';
-import { LIFE_GLSL, SIGHT_GLSL, type LifeUniforms, type SightUniforms } from '../life.glsl';
+import { BONE_GLSL, LIFE_GLSL, SIGHT_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { Look } from '../looks';
 import { stream, uniform, type Rng } from '../prng';
 import type { TierSettings } from '../quality';
+import type { Carried } from './bones';
 import type { TreeModel } from './tree';
 import { MIRROR_ONLY, NOT_MIRRORED } from './view';
 
@@ -351,15 +352,15 @@ function twigGeometry(rng: Rng, cards: number): BufferGeometry {
 const PLACE_GLSL = /* glsl */ `
 #include <project_vertex>
 #ifdef USE_INSTANCING
-  vec3 wtFoot = instanceMatrix[3].xyz;
+  float wtBough, wtOut = wtLeafOut(look.w / 6.2832); vec3 wtFoot = wtBone(instanceMatrix[3].xyz, wtBough);
 #ifndef WT_DISC
   transformed *= wtSight(wtFoot, 1.05, 1.55); // les grappes entre l'œil et la fleur choisie se replient : rien ne la cache
 #endif
-  vec4 wtAt = instanceMatrix * vec4(transformed * wtThick(look.x), 1.0);
+  vec4 wtAt = vec4(mat3(instanceMatrix) * (transformed * wtOut) + wtFoot, 1.0);
   // Une grappe pendante oublie le penchant de son nuage et se balance du bout.
-  if (hang > 0.5 && hang < 1.5) wtAt = vec4(wtFoot + transformed * wtThick(look.x) * length(instanceMatrix[0].xyz) + transformed.y * transformed.y * 0.05 * vec3(sin(uTime * 0.9 + wtFoot.x), 0.0, cos(uTime * 0.7 + wtFoot.z)), 1.0);
+  if (hang > 0.5 && hang < 1.5) wtAt = vec4(wtFoot + transformed * wtOut * length(instanceMatrix[0].xyz) + transformed.y * transformed.y * 0.05 * vec3(sin(uTime * 0.9 + wtFoot.x), 0.0, cos(uTime * 0.7 + wtFoot.z)), 1.0);
   wtAt.xyz += wtWind(wtFoot, look.x);
-  float wtLever = length(transformed);
+  float wtLever = length(transformed) * wtOut;
   wtAt.xyz += wtLever * 0.10 * vec3(sin(uTime * 2.7 + look.w), 0.7 * sin(uTime * 3.3 + look.w * 1.7), cos(uTime * 2.3 + look.w * 1.3)) * (0.55 + 0.45 * sin(uTime * 0.5 + wtFoot.x * 0.4));
   mvPosition = modelViewMatrix * wtAt;
 #ifdef WT_DISC
@@ -368,13 +369,13 @@ const PLACE_GLSL = /* glsl */ `
   wtStem = normalize(vec3(wtStem.xy + 1e-4, wtStem.z * 0.38));
   vec3 wtSide = normalize(cross(wtStem, vec3(0.35 * sin(hang * 91.0), 0.35 * cos(hang * 57.0), 1.0)));
   vec2 wtCorner = vec2(gl_VertexID % 2, (gl_VertexID / 2) % 2); // quatre sommets par feuille, dans l'ordre
-  float wtSize = tip.w * length(instanceMatrix[0].xyz) * wtThick(look.x) * (hang > 2.99 ? wtSight(wtFoot, 1.8, 2.4) : wtSight(wtAt.xyz, 0.95, 1.30));
+  float wtSize = tip.w * length(instanceMatrix[0].xyz) * wtOut * (hang > 2.99 ? wtSight(wtFoot, 1.8, 2.4) : wtSight(wtAt.xyz, 0.95, 1.30));
   mvPosition.xyz += (wtStem * wtCorner.y + wtSide * (wtCorner.x - 0.5)) * wtSize;
 #endif
   gl_Position = projectionMatrix * mvPosition;
 #endif`;
 
-export function createFoliage(model: TreeModel, tier: TierSettings, look: Look, life: LifeUniforms, sight: SightUniforms): { object: Group; dispose(): void } {
+export function createFoliage(model: TreeModel, tier: TierSettings, look: Look, life: LifeUniforms & BoneUniforms, sight: SightUniforms): { object: Group; carried: readonly Carried[]; dispose(): void } {
   const atlas = drawAtlas(look.leaf);
   const soft = look.leaf !== 'rameau';
   const disc = look.leaf === 'ronde';
@@ -383,7 +384,7 @@ export function createFoliage(model: TreeModel, tier: TierSettings, look: Look, 
   material.alphaToCoverage = tier.leafCoverage;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life, sight, { uMoon: { value: MOON_DIR }, uRamp: { value: look.ramp.map((c) => new Vector3(...c)) }, uGlow: { value: (look.glow ?? [[0, 0, 0], [0, 0, 0]]).map((c) => new Vector3(...c)) } });
-    shader.vertexShader = `${own}${LIFE_GLSL}${SIGHT_GLSL}attribute vec4 look; attribute float warm, hang; varying float vWarm; varying vec4 vLeaf; varying vec3 vWorld; varying float vOwn;\n${shader.vertexShader}`
+    shader.vertexShader = `${own}${LIFE_GLSL}${BONE_GLSL}${SIGHT_GLSL}attribute vec4 look; attribute float warm, hang; varying float vWarm; varying vec4 vLeaf; varying vec3 vWorld; varying float vOwn;\n${shader.vertexShader}`
       .replace('#include <project_vertex>', `${PLACE_GLSL}
   vLeaf = vec4(look.xyz, clamp(length(position) * ${soft ? '1.45' : '2.0'}, 0.0, 1.0)); vWorld = (modelMatrix * wtAt).xyz; vWarm = warm; vOwn = hang;`);
     shader.fragmentShader = `uniform vec3 uMoon; uniform float uGrowth; varying vec4 vLeaf; varying vec3 vWorld; varying float vWarm, vOwn;
@@ -403,12 +404,15 @@ diffuseColor.a *= 1.0 + 0.28 * max(0.0, log2(max(wtTexel.x, wtTexel.y)));
 #include <alphatest_fragment>`)
       .replace('#include <color_fragment>', `
 vec3 wtTone = wtBloom(clamp(vLeaf.z${soft ? ' + 0.20 * (vLeaf.w - 0.6) + 0.16 * (diffuseColor.r - 0.45)' : ''}, 0.0, 1.0));
-float wtDeep = smoothstep(0.35, 1.0, vLeaf.y); // le cœur des nuages reste sombre : c'est lui qui donne le volume
+float wtDeep = smoothstep(0.35, 1.0, mix(1.0, vLeaf.y, smoothstep(0.15, 0.7, uGrowth))); // le cœur des nuages reste sombre : c'est lui qui donne le volume
 diffuseColor.rgb *= wtTone * 1.5 * mix(0.16, 1.0, wtDeep) * mix(0.35, 1.0, vLeaf.w);${disc ? `
 // Chaque feuille a son ton : quelques-unes nettement plus claires ou plus mauves que leurs voisines. Les brindilles sont de cuivre.
 float wtOwn = fract(vOwn), wtBrown = step(3.0, vOwn), wtInk = texture2D(map, vMapUv).g;
 vec3 wtDisc = wtBloom(clamp(vLeaf.z + 0.34 * (wtOwn - 0.5), 0.0, 1.0)) * (0.60 + 0.80 * fract(wtOwn * 7.3)) * wtInk * 2.0 * mix(0.30, 1.0, wtDeep) * mix(0.40, 1.0, vLeaf.w);
-diffuseColor.rgb = mix(wtDisc, vec3(0.095, 0.046, 0.034) * wtInk * 2.0 * mix(0.35, 1.0, wtDeep), wtBrown);` : ''}`)
+diffuseColor.rgb = mix(wtDisc, vec3(0.095, 0.046, 0.034) * wtInk * 2.0 * mix(0.35, 1.0, wtDeep), wtBrown);` : ''}
+// Le feuillage jeune est d'un vert tendre ; il prend la teinte de l'arbre en vieillissant.
+float wtTender = 0.80 * (1.0 - smoothstep(0.06, 0.62, uGrowth))${disc ? ' * (1.0 - wtBrown)' : ''};
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.170, 0.060) * (0.55 + 0.9 * dot(diffuseColor.rgb, vec3(2.0))), wtTender);`)
       // Une carte vue de dos garde la normale du volume : la grappe reste ronde.
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <aomap_fragment>', soft ? 'reflectedLight.indirectSpecular *= 0.12; reflectedLight.directSpecular *= 0.3; // une masse de petites feuilles ne luit pas\nreflectedLight.indirectDiffuse *= mix(vec3(0.55, 0.60, 0.70), vec3(1.15), smoothstep(-0.6, 0.9, (vec4(normal, 0.0) * viewMatrix).y));' : '')
@@ -431,7 +435,7 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: atlas, alphaTest: 0.4, side: DoubleSide });
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life, sight);
-    shader.vertexShader = `${own}${LIFE_GLSL}${SIGHT_GLSL}attribute vec4 look; attribute float hang;\n${shader.vertexShader}`.replace('#include <project_vertex>', PLACE_GLSL);
+    shader.vertexShader = `${own}${LIFE_GLSL}${BONE_GLSL}${SIGHT_GLSL}attribute vec4 look; attribute float hang;\n${shader.vertexShader}`.replace('#include <project_vertex>', PLACE_GLSL);
   };
 
   const at = model.leaves.getAttribute('position') as BufferAttribute;
@@ -447,6 +451,7 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
   const matrix = new Matrix4();
   const object = new Group();
   const meshes: InstancedMesh[] = [];
+  const carried: Carried[] = [];
 
   /** `every` : une grappe sur n, agrandie d'autant ; le reflet du lac n'en demande pas plus. */
   const plant = (cards: number, every: number, layer: number | null): void => {
@@ -465,6 +470,7 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
         looks.set([Math.min(grow.getX(i), 0.999), grow.getY(i), Math.min(1, Math.max(0, hue)), rng() * 6.28], slot * 4);
         warm[slot] = grow.getW(i);
       });
+      carried.push({ geometry: mesh.geometry, picked });
       mesh.geometry.setAttribute('look', new InstancedBufferAttribute(looks, 4)).setAttribute('warm', new InstancedBufferAttribute(warm, 1));
       mesh.customDepthMaterial = depth;
       mesh.frustumCulled = false;
@@ -481,6 +487,7 @@ outgoingLight += smoothstep(0.92, 1.0, uGrowth) * (uGlow[0] * wtUnder * (0.012 +
 
   return {
     object,
+    carried,
     dispose: () => {
       for (const mesh of meshes) {
         mesh.geometry.dispose();

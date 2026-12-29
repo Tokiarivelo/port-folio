@@ -31,6 +31,8 @@ const moves = async () => {
 
 // Palier léger au départ : sans carte graphique, une image en palier haut prend deux secondes et fausse la durée mesurée.
 await page.goto(`${base}/?qualite=performance`);
+const waiting = () => page.evaluate(() => getComputedStyle(document.querySelector('.stage')).backgroundImage);
+check('première visite : l’image d’attente est l’île nue, pas l’arbre adulte', (await waiting()).includes('aube.webp'));
 await page.waitForFunction(() => window.__world, null, { timeout: 30000 });
 
 // Première visite : l'arbre pousse. On met en pause, on reprend, on passe.
@@ -41,6 +43,7 @@ const asked = Date.now();
 await page.keyboard.press('Escape');
 await page.getByRole('button', { name: 'Figer' }).waitFor({ timeout: 8000 });
 check('Échap passe la croissance', Date.now() - asked < 4000, `${Date.now() - asked} ms sur cette machine`);
+check('l’arbre grand, l’image de fond redevient la sienne', (await waiting()).includes('nuit.webp'));
 check('la croissance ne se joue qu’une fois', await page.evaluate(() => localStorage.getItem('world-tree.croissance') !== null));
 
 const quality = page.locator('.controls select.quality');

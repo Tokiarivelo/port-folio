@@ -17,6 +17,7 @@ import { nextPhase, sceneAt, STORY_END, type Phase, type PhaseEvent, type StoryF
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
 import { createFireflies, createGlow, createGrass, createMist, createSeed, SEED_AT } from './views/life';
 import { createLand } from './views/land';
+import { createSprout, type SproutView } from './views/sprout';
 import { createSky } from './views/sky';
 import { createTree, leafCentres, loadTree, type TreeModel, type TreeView } from './views/tree';
 import { NOT_MIRRORED, type View } from './views/view';
@@ -81,6 +82,8 @@ export interface World {
 
 /** Un instant bien composé, pour qui arrive en mouvement réduit. */
 const STILL_AT = 12;
+/** La noix posée, intacte : ce qu'on montre si l'arbre ne se charge pas. */
+const WAITING = 2.3;
 /** Un doigt couvre 44 px : la moitié, plus une marge. */
 const TOUCH_RADIUS = 26;
 /** Recul face à une fleur, en mètres. */
@@ -140,7 +143,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
   let tree: TreeModel | null = firstTree;
   let flowers: FlowersView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
-  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders> } | null = null;
+  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; wonders: ReturnType<typeof createWonders> } | null = null;
   /** Centres des grappes et points du bois : ce qui peut cacher une fleur. */
   let blockers: Blocker[] = [];
   let bark: WebGLRenderTarget | null = null;
@@ -237,8 +240,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown.grass.grow(growth);
     grown.grass.wave(storyTime < STORY_END ? frame.dust : -1);
     grown.wonders.grow(growth);
-    grown.glow.follow(tree ? frame.seedLift : 0, growth);
-    grown.seed.tell(tree ? frame : sceneAt(2.9));
+    grown.glow.follow(tree ? frame.seedLift : 0, growth, tree ? frame.seed : 1);
+    const shown = tree ? frame : sceneAt(WAITING);
+    grown.seed.tell(shown);
+    grown.sprout.tell(shown);
     flowers?.bloom(frame.bloom);
     // L'ombre se redessine par paliers de croissance, puis plus du tout.
     if (moonlight.castShadow && Math.abs(growth - shadowAt) > (growth === 1 ? 0 : 0.012)) {
@@ -379,10 +384,10 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     water = createWater(sky.texture, SEED_AT, settings, renderer, lake, look.calm ? 0 : 1);
     if (tree) bark = bakeBark(renderer, relief, 1024);
     grown = {
-      tree: tree && bark && createTree(tree, bark.texture, settings, look), seed: createSeed(), glow: createGlow(), wonders: createWonders(tree !== null, look.calm ?? false),
+      tree: tree && bark && createTree(tree, bark.texture, settings, look), seed: createSeed(), sprout: createSprout(), glow: createGlow(), wonders: createWonders(tree !== null, look.calm ?? false),
       grass: createGrass(Math.round(settings.grass * (look.grass ?? 1)), tree && leafCentres(tree)),
     };
-    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false), water, grown.grass, grown.glow, createFireflies(settings.fireflies, look.calm ?? false, lake), grown.wonders, grown.seed];
+    views = [createSky(sky.texture, clouds, WORLD_SEED, look.calm ?? false), createLand(look.calm ?? false), water, grown.grass, grown.glow, createFireflies(settings.fireflies, look.calm ?? false, lake), grown.wonders, grown.seed, grown.sprout];
     if (grown.tree) views.push(grown.tree);
     if (tree) {
       flowers = createFlowers(options.flowers, tree.sockets, look.flower);

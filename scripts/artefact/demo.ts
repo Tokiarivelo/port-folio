@@ -17,7 +17,7 @@ let calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 try {
   let telling = false;
   const world = await createWorld(canvas, {
-    tier: null, still: calm, look: first,
+    tier: null, still: calm, look: first, story: calm ? undefined : 'play',
     cloudsUrl: 'nuages.webp', treeUrl: (file) => file, barkUrl: 'ecorce.webp',
     flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured })),
     onTier: (value) => { tier.value = value; },

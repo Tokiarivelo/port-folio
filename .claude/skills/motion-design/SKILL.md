@@ -23,9 +23,10 @@ La cinématique est une fonction pure : `sceneAt(t)` donne croissance, caméra, 
 | Panneau qui s'ouvre | 280 à 360 ms | sortie douce |
 | Panneau qui se ferme | 200 ms | entrée douce |
 | Caméra vers une fleur | 1,2 à 1,6 s | entrée et sortie, vitesse nulle aux deux bouts |
-| Croissance complète | 16 s | chaque partie démarre vite et finit lentement |
+| Croissance complète | 20 s | chaque partie démarre vite et finit lentement |
 | Vent, respiration du halo | 4 à 8 s par cycle | sinus à deux fréquences |
 
+- Une plante grandit par les bouts : allonger depuis le pied, puis épaissir. Jamais révéler l'adulte morceau par morceau. Jeune : droite, fine, vert tendre ; vieille : étalée, tordue.
 - La croissance se recouvre : une étape commence avant la fin de la précédente, sinon on voit des tranches.
 - L'impact de la noix : écrasement court, volume conservé, poussière, onde sur l'herbe. Pas de secousse de caméra forte.
 - La caméra suit une courbe continue et n'est jamais à moins de 6 m du tronc. Pas de changement brusque de focale.

@@ -28,6 +28,9 @@ const explorable = computed(() => state.value === 'on' && (route.path === '/' ||
 let world: World | null = null;
 let gone = false;
 
+/** Rend l'image fixe de l'arbre adulte (la classe est posée par le script d'en-tête, nuxt.config.ts). */
+const unveil = (): void => document.documentElement.classList.remove('a-naitre');
+
 async function open(): Promise<void> {
   if (!canvas.value) return;
   state.value = 'loading';
@@ -54,6 +57,8 @@ async function open(): Promise<void> {
       onTier: (tier) => { shown.value = tier; },
       onPhase: (next) => {
         phase.value = next;
+        // Dès qu'on passe ou que l'arbre est grand, l'image de fond redevient la sienne.
+        if (next === 'skipping' || next === 'exploring') unveil();
         if (next === 'exploring') markStorySeen();
       },
     });
@@ -65,6 +70,7 @@ async function open(): Promise<void> {
   } catch (error) {
     console.warn('Décor 3D indisponible, image fixe conservée.', error);
     state.value = 'off';
+    unveil();
   }
 }
 
@@ -173,6 +179,7 @@ function press(event: KeyboardEvent): void {
 }
 
 watch(flowerId, (id) => {
+  if (id) unveil();
   tag.value = null;
   world?.focus(id);
 });
@@ -184,8 +191,10 @@ onMounted(() => {
   document.addEventListener('pointerover', follow, { passive: true });
   document.addEventListener('focusin', follow);
   document.addEventListener('toggle', unfold, true); // `toggle` ne remonte pas
-  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) state.value = 'waiting';
-  else if ('requestIdleCallback' in window) requestIdleCallback(() => void open(), { timeout: 1200 });
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) {
+    state.value = 'waiting';
+    unveil();
+  } else if ('requestIdleCallback' in window) requestIdleCallback(() => void open(), { timeout: 1200 });
   else setTimeout(() => void open(), 200);
 });
 
@@ -236,6 +245,11 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: -1;
   background: #0a1626 url('/nuit.webp') 50% 50% / cover no-repeat;
+}
+
+/* L'arbre va pousser : l'image d'attente montre l'île avant lui, sinon il serait grand, puis disparaîtrait pour naître. */
+:global(html.a-naitre .stage) {
+  background-image: url('/aube.webp');
 }
 
 canvas {
