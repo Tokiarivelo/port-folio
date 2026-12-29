@@ -240,7 +240,9 @@ export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly So
 uniform vec3 uRim, uHeart, uMoon; uniform float uTime; varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken;
 void main() {
   vec3 view = normalize(cameraPosition - vAt), n = normalize(vN);
-  float lit = vTone.x, awake = vTone.y, s = vPlace.y;
+  float lit = vTone.x, awake = vTone.y;
+  // Sur un pétale vu par la tranche, le lissage des bords lit au-delà de sa longueur : sans borne, exp(-s) explose et le bloom en fait une boule blanche.
+  float s = clamp(vPlace.y, 0.0, 1.2);
   float beat = 0.88 + 0.12 * sin(uTime * 1.05 + vTone.w);
   if (vKind.x > 1.5) { // tige
     vec3 stem = mix(vec3(0.030, 0.050, 0.055), uRim * 0.30, vKind.y * vKind.y);

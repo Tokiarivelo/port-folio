@@ -54,3 +54,4 @@ paths:
 - Adoucir une coupure d'ombre en changeant `dotNL` seul brûle l'image : quand la lumière et la vue rasent ensemble, le reflet divise par zéro et le bloom s'emballe. Pencher la normale vers la lumière (`SOFT_LIGHT_GLSL`).
 - Pour régler un shader sans reconstruire le site (75 s) : esbuild de `world.worker.ts` seul, substitué au fichier `world.worker*.js` par `route.fulfill` de Playwright.
 - Un écart moyen sur l'image entière cache un défaut local : 0,2 sur 255, et pourtant le pied de l'arbre avait changé de matière. Agrandir la zone touchée, avant et après.
+- Une valeur reçue du sommet sort de ses bornes au bord d'un triangle vu par la tranche (lissage de l'image HDR, `high`) : la borner avant `exp`, `pow` ou une division. Le rendu logiciel ne le montre pas : regarder `high` sur une vraie carte.
