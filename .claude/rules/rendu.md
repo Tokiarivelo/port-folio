@@ -21,7 +21,8 @@ Vocabulaire et formulations prêtes à l'emploi : skill `game-dev-terms`. En cas
 | Reflet du lac | Planaire à demi-résolution (`high`, `balanced`), ciel seul sinon | Le reflet de la graine fait l'image, mais redessine la scène |
 | Brume | Hauteur et nappes, jamais de volume calculé | Coût |
 | Rayons de lune | Cônes additifs | Idem |
-| Ombres | Une carte, cadrée sur l'arbre, redessinée seulement si quelque chose bouge | Le décor est presque immobile |
+| Ombres | Une carte, cadrée sur l'arbre, redessinée seulement si quelque chose bouge ; la lune voit l'arbre léger du reflet | Le décor est presque immobile, et l'ombre est floue |
+| Lissage des bords | Dans l'image HDR en `high`, par l'écran ailleurs ; jamais les deux | L'écran lissé pèserait 40 octets par pixel pour rien |
 
 ## Réalisme
 

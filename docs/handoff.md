@@ -1,16 +1,21 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 faites. Prochaine : **phase 11, la performance** (`docs/phases/11-performance.md`).
+**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11 (performance) : tout ce qui se mesure sans appareil est fait.** Il reste les vrais téléphones (`docs/phases/11-performance.md`, tâches 1, 2 et 7). La phase 12 (le son) peut commencer sans attendre.
 
 ## État
 
-- L'arbre existe en cinq versions (`app/engine/looks.ts`), choisies dans les réglages ou par `?version=1..5`. **Version 5, « Lucioles », par défaut.** 29 fleurs, une par entrée du portfolio.
-- Croissance de 20 s, **une seule plante du bourgeon à l'arbre** : la tige sort du cocon (`views/seed.ts`), le bourgeon monte (`views/sprout.ts`), la tige devient tronc, les branches sortent du bourgeon une à une (`growth.ts`), puis les feuilles, puis les boutons de fleurs, portés par leur rameau. Elle servira à la vue cinématographique demandée pour plus tard : tout est fonction du temps (`sceneAt`).
-- **L'image finale** (phase 10) : étalonnage « encre et or », courbe et tramage au même endroit (`film.ts`), flou léger face à une fleur en `high` (`focus.ts`), couleurs de catégorie distinctes pour les daltoniens.
-- **Le monde** (phase 9) : ruines (`views/ruins.ts`), eau claire et caustiques près de la rive (`shallows.ts`), rayons de lune (`views/rays.ts`), fougères, fleurs sauvages et roseaux (`views/undergrowth.ts`), lucioles attirées et brume qui se lève (`views/life.ts`). Place des ruines, force des rayons et densité des plantes : par version dans `looks.ts`. Tout se coupe dans `TIER_SETTINGS`.
-- **Almanach** : fiche à double filet d'or avec la planche de l'espèce ; sur téléphone, une feuille à trois hauteurs ; réglages derrière un seul bouton ; graine de chargement ; invitation à la première visite ; transitions de page.
-- Contrôles passés le 29 décembre : `pnpm check` ; `pnpm run access` ; `pnpm visit` ; `pnpm look`, 16 vues regardées ; croissance regardée dans les cinq versions, téléphone debout et couché.
-- JavaScript initial 83,0 Ko sur 90 ; moteur 215,2 sur 230. La vue la plus lourde est la version 2 en `high` : 83 appels, 493 000 triangles. Il ne reste presque rien pour un nouvel objet.
+- **Le moteur tourne dans un worker** (D40). La page parle au décor par `openWorld()` (`app/engine/remote.ts`) ; `world.worker.ts` lui répond. Là où le navigateur ne sait pas faire, le même moteur tourne dans la page ; `?fil=page` force ce cas. Le moteur ne touche plus au DOM : il reçoit un `Viewport`.
+- **Le décor vit pendant le téléchargement** : la graine tombe, le récit s'arrête en douceur à 6,6 s si l'arbre manque, puis l'arbre se greffe (`graft`, `host.ts`). « Passer » ou ouvrir une fleur avant son arrivée mène au bon endroit.
+- **Panneau `?mesure`** (`PerfGauge.vue`, `gauge.ts`) : images/s, ce qui les retient (calcul, pixels, sommets), suivi de dix minutes, résultat à copier. Rien n'est envoyé.
+- L'arbre existe en cinq versions (`looks.ts`, `?version=1..5`). **Version 5, « Lucioles », par défaut.** 29 fleurs, une par entrée du portfolio.
+- Croissance de 20 s, une seule plante du bourgeon à l'arbre ; tout est fonction du temps (`sceneAt`), ce qui servira à la vue cinématographique demandée pour plus tard.
+
+## Contrôles du 29 décembre (machine sans carte graphique)
+
+- `pnpm check`, `pnpm run access` (toutes parties), `pnpm visit` (quatre parties) : passés. `pnpm look` : 17 vues, croissance et 29 plongées de la version 5, images regardées.
+- `pnpm mesure` : 490 000 triangles au pire de la croissance sur 500 000 ; 195 Mo de mémoire vidéo au pire sur 200 ; 1,7 Mo téléchargés ; texte à 0,3 s, pire réaction environ 20 ms.
+- Lighthouse mobile : 99 en performance, 100 ailleurs.
+- JavaScript initial 85,2 Ko sur 90 ; moteur 224,5 sur 230. **Il ne reste presque rien pour un nouvel objet**, ni en triangles, ni en mémoire, ni en code.
 
 ## Téléphone d'abord
 
@@ -22,27 +27,26 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Outils
 
-- `pnpm run access` (sans `run`, pnpm lance sa propre commande `access`) : cinq parties indépendantes (`accueil`, `fiche`, `parcours`, `versions`, `clavier`). Trois à la fois au plus, sinon le rendu logiciel sature.
-- `pnpm visit http://…` sur une copie du site permet de reconstruire pendant qu'il tourne.
+- Tout se découpe en parties, à lancer deux ou trois à la fois au plus, sinon le rendu logiciel sature : `pnpm run access` (`accueil`, `fiche`, `parcours`, `mesure`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
+- Dans un script, `await __world.record(0)` avant toute capture : sinon on photographie l'image d'attente. `inWorker()` (`browser.mjs`) agit dans le worker, où `addInitScript` n'entre pas.
 - `pnpm look --recit --de 2 --a 8 --pas 0.5` : détail de la germination.
-- Artefact privé « The World Tree » : `pnpm artefact`, puis envoyer `build/artefact`.
+- Artefact privé « The World Tree » : `pnpm artefact`, puis envoyer `build/artefact`. Il garde le moteur dans la page.
 - Refaire un arbre : `~/.venvs/bpy/bin/python scripts/blender/build_tree.py lucioles`, puis `node scripts/pack-tree.mjs build/lucioles.glb public/models/lucioles.glb`.
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D39. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D43. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
-1. Phase 11 : mesurer sur de vrais appareils, puis les 653 000 triangles de la croissance en `high`.
+1. **Mesurer sur de vrais appareils** : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat dans la phase 11. Puis « Suivre 10 minutes » sur un téléphone. Corriger ce que le panneau désigne, pas autre chose.
 2. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
 ## En attente
 
-- **Jamais essayé sur un vrai téléphone**, ni sur une vraie carte graphique, ni dans Firefox ou Safari. Coins creusés (`corner-shape`) et transitions : là où ils manquent, coins droits et changement simple.
+- **Jamais essayé sur un vrai téléphone**, ni sur une vraie carte graphique, ni dans Firefox ou Safari. À regarder d'abord dans Safari : le worker (17 et plus), et le retour dans la page avant.
 - Un passage avec un vrai lecteur d'écran (`docs/accessibilite.md`).
 - `references/interface/` et `references/environnement/` ne sont pas dans le dépôt : ni la fiche ni les ruines n'ont été comparées à ces modèles.
 - Vers 2 s du récit, le sol tout près de la caméra montre des taches très sombres. Le texte les couvre sur téléphone.
-- Palier `high` pendant la croissance : 653 000 triangles sur les images où l'ombre se redessine, budget 500 000. Pour la phase 11.
 - Choix de la version à garder par défaut, et relecture du contenu (`app/data/portfolio.ts`).
-- **Tout envoi sur `main` met le site en ligne** par Vercel.
+- **Tout envoi sur `main` met le site en ligne** par Vercel. Le travail de la phase 11 est sur la branche `claude/dreamy-babbage-wfcl3v`, pas sur `main`.

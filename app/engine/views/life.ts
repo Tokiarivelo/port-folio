@@ -1,7 +1,7 @@
 /** Ce qui bouge au-dessus de l'île : herbe, lucioles, brume, et la lumière d'or du pied. Tout le mouvement est dans les shaders. */
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry,
-  PointLight, Points, ShaderMaterial, Vector4, type Material, type Vector3,
+  PointLight, Points, ShaderMaterial, Vector3, Vector4, type Material,
 } from 'three';
 import { ADDITIVE_OUTPUT_GLSL, CALM, MOON_DIR, NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
@@ -25,36 +25,54 @@ const disposeAll = (parts: readonly Part[]): void => {
 export interface GrassView extends View {
   /** L'ombre de l'arbre s'étend avec lui. */
   grow(value: number): void;
+  /** Calcule l'ombre de cette couronne sur chaque brin. Sans effet sur l'image tant que l'arbre n'a pas poussé. */
+  shelter(clumps: readonly Vector3[]): void;
   /** Secondes depuis l'impact de la graine : l'onde qui couche l'herbe. Négatif = pas d'onde. */
   wave(seconds: number): void;
 }
 
 const CLUMP = 0.42;
 
-/** Part de lune qui traverse la couronne jusqu'à ce point. Calculée une fois : l'herbe n'a pas à lire la carte d'ombre. */
-function moonThrough(clumps: readonly Vector3[], x: number, y: number, z: number): number {
-  // Le long du tronc aussi : 45 cm de rayon jusqu'à la fourche.
+/**
+ * Part de lune qui traverse la couronne jusqu'à un point. Calculée une fois : l'herbe n'a pas à lire la carte d'ombre.
+ * Les grappes sont rangées telles que la lune les voit : un brin ne compare qu'à celles de sa case et des voisines, pas aux deux mille.
+ */
+function moonThrough(clumps: readonly Vector3[]): (x: number, y: number, z: number) => number {
   const flat = Math.hypot(MOON_DIR.x, MOON_DIR.z);
-  const reach = (x * -MOON_DIR.x + z * -MOON_DIR.z) / flat;
-  const aside = Math.abs(x * MOON_DIR.z - z * MOON_DIR.x) / flat;
-  let light = reach > 0 && aside < 0.6 && y + (reach / flat) * MOON_DIR.y < 6 ? 0.25 + 0.75 * Math.max(0, (aside - 0.35) / 0.25) : 1;
+  // Deux axes en travers de la lune : à plat, puis vers le haut.
+  const across = new Vector3(MOON_DIR.z / flat, 0, -MOON_DIR.x / flat);
+  const above = new Vector3().crossVectors(MOON_DIR, across);
+  const cells = new Map<number, Vector3[]>();
+  const key = (x: number, y: number, z: number, i: number, j: number): number =>
+    (Math.floor((x * across.x + z * across.z) / CLUMP) + i + 4096) * 8192 + Math.floor((x * above.x + y * above.y + z * above.z) / CLUMP) + j + 4096;
   for (const clump of clumps) {
-    const dx = clump.x - x;
-    const dy = clump.y - y;
-    const dz = clump.z - z;
-    const along = dx * MOON_DIR.x + dy * MOON_DIR.y + dz * MOON_DIR.z;
-    if (along < 0) continue;
-    const off = dx * dx + dy * dy + dz * dz - along * along;
-    if (off < CLUMP * CLUMP) light *= 0.45 + 0.55 * (off / (CLUMP * CLUMP));
-    if (light < 0.06) break;
+    const at = key(clump.x, clump.y, clump.z, 0, 0);
+    const known = cells.get(at);
+    if (known) known.push(clump);
+    else cells.set(at, [clump]);
   }
-  return light;
+  return (x, y, z) => {
+    // Le long du tronc aussi : 45 cm de rayon jusqu'à la fourche.
+    const reach = (x * -MOON_DIR.x + z * -MOON_DIR.z) / flat;
+    const aside = Math.abs(x * MOON_DIR.z - z * MOON_DIR.x) / flat;
+    let light = reach > 0 && aside < 0.6 && y + (reach / flat) * MOON_DIR.y < 6 ? 0.25 + 0.75 * Math.max(0, (aside - 0.35) / 0.25) : 1;
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const clump of cells.get(key(x, y, z, i, j)) ?? []) {
+      const dx = clump.x - x;
+      const dy = clump.y - y;
+      const dz = clump.z - z;
+      const along = dx * MOON_DIR.x + dy * MOON_DIR.y + dz * MOON_DIR.z;
+      if (along < 0) continue;
+      const off = dx * dx + dy * dy + dz * dz - along * along;
+      if (off < CLUMP * CLUMP) light *= 0.45 + 0.55 * (off / (CLUMP * CLUMP));
+    }
+    return Math.max(light, 0.03);
+  };
 }
 
 /** Un brin = 7 sommets, un seul appel de dessin pour toute l'herbe. */
-export function createGrass(count: number, trees: readonly Vector3[] | null): GrassView {
+export function createGrass(count: number): GrassView {
   const time: Time = { value: 0 };
-  const growth = { value: trees ? 1 : 0 };
+  const growth = { value: 0 };
   const wave = { value: -1 };
   const blade: number[] = [];
   const index: number[] = [];
@@ -83,13 +101,13 @@ export function createGrass(count: number, trees: readonly Vector3[] | null): Gr
     if (rng() > 0.38 + tuft) continue;
     root.set([x, y - 0.02, z], kept * 3);
     look.set([rng() * 6.28, uniform(rng, 0.16, 0.44) * (0.5 + 1.1 * tuft), rng(), uniform(rng, 0.1, 0.55)], kept * 4);
-    if (trees) shade[kept] = moonThrough(trees, x, y, z);
     kept += 1;
   }
   geometry.instanceCount = kept;
   geometry.setAttribute('root', new InstancedBufferAttribute(root, 3));
   geometry.setAttribute('look', new InstancedBufferAttribute(look, 4));
-  geometry.setAttribute('shade', new InstancedBufferAttribute(shade, 1));
+  const shades = new InstancedBufferAttribute(shade, 1);
+  geometry.setAttribute('shade', shades);
 
   const material = new ShaderMaterial({
     side: DoubleSide,
@@ -126,7 +144,18 @@ void main() {
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.layers.set(NOT_MIRRORED);
-  return { object: mesh, update: (now) => { time.value = now; }, grow: (value) => { growth.value = value; }, wave: (seconds) => { wave.value = seconds; }, dispose: () => disposeAll([mesh]) };
+  return {
+    object: mesh,
+    update: (now) => { time.value = now; },
+    grow: (value) => { growth.value = value; },
+    shelter: (clumps) => {
+      const through = moonThrough(clumps);
+      for (let i = 0; i < kept; i += 1) shade[i] = through(root[i * 3]!, root[i * 3 + 1]! + 0.02, root[i * 3 + 2]!);
+      shades.needsUpdate = true;
+    },
+    wave: (seconds) => { wave.value = seconds; },
+    dispose: () => disposeAll([mesh]),
+  };
 }
 
 export interface FirefliesView extends View {

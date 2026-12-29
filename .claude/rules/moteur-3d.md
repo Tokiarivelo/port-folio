@@ -6,13 +6,15 @@ paths:
 # Moteur 3D
 
 - **Aucun import de Vue ou de Nuxt** dans `app/engine/`.
+- **Le moteur tourne dans un worker** : ni `document`, ni `window`, ni `<img>`, ni taille lue sur la toile. La page lui dit ce qu'elle est (`viewport.ts`) ; images et toiles passent par `pixels.ts`. Seuls `remote.ts` et `viewport.ts` connaissent le DOM. Une méthode ajoutée à `World` s'ajoute aussi à `remote.ts`.
+- **Un travail long se coupe** (`pace.ts`) : `breathe()` entre deux étapes, `spread()` pour un calcul. Sur un navigateur sans worker, il fige la page.
 - **Une vue = `{ object, update?, dispose }`** (`views/view.ts`). Tout ce qui est créé est libéré dans `dispose` : géométries, matériaux, textures, cibles de rendu.
 - **Le temps est une entrée.** `update(time)` dessine l'instant demandé, sans mémoire de l'image précédente. C'est ce qui permet de figer, rejouer, sauter et comparer des images. Exception : le lissage du regard.
 - **Hasard à graine seulement** : `stream(WORLD_SEED, 'nom')`. `Math.random` est interdit (ESLint). Un flux par usage, pour qu'en ajouter un ne déplace pas les autres.
 - **Zéro allocation par image** : pas de `new`, de tableau ni de fermeture dans `update`.
 - **Le mouvement répétitif vit dans le shader** (herbe, lucioles, vagues), pas dans une boucle JavaScript.
 - Un objet répété = un `InstancedMesh`. Une vraie lumière se justifie : aujourd'hui, deux (la lune, la graine).
-- `compileAsync` avant la première image ; la boucle s'arrête quand l'onglet est caché.
+- Tout se compile avant la première image (`warm`) ; la boucle s'arrête quand l'onglet est caché.
 - Un réglage qui dépend de la machine va dans `TIER_SETTINGS`, jamais dans un `if` isolé.
 - Le gouverneur ne fait que baisser, et ne contredit jamais le choix du visiteur.
 
@@ -35,4 +37,9 @@ paths:
 - La lune est basse (15°) et de face : un rayon sorti du haut de la couronne passe devant le feuillage. Ne garder que ceux qui sortent bas.
 - Une plante qui grandit moins vite que la caméra ne recule **rétrécit à l'écran**. Comparer hauteur et distance, pas la hauteur seule ; un test le fait (`growth.test.ts`).
 - Un nœud du squelette réunit des points d'axe distants de 14 cm. En travers du bois, cet écart suit l'épaisseur et non la longueur (`flow` de `wtBone`), sinon un jeune tronc naît trop large.
+- `scheduler.yield()` et `setTimeout` attendent des secondes quand le rendu sature : une pause se borne par `requestAnimationFrame` (`breathe`).
+- Un même matériau donne un programme différent à l'écran, dans le reflet et dans l'image HDR : `warm` les compile tous, sinon la première image les attend.
+- L'ordre de dessiner n'est pas l'image à l'écran. Avant une capture ou un relevé : `await __world.record(0)`. Sinon on photographie l'image d'attente, qui lui ressemble.
+- Compter les images dans la page ne dit rien du décor : chacun a sa cadence. Utiliser `record(ms)`.
+- `location.search` est vide dans `onMounted` d'une page générée : la lire plus tard (`open()` de `WorldStage.vue`).
 - En rendu direct, une lumière additive est coupée canal par canal à 1 : une braise devient blanche. `ADDITIVE_OUTPUT_GLSL` tasse la valeur et garde la teinte.

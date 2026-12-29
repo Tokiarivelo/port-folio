@@ -1,8 +1,8 @@
 /** Page de démonstration du moteur, sans Nuxt : `pnpm artefact` la rassemble dans build/artefact, prête à publier. */
 import { flowers } from '../../app/data/portfolio';
-import { createWorld } from '../../app/engine/host';
 import { DEFAULT_LOOK, LOOKS, lookOf, parseLook, type LookId } from '../../app/engine/looks';
 import { parseTier } from '../../app/engine/quality';
+import { openWorld } from '../../app/engine/remote';
 
 const get = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const canvas = get<HTMLCanvasElement>('scene');
@@ -16,9 +16,9 @@ let calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 try {
   let telling = false;
-  const world = await createWorld(canvas, {
+  const world = await openWorld(canvas, {
     tier: null, still: calm, look: first, story: calm ? undefined : 'play',
-    cloudsUrl: 'nuages.webp', treeUrl: (file) => file, barkUrl: 'ecorce.webp',
+    cloudsUrl: 'nuages.webp', treesUrl: '', barkUrl: 'ecorce.webp',
     flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured })),
     onTier: (value) => { tier.value = value; },
     onPhase: (phase) => {
@@ -26,7 +26,7 @@ try {
       story.textContent = telling ? 'Passer' : 'Voir pousser l’arbre';
       versions.toggleAttribute('inert', telling);
     },
-  });
+  }, 'page'); // une page publiée seule n'a pas le droit d'ouvrir un worker
   document.body.classList.add('on');
 
   const mark = (id: LookId): void => { for (const button of versions.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.value === id)); };
@@ -80,11 +80,11 @@ try {
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (fingers.size === 1) travelled = 0;
   });
-  canvas.addEventListener('pointermove', (event) => {
+  canvas.addEventListener('pointermove', async (event) => {
     const finger = fingers.get(event.pointerId);
     if (!finger) {
-      const id = event.pointerType === 'mouse' ? world.pick(event.clientX, event.clientY) : null;
       world.look((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
+      const id = event.pointerType === 'mouse' ? await world.pick(event.clientX, event.clientY) : null;
       world.light(id);
       canvas.style.cursor = id ? 'pointer' : '';
       tag.hidden = !id;
@@ -104,10 +104,10 @@ try {
     Object.assign(finger, { x: event.clientX, y: event.clientY });
     tag.hidden = true;
   });
-  const release = (event: PointerEvent): void => {
+  const release = async (event: PointerEvent): Promise<void> => {
     fingers.delete(event.pointerId);
     if (fingers.size || event.type !== 'pointerup' || travelled > 8) return;
-    const id = world.pick(event.clientX, event.clientY);
+    const id = await world.pick(event.clientX, event.clientY);
     if (id) focus(id);
   };
   canvas.addEventListener('pointerup', release);

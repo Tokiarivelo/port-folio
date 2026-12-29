@@ -4,7 +4,7 @@ import { flowers } from './app/data/portfolio';
  * Avant le premier affichage : si l'arbre va pousser (première visite de l'accueil, mouvement permis), l'image d'attente est l'île nue.
  * Mêmes conditions que `open()` dans WorldStage.vue ; la clé vient de useDecor.ts.
  */
-const BEFORE_BIRTH = `try{if(location.pathname==='/'&&!/[?&](t|oeil|recit)=/.test(location.search)&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!localStorage.getItem('world-tree.croissance'))document.documentElement.classList.add('a-naitre')}catch(e){}`;
+const BEFORE_BIRTH = `try{if(location.pathname==='/'&&!/[?&](t|oeil|recit|mesure)\\b/.test(location.search)&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!localStorage.getItem('world-tree.croissance'))document.documentElement.classList.add('a-naitre')}catch(e){}`;
 
 // Site 100 % statique (docs/decisions.md, D1) : `nuxt generate` écrit du HTML complet, sans serveur ni API.
 export default defineNuxtConfig({
@@ -12,6 +12,7 @@ export default defineNuxtConfig({
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   typescript: { strict: true },
+  features: { inlineStyles: true }, // 5 Ko dans la page plutôt qu'un aller-retour de plus avant le premier texte
   experimental: { viewTransition: true }, // sans effet si le navigateur ne sait pas, ou en mouvement réduit
   css: [
     '@fontsource-variable/alegreya/index.css',
@@ -47,5 +48,5 @@ export default defineNuxtConfig({
       for (const item of Object.values(manifest)) if (item.isDynamicEntry) item.prefetch = false;
     },
   },
-  vite: { build: { target: 'es2022' } },
+  vite: { build: { target: 'es2022' }, worker: { format: 'es' } }, // le worker charge le moteur à la demande, lui aussi
 });

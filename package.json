@@ -22,6 +22,7 @@
     "captures": "node scripts/capture-projects.mjs",
     "tree:pack": "node scripts/pack-tree.mjs",
     "access": "node scripts/access.mjs",
+    "mesure": "node scripts/measure.mjs",
     "artefact": "node scripts/artefact/build.mjs"
   },
   "dependencies": {

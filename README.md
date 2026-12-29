@@ -20,6 +20,7 @@ Node 24.15 ou plus récent est recommandé par Nuxt 4.7.
 | `pnpm check` | Types, lint, tests, génération, budget de poids |
 | `pnpm look` | Images de contrôle : trois qualités, téléphone, sans WebGL, mouvement réduit |
 | `pnpm visit` | Parcours d'un visiteur dans un vrai navigateur |
+| `pnpm mesure` | Triangles, mémoire, poids, chargement en 4G lente |
 | `pnpm captures` | Refait les captures des projets publics |
 
 `?qualite=performance|balanced|high` force une qualité, `?t=12` fige le décor.

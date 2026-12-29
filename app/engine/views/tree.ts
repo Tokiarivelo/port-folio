@@ -198,18 +198,19 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   vec3 transformed = (wtNow + spread * ${model.scale.toFixed(1)} * wtWide) / ${model.scale.toFixed(1)};`);
   };
   const object = new Group();
-  const part = (geometry: BufferGeometry, layer: number | null, shade = true): void => {
+  // L'arbre léger du reflet porte aussi l'ombre (la lune regarde sa couche, host.ts) : l'arbre complet redessiné pour elle doublait les triangles.
+  const part = (geometry: BufferGeometry, layer: number | null): void => {
     const mesh = new Mesh(geometry, bark);
     mesh.scale.setScalar(model.scale);
     mesh.frustumCulled = false;
     if (layer !== null) mesh.layers.set(layer);
-    mesh.castShadow = shade && tier.shadow > 0 && layer !== MIRROR_ONLY;
+    mesh.castShadow = tier.shadow > 0 && layer === MIRROR_ONLY;
     mesh.receiveShadow = tier.shadow > 0 && layer !== MIRROR_ONLY;
     mesh.customDepthMaterial = depth;
     object.add(mesh);
   };
   part(tier.treeDetail ? model.wood : model.woodLow, tier.mirror ? NOT_MIRRORED : null);
-  part(model.twigs, tier.mirror ? NOT_MIRRORED : null, false); // les feuilles font déjà cette ombre
+  part(model.twigs, tier.mirror ? NOT_MIRRORED : null);
   if (tier.mirror) part(model.woodLow, MIRROR_ONLY);
   const foliage = createFoliage(model, tier, look, life, sight);
   bones.carry(foliage.carried);

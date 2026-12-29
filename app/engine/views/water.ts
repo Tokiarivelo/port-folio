@@ -4,7 +4,7 @@
  * `mirror` > 0 : reflet planaire (l'île, la graine, plus tard l'arbre) ; 0 : le ciel précalculé seulement.
  * Près de la rive, l'eau laisse voir le fond (`shallows.ts`) : pierres et racines immergées, là où on regarde de haut.
  */
-import { CircleGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, type CubeTexture, type WebGLRenderer } from 'three';
+import { CircleGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, type CubeTexture, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { HORIZON_GLSL, CALM, MOOD, MOON_COLOR, MOON_DIR, NOISE_GLSL } from '../air';
 import type { TierSettings } from '../quality';
@@ -76,6 +76,8 @@ ${planar ? '' : `
 
 export interface WaterView extends View {
   resize(width: number, height: number): void;
+  /** Où se dessine le reflet : les shaders qui s'y voient se compilent aussi pour cette sortie. */
+  readonly mirror: WebGLRenderTarget | null;
 }
 
 export function createWater(sky: CubeTexture, glowAt: Vector3, tier: TierSettings, renderer: WebGLRenderer, level: number, moon: number): WaterView {
@@ -115,6 +117,7 @@ export function createWater(sky: CubeTexture, glowAt: Vector3, tier: TierSetting
   const size = new Vector2();
   return {
     object: mesh,
+    mirror: mesh instanceof Reflector ? mesh.getRenderTarget() : null,
     update: (now) => { time.value = RIPPLE.value = now; },
     resize: () => {
       if (!(mesh instanceof Reflector)) return;

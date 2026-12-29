@@ -37,10 +37,17 @@ export interface TierSettings {
 }
 
 export const TIER_SETTINGS: Readonly<Record<Tier, TierSettings>> = {
-  high: { pixelRatio: 1.75, mirror: 0.5, bloom: true, skySize: 1024, waveOctaves: 6, grass: 18000, fireflies: 260, mist: 7, treeDetail: true, leafCards: 16, leafCoverage: true, shadow: 2048, ruins: true, caustics: true, rays: 14, ferns: 46, wildflowers: 130, reeds: 16 },
+  high: { pixelRatio: 1.75, mirror: 0.5, bloom: true, skySize: 1024, waveOctaves: 6, grass: 17000, fireflies: 260, mist: 7, treeDetail: true, leafCards: 16, leafCoverage: true, shadow: 2048, ruins: true, caustics: true, rays: 14, ferns: 46, wildflowers: 130, reeds: 16 },
   balanced: { pixelRatio: 1.25, mirror: 0.33, bloom: false, skySize: 768, waveOctaves: 5, grass: 13000, fireflies: 160, mist: 4, treeDetail: true, leafCards: 13, leafCoverage: true, shadow: 1024, ruins: true, caustics: true, rays: 9, ferns: 34, wildflowers: 90, reeds: 12 },
   performance: { pixelRatio: 1, mirror: 0, bloom: false, skySize: 512, waveOctaves: 3, grass: 7000, fireflies: 80, mist: 0, treeDetail: false, leafCards: 10, leafCoverage: true, shadow: 0, ruins: true, caustics: false, rays: 0, ferns: 20, wildflowers: 50, reeds: 0 },
 };
+
+/** Le décor ne dessine jamais plus de pixels qu'un écran Full HD : au-delà, le remplissage et la mémoire coûtent plus que la finesse ne se voit. Le texte, lui, reste net. */
+const MAX_PIXELS = 1920 * 1080;
+
+/** Pixels dessinés par pixel de page : ce que l'écran sait montrer, ce que le palier permet, sans dépasser `MAX_PIXELS`. */
+export const pixelRatioFor = ({ tier, scale }: Load, width: number, height: number, screen: number): number =>
+  Math.min(screen, TIER_SETTINGS[tier].pixelRatio, Math.sqrt(MAX_PIXELS / (width * height))) * scale;
 
 export const parseTier = (value: string | null | undefined): Tier | null => TIERS.find((tier) => tier === value) ?? null;
 
@@ -72,9 +79,13 @@ const SLOW_MS = 1000 / 45;
 export class FrameGovernor {
   private samples: number[] = [];
 
+  reset(): void {
+    this.samples = [];
+  }
+
   frame(deltaMs: number): Verdict {
     if (!(deltaMs > 0) || deltaMs > GAP_MS) {
-      this.samples = [];
+      this.reset();
       return 'measuring';
     }
     this.samples.push(deltaMs);
