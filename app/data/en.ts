@@ -172,6 +172,7 @@ function translate(flower: Flower): Flower {
 export const english: Words = {
   lang: 'en',
   flowers: flowers.map(translate),
+  kinds: { projet: 'Project', experience: 'Experience', competence: 'Skill', creation: 'Side project', parcours: 'Education' },
   labels: { projet: 'Projects', experience: 'Experience', competence: 'Skills', creation: 'Side projects', parcours: 'Education' },
   person: {
     ...person,

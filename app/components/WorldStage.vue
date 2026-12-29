@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Pause, Play, SkipForward } from '@lucide/vue';
-import { flowers } from '~/data/portfolio';
+import { flowers, journey } from '~/data/portfolio';
 import { parseLook, parseTier, type LookId } from '~/engine/choices';
-import type { World } from '~/engine/host';
+import type { Cue, World } from '~/engine/host';
 import { openWorld } from '~/engine/remote';
 import type { Phase } from '~/engine/timeline';
 
@@ -34,8 +34,13 @@ const { hasChosen } = useVisitor();
 const { on: sounding, volume, restoreSound, toggleSound, setVolume, story, chime } = useSound();
 /** Jusqu'au premier choix, une fleur respire plus fort et une ligne dit quoi faire. */
 const inviting = ref(false);
-const telling = computed(() => phase.value === 'growing' || phase.value === 'paused' || phase.value === 'skipping');
 const flowerId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null));
+/** Où en est le film d'ouverture : la page lui laisse l'écran, puis reprend sa place. */
+const cue = ref<Cue>({ stop: -1, shown: false, side: 1 });
+/** Le visiteur fait défiler la page pendant le film : il veut la lire, elle revient. */
+const reading = ref(false);
+const filming = computed(() => cue.value.stop >= 0 && !reading.value && !flowerId.value);
+const telling = computed(() => phase.value === 'growing' || phase.value === 'paused' || phase.value === 'skipping');
 /** Les pages de lecture gardent toute leur surface ; ailleurs, la partie libre se prend en main. */
 const explorable = computed(() => state.value === 'on' && (home.value || flowerId.value !== null));
 let world: World | null = null;
@@ -65,12 +70,13 @@ async function open(): Promise<void> {
       story: number('recit') ?? (first ? 'play' : undefined),
       look: restoreLook(parseLook),
       focus: flowerId.value,
-      flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured })),
+      flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined })),
       cloudsUrl: '/nuages.webp',
       treesUrl: '/models/',
       barkUrl: '/textures/ecorce.webp',
       onProgress: (share) => { progress.value = ENGINE_SHARE + (1 - ENGINE_SHARE) * share; },
       onTier: (tier) => { shown.value = tier; },
+      onCue: (next) => { cue.value = next; },
       onPhase: (next) => {
         phase.value = next;
         // Dès qu'on passe ou que l'arbre est grand, l'image de fond redevient la sienne.
@@ -194,6 +200,8 @@ function follow(event: Event): void {
 const openCategory = (): string | null => document.querySelector<HTMLElement>('details[open][data-category]')?.dataset.category ?? null;
 const unfold = (): void => world?.light(null, openCategory());
 
+const scrolled = (): void => { reading.value = scrollY > 40; };
+
 function press(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
   if (document.querySelector(':popover-open')) return; // le volet se ferme de lui-même
@@ -208,6 +216,8 @@ function press(event: KeyboardEvent): void {
   if (turn) world?.orbit(turn, 0);
   else if (event.key === '+' || event.key === '-') world?.orbit(0, 0, event.key === '+' ? 0.88 : 1.14);
 }
+
+watch(filming, (on) => document.documentElement.classList.toggle('film', on));
 
 watch(flowerId, (id) => {
   if (id) {
@@ -225,6 +235,7 @@ onMounted(() => {
   still.value = matchMedia('(prefers-reduced-motion: reduce)').matches;
   addEventListener('pointermove', gaze, { passive: true });
   addEventListener('keydown', press);
+  addEventListener('scroll', scrolled, { passive: true });
   document.addEventListener('pointerover', follow, { passive: true });
   document.addEventListener('focusin', follow);
   document.addEventListener('toggle', unfold, true); // `toggle` ne remonte pas
@@ -237,8 +248,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   gone = true;
+  document.documentElement.classList.remove('film');
   removeEventListener('pointermove', gaze);
   removeEventListener('keydown', press);
+  removeEventListener('scroll', scrolled);
   document.removeEventListener('pointerover', follow);
   document.removeEventListener('focusin', follow);
   document.removeEventListener('toggle', unfold, true);
@@ -277,6 +290,7 @@ onBeforeUnmount(() => {
     <!-- Sans cette ligne, une image fixe et pas de réglages passent pour une panne. Ailleurs qu'à l'accueil, elle gênerait la lecture. -->
     <p v-else-if="state === 'off' && home" class="notice">{{ words.ui.unavailable }}</p>
   </div>
+  <LazyFilmCaption v-if="state === 'on' && filming" :cue="cue" :paused="phase === 'paused'" :words="words" />
   <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" @busy="busy = $event" />
   <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" :label="words.ui.loadingLabel" :text="words.ui.loading" />
   <p v-if="inviting && phase === 'exploring' && home" class="hint">{{ words.ui.hint }}</p>
@@ -383,6 +397,15 @@ canvas {
   inset: 0;
   background: linear-gradient(90deg, rgb(7 17 31 / 0.9), rgb(7 17 31 / 0.86) calc(var(--edge) + min(23rem, 48vw)), rgb(7 17 31 / 0.5) calc(var(--edge) + min(31rem, 60vw)), transparent calc(var(--edge) + min(42rem, 74vw)));
   pointer-events: none;
+}
+
+/* Le film prend l'écran : le voile du texte s'efface avec lui. */
+.stage::after {
+  transition: opacity 0.7s var(--ease-out);
+}
+
+:global(html.film .stage::after) {
+  opacity: 0;
 }
 
 .controls {

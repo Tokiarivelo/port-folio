@@ -9,6 +9,8 @@ export interface Words {
   readonly ui: Ui;
   readonly person: Person;
   readonly labels: Readonly<Record<Category, string>>;
+  /** Le nom d'une seule fleur de cette catégorie, pour la légende du film d'ouverture. */
+  readonly kinds: Readonly<Record<Category, string>>;
   readonly flowers: readonly Flower[];
 }
 
@@ -107,5 +109,5 @@ export const ui: Ui = {
   help: [['Tourner', 'glisser, ou flèches ← →'], ['Approcher', 'molette, deux doigts, ou + et −'], ['Revenir', 'Échap']],
 };
 
-const labels = Object.fromEntries(Object.entries(categories).map(([id, { label }]) => [id, label])) as Record<Category, string>;
-export const french: Words = { lang: 'fr', ui, person, labels, flowers };
+const named = (key: 'label' | 'one') => Object.fromEntries(Object.entries(categories).map(([id, category]) => [id, category[key]])) as Record<Category, string>;
+export const french: Words = { lang: 'fr', ui, person, labels: named('label'), kinds: named('one'), flowers };

@@ -4,11 +4,11 @@
  * Chaque fait vient du CV (octobre 2026) ou du README du dépôt public. Une année seule est celle de la création du dépôt. Règles : .claude/rules/contenu.md.
  */
 export const categories = {
-  projet: { label: 'Projets', color: '#78dbfe' },
-  experience: { label: 'Expériences', color: '#ebc321' },
-  competence: { label: 'Compétences', color: '#9991fd' },
-  creation: { label: 'Créations', color: '#f97294' },
-  parcours: { label: 'Parcours', color: '#d3fec0' },
+  projet: { label: 'Projets', one: 'Projet', color: '#78dbfe' },
+  experience: { label: 'Expériences', one: 'Expérience', color: '#ebc321' },
+  competence: { label: 'Compétences', one: 'Compétence', color: '#9991fd' },
+  creation: { label: 'Créations', one: 'Création', color: '#f97294' },
+  parcours: { label: 'Parcours', one: 'Parcours', color: '#d3fec0' },
 } as const;
 
 export type Category = keyof typeof categories;
@@ -379,3 +379,6 @@ export const flowers: readonly Flower[] = [
     tech: [],
   },
 ];
+
+/** Les branches que suit le film d'ouverture, de la plus ancienne à la plus récente. Leur nombre est celui de `STOPS` (engine/timeline.ts). */
+export const journey: readonly string[] = ['licence-physique', 'master-physique', 'madamonitor', 'hairun-fullstack', 'digidom', 'hairun-lead', 'mitsinjo-grid', 'melodiscape'];

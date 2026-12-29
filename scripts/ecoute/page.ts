@@ -1,11 +1,11 @@
 // La page d'écoute : le même code que le site, avec des réglages en plus pour doser l'ambiance à l'oreille.
 import { categories, type Category } from '../../app/data/portfolio';
-import { STORY_END } from '../../app/engine/timeline';
+import { bloomAt, FILM_AT, FINALE_AT, STORY_END } from '../../app/engine/timeline';
 import { createSound, type Part, type Sound } from '../../app/sound/synth';
 
 const STAGES: readonly (readonly [number, string])[] = [
   [0, 'La noix tombe'], [2, 'Elle touche la terre'], [2.5, 'Elle se fend'], [4, 'La plantule sort'], [6, 'Les premières feuilles'], [9, 'Le jeune arbre'],
-  [12, 'Le tronc grandit'], [15, 'Les branches et le feuillage'], [17.6, 'Les fleurs s’ouvrent'], [STORY_END, 'L’arbre est grand'],
+  [FILM_AT, 'La première branche file'], [bloomAt(0), 'Sa fleur s’ouvre'], [FILM_AT + 7, 'Une branche après l’autre'], [FINALE_AT, 'Les autres fleurs s’ouvrent'], [STORY_END, 'L’arbre est grand'],
 ];
 const DEFAULTS = { volume: 60, water: 100, wind: 100, insects: 100 };
 const PARTS: readonly Part[] = ['water', 'wind', 'insects'];
@@ -57,7 +57,7 @@ function showTime(): void {
   at('etape').textContent = STAGES.findLast(([from]) => time >= from)![1];
   at('temps').textContent = `${time.toFixed(1).replace('.', ',')} s sur ${STORY_END}`;
   at('jouer').textContent = playing ? 'Pause' : time > 0 && time < STORY_END ? 'Reprendre' : 'Faire pousser l’arbre';
-  document.body.style.setProperty('--pousse', String(Math.max(0, Math.min(1, (time - 7) / 10))));
+  document.body.style.setProperty('--pousse', String(Math.max(0, Math.min(1, (time - FINALE_AT) / 4))));
 }
 
 function tick(now: number): void {

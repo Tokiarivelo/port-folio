@@ -14,7 +14,7 @@ import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
 import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { TierSettings } from '../quality';
 import type { Look } from '../looks';
-import { createBones } from './bones';
+import { type Bones, createBones } from './bones';
 import { createCharms } from './charms';
 import { createEmbers } from './embers';
 import { createFoliage } from './foliage';
@@ -183,12 +183,18 @@ ${fine ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 
 }
 
 export interface TreeView extends View {
-  /** 0 : rien n'a poussé ; 1 : l'arbre adulte. */
-  grow(value: number): void;
+  /** 0 : rien n'a poussé ; 1 : l'arbre adulte. Le reste : voir `Bones.pose`. */
+  grow(value: number, leafage?: number, out?: readonly number[]): void;
+  /** Les ancrages au bout des branches que suit le récit. */
+  follow(sockets: readonly number[]): void;
   /** La ligne du tronc à cet âge : la tige de la plantule la suit, elles ne font qu'une. */
   spine(): Float32Array | null;
   /** Où est un ancrage de fleur à cet âge. */
   socket(index: number, out: Vector3): void;
+  /** Les branches du récit : voir `Bones`. */
+  readonly reach: Bones['reach'];
+  readonly road: Bones['road'];
+  readonly timber: Bones['timber'];
   /** Écarte le feuillage entre l'œil et une fleur ; `amount` de 0 à 1. */
   clear(eye: Vector3, spot: Vector3, amount: number): void;
 }
@@ -229,13 +235,17 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   return {
     object,
     update: (time) => { life.uTime.value = time; },
-    grow: (value) => {
+    grow: (value, leafage, out) => {
       life.uGrowth.value = value;
       object.visible = value > 0;
-      bones.pose(value);
+      bones.pose(value, leafage, out);
     },
+    follow: bones.follow,
     spine: bones.spine,
     socket: bones.socket,
+    reach: bones.reach,
+    road: bones.road,
+    timber: bones.timber,
     clear: (eye, spot, amount) => {
       sight.uEye.value.copy(eye);
       sight.uSpot.value.set(spot.x, spot.y, spot.z, amount);

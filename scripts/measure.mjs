@@ -58,7 +58,7 @@ async function croissance() {
         worst.calls = Math.max(worst.calls, calls);
       };
       // Large d'abord, puis serré autour du pire instant : une image coûte cher sans carte graphique.
-      for (const second of [1, 5, 8, 11, 13, 15, 16.5, 17.5, 20]) look(second);
+      for (const second of [1, 5, 8, 11, 15, 22, 30, 37, 44, 52, 59, 64, 67, 70, 71.5, 73, 75.4]) look(second);
       const near = worst.at;
       for (const second of [near - 0.6, near + 0.5]) look(second);
       return worst;

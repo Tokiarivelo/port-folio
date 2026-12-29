@@ -14,6 +14,8 @@ import type { View } from './view';
 export interface SproutView extends View {
   /** Pose la plantule pour cet instant du récit. `spine` : la ligne du tronc (x, y, z par point), dès que le bois existe. */
   tell(frame: StoryFrame, spine: Float32Array | null): void;
+  /** Un point de la tige à cet instant, `down` mètres sous le bourgeon. */
+  stem(down: number, out: Vector3): void;
 }
 
 /** La noix brûle à un mètre : sans frein, la plantule serait jaune et brûlée au lieu d'être verte. */
@@ -222,6 +224,18 @@ export function createSprout(): SproutView {
       }
       leaves.instanceMatrix.needsUpdate = true;
       state.needsUpdate = true;
+    },
+    stem: (down, out) => {
+      let left = down;
+      let j = RINGS - 1;
+      out.fromArray(line, j * 3);
+      while (j > 0 && left > 0) {
+        at.fromArray(line, (j - 1) * 3);
+        const step = out.distanceTo(at);
+        out.lerp(at, Math.min(1, left / Math.max(step, 1e-5)));
+        left -= step;
+        j -= 1;
+      }
     },
     dispose: () => {
       for (const mesh of [stem, leaves]) {

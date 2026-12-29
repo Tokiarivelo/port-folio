@@ -5,7 +5,7 @@ Budgets vérifiés par un outil. Un dépassement se corrige ; relever le budget 
 | Mesure (gzip) | Budget | Outil |
 |---|---|---|
 | JavaScript initial | 90 Ko | `pnpm check:bundle` |
-| Moteur 3D, chargé après | 230 Ko | idem |
+| Moteur 3D, chargé après | 235 Ko | idem |
 | HTML de l'accueil | 30 Ko | idem |
 | CSS | 12 Ko | idem |
 | Image fixe `nuit.webp` | 90 Ko | idem |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { categories } from '../../app/data/portfolio';
-import { STORY_END } from '../../app/engine/timeline';
+import { categories, flowers, journey } from '../../app/data/portfolio';
+import { bloomAt, FINALE_AT, STOP_SECONDS, stopAt, STORY_END } from '../../app/engine/timeline';
 import { creaks, cricket, drops, LOW_RATE, rustling } from '../../app/sound/loops';
 import { bedAt, CUES, cuesBetween, NOTES } from '../../app/sound/score';
 
@@ -28,9 +28,16 @@ describe('récit', () => {
     }
   });
 
-  it('le bois travaille quand l’arbre grandit, de plus en plus grave', () => {
-    expect(bedAt(13).wood).toBeGreaterThan(3 * bedAt(8).wood);
-    expect(bedAt(16).pitch).toBeLessThan(bedAt(10).pitch);
+  it('le bois travaille quand une branche file, et se fait oublier pendant qu’on lit ; l’arbre craque de plus en plus grave', () => {
+    for (let stop = 0; stop < journey.length; stop += 1) expect(bedAt(stopAt(stop) + 1.5).wood, `${stop}`).toBeGreaterThan(3 * bedAt(stopAt(stop) + 5).wood);
+    expect(bedAt(FINALE_AT).pitch).toBeLessThan(bedAt(10).pitch);
+  });
+
+  it('chaque fleur suivie tinte pendant qu’elle s’ouvre, à la note de sa catégorie', () => {
+    journey.forEach((id, stop) => {
+      const heard = CUES.filter(({ at, kind }) => kind === 'flower' && at >= bloomAt(stop) && at < stopAt(stop) + STOP_SECONDS);
+      expect(heard, id).toMatchObject([{ category: flowers.find((flower) => flower.id === id)!.category }]);
+    });
   });
 
   it('chaque bruit bref se joue une fois, quelle que soit la cadence', () => {

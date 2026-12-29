@@ -201,6 +201,83 @@ const LEAFING = [0.015, 0.16] as const;
 const REACH = [[0, 0.30], [0.05, 0.42], [0.2, 0.92], [0.8, 1 + FRONT_SOFT]] as const;
 const front = (age: number): number => curve(REACH, age);
 
+/** Les branches que suit le récit : elles poussent à leur heure, pas à celle de l'arbre. */
+export interface Shoots {
+  /** Branche de chaque nœud, -1 pour les autres. */
+  readonly limb: Int8Array;
+  /** Mètres (adultes) du départ de la route jusqu'au nœud ; négatif avant ce départ. */
+  readonly along: Float32Array;
+  /** 1 : le nœud n'existe pas avant son heure. 0 : la branche passe par lui, mais d'autres aussi ; il peut être sorti plus tôt. */
+  readonly own: Uint8Array;
+  /** La route de chaque branche suivie : ses nœuds, du départ au bout. La première part du sol, le long du tronc. */
+  readonly roads: readonly (readonly number[])[];
+  /** Longueur adulte de chaque route, en mètres. */
+  readonly long: readonly number[];
+  /** Mètres de bois nu avant chaque départ : il finit en pointe en attendant sa branche. À partir d'une fourche, il porte autre chose. */
+  readonly bare: readonly number[];
+  /** Part de la première route faite du tronc : son bourgeon est là quand le bois naît. */
+  readonly bud: number;
+}
+
+/** Longueur d'une branche suivie, en mètres : ce qu'on voit sortir du bourgeon. */
+const OWN = 7;
+/** Mètres de bois en train de s'ouvrir à la fois. */
+const UNFOLD = 1.5;
+/** Mètres sur lesquels une jeune pousse s'affine jusqu'à sa pointe, et ce qu'il reste d'épaisseur au bout. */
+const TAPER = 3.6;
+const POINT = 0.14;
+
+/** `ends` : le nœud au bout de chaque branche suivie, dans l'ordre du récit. */
+export function shootsOf({ count, parent, rest, leader }: Skeleton, ends: readonly number[]): Shoots {
+  const limb = new Int8Array(count).fill(-1);
+  const along = new Float32Array(count);
+  const own = new Uint8Array(count);
+  const trunk = new Set(leader);
+  const step = (i: number): number => { const p = parent[i]!; return p < 0 ? 0 : far(rest[i * 3]! - rest[p * 3]!, rest[i * 3 + 1]! - rest[p * 3 + 1]!, rest[i * 3 + 2]! - rest[p * 3 + 2]!); };
+  const climb = (end: number, visit: (node: number, left: number) => void): void => {
+    let left = 0;
+    for (let i = end; i >= 0 && !trunk.has(i); i = parent[i]!) {
+      visit(i, left);
+      left += step(i);
+    }
+  };
+  const long: number[] = [];
+  const roads = ends.map((end, k) => {
+    const road = [end];
+    let length = 0;
+    for (let i = end; parent[i]! >= 0 && (k === 0 || (length < OWN && !trunk.has(i))); i = parent[i]!) {
+      road.unshift(parent[i]!);
+      length += step(i);
+    }
+    long.push(Math.max(length, 0.1));
+    return road;
+  });
+  const [first = []] = roads;
+  const bud = first.reduce((sum, i) => sum + (trunk.has(i) ? step(i) : 0), 0) / (long[0] ?? 1);
+  ends.forEach((end, k) => climb(end, (i, left) => {
+    if (limb[i]! >= 0) return;
+    limb[i] = k;
+    along[i] = long[k]! - left;
+    own[i] = Number(k === 0 || left < OWN); // partagé, il revient à la première qui passe : les suivantes partiront de lui
+  }));
+  // Ce que la branche porte sort avec elle.
+  for (let i = 0; i < count; i += 1) {
+    const p = parent[i]!;
+    if (limb[i]! >= 0 || p < 0 || !own[p]) continue;
+    limb[i] = limb[p]!;
+    along[i] = Math.min(long[limb[p]!]!, along[p]! + step(i));
+    own[i] = 1;
+  }
+  const children = new Uint8Array(count);
+  for (let i = 0; i < count; i += 1) if (parent[i]! >= 0) children[parent[i]!]! += 1;
+  const bare = roads.map(([start = 0]) => {
+    let length = 0;
+    for (let i = start; children[i] === 1 && parent[i]! >= 0 && length < TAPER; i = parent[i]!) length += step(i);
+    return Math.min(TAPER, length);
+  });
+  return { limb, along, own, roads, long, bare, bud };
+}
+
 /** Un arbre à un âge donné, rangé comme la texture que lit le shader : quatre nombres par nœud dans chaque tableau. */
 export interface Pose {
   readonly data: Float32Array;
@@ -265,19 +342,16 @@ export function carriers({ count, rest, grow, root }: Skeleton): (x: number, y: 
 
 /**
  * Place chaque nœud pour cet âge (0 : la plantule vient de se lignifier ; 1 : l'arbre adulte, exactement celui du modèle).
+ * `shoots`, `out` : les branches suivies, et l'avancée de chacune (`headAt`).
  * Une jeune tige file droit vers la lumière ; ses branches s'ouvrent et retombent en prenant du poids.
  */
-export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: Skeleton, age: number, pose: Pose): void {
+export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: Skeleton, age: number, pose: Pose, shoots?: Shoots, out?: readonly number[]): void {
   const u = clamp01(age);
-  const size = sizeAt(u);
+  const { size, stretch, rising } = seasonAt(u, trunk);
   const reached = front(u);
-  const rising = 0.93 * (1 - smooth(u / 0.92)) ** 0.8;
   const spread = size ** 1.4;
   const buried = 0.14 * (1 - u) ** 4; // de jeunes racines sont sous terre ; elles affleurent avec l'âge
   const born = smooth(u / BIRTH);
-  // Le tronc ne repart pas de rien : il a la longueur de la tige, puis gagne le reste.
-  const whip = Math.min(1, WHIP / trunk);
-  const stretch = u >= 1 ? 1 : whip + (1 - whip) * ((size - SIZE[0][1]) / (1 - SIZE[0][1])) ** 0.55;
   const waiting = 1 - smooth(u / 0.7);
   const soft = 0.12 + (FRONT_SOFT - 0.12) * smooth(u / 0.3);
   const { at, rest: held } = pose;
@@ -285,8 +359,17 @@ export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: S
     const g = grow[i]!;
     const p = parent[i]!;
     const bough = smooth((g - FORK[0]) / (FORK[1] - FORK[0])); // 0 sur le tronc, 1 sur une branche
-    const open = u >= 1 ? 1 : smooth((reached - g - late[i]! * waiting * bough) / soft);
-    at[i * 4 + 3] = u >= 1 ? 1 : size ** 1.6 * (0.10 + 0.94 * open) * born;
+    let open = u >= 1 ? 1 : smooth((reached - g - late[i]! * waiting * bough) / soft);
+    let bud = 0.10;
+    let slim = 1;
+    if (shoots && out && u < 1 && shoots.limb[i]! >= 0) {
+      const head = out[shoots.limb[i]!]!;
+      const drawn = drawnAt(head, shoots.along[i]!, shoots.long[shoots.limb[i]!]!);
+      slim = slimAt(head, shoots.along[i]!, shoots.long[shoots.limb[i]!]!, shoots.own[i] ? TAPER : shoots.bare[shoots.limb[i]!]!);
+      open = shoots.own[i] ? drawn : Math.max(open, drawn);
+      if (shoots.own[i]) bud = 0.10 * drawn; // ni bois ni feuille avant son heure
+    }
+    at[i * 4 + 3] = u >= 1 ? 1 : size ** 1.6 * (bud + 0.94 * open) * born * slim;
     if (root[i] === 1 || p < 0) {
       // Les racines gardent leur dessin et s'étendent autour du pied : elles restent posées au sol.
       held[i * 4 + 3] = spread;
@@ -295,26 +378,76 @@ export function poseAt({ count, parent, rest, grow, root, foot, trunk, late }: S
       at[i * 4 + 2] = rest[i * 3 + 2]! * spread;
       continue;
     }
-    // Le tronc gagne d'abord en hauteur, la couronne s'étale ensuite.
-    const long = u >= 1 ? 1 : (stretch + (size ** (0.62 + 0.30 * g) - stretch) * bough) * open;
+    const long = u >= 1 ? 1 : longAt(size, stretch, g, bough) * open;
     held[i * 4 + 3] = long;
-    let x = rest[i * 3]! - rest[p * 3]!;
-    let y = rest[i * 3 + 1]! - rest[p * 3 + 1]!;
-    let z = rest[i * 3 + 2]! - rest[p * 3 + 2]!;
-    if (rising > 0) {
-      const length = far(x, y, z);
-      const lean = rising * (1 - 0.55 * bough); // la tige file droit, une branche s'écarte dès sa sortie
-      x *= 1 - lean;
-      y = y * (1 - lean) + length * lean;
-      z *= 1 - lean;
-      const scale = length / Math.max(1e-6, far(x, y, z));
-      x *= scale;
-      y *= scale;
-      z *= scale;
+    lead(rest, i, p, rising, bough);
+    at[i * 4] = at[p * 4]! + way[0]! * long;
+    at[i * 4 + 1] = at[p * 4 + 1]! + way[1]! * long;
+    at[i * 4 + 2] = at[p * 4 + 2]! + way[2]! * long;
+  }
+}
+
+/** Ce que l'âge change pour tous les nœuds : la taille de l'arbre, l'allongement du tronc, et l'envie de monter. */
+const season = { size: 1, stretch: 1, rising: 0 };
+function seasonAt(u: number, trunk: number): Readonly<typeof season> {
+  season.size = sizeAt(u);
+  season.rising = 0.93 * (1 - smooth(u / 0.92)) ** 0.8;
+  // Le tronc ne repart pas de rien : il a la longueur de la tige, puis gagne le reste.
+  const whip = Math.min(1, WHIP / trunk);
+  season.stretch = u >= 1 ? 1 : whip + (1 - whip) * ((season.size - SIZE[0][1]) / (1 - SIZE[0][1])) ** 0.55;
+  return season;
+}
+
+/** Allongement d'un segment ouvert : le tronc gagne d'abord en hauteur, la couronne s'étale ensuite. */
+const longAt = (size: number, stretch: number, g: number, bough: number): number => stretch + (size ** (0.62 + 0.30 * g) - stretch) * bough;
+
+/** Le pas adulte d'un parent à son enfant, redressé vers la lumière tant que l'arbre est jeune. */
+const way = new Float64Array(3);
+function lead(rest: Float32Array, i: number, p: number, rising: number, bough: number): void {
+  let x = rest[i * 3]! - rest[p * 3]!;
+  let y = rest[i * 3 + 1]! - rest[p * 3 + 1]!;
+  let z = rest[i * 3 + 2]! - rest[p * 3 + 2]!;
+  if (rising > 0) {
+    const length = far(x, y, z);
+    const lean = rising * (1 - 0.55 * bough); // la tige file droit, une branche s'écarte dès sa sortie
+    x *= 1 - lean;
+    y = y * (1 - lean) + length * lean;
+    z *= 1 - lean;
+    const scale = length / Math.max(1e-6, far(x, y, z));
+    x *= scale;
+    y *= scale;
+    z *= scale;
+  }
+  way[0] = x;
+  way[1] = y;
+  way[2] = z;
+}
+
+/** Ouverture d'un nœud placé à `along` mètres sur une route de `long` mètres, quand le bout en est à `head`. Avant le départ : ce qui porte la branche. */
+const drawnAt = (head: number, along: number, long: number): number => (along < 0 ? smooth(head + 1) : smooth((clamp01(head) * (long + UNFOLD) - along) / UNFOLD));
+
+/** Épaisseur d'un nœud d'une branche qui sort : elle finit en pointe, même avant de partir, puis forcit quand la fleur est là (`head` de 1 à 2). */
+const slimAt = (head: number, along: number, long: number, taper: number): number => (taper < 0.2 ? 1 : POINT + (1 - POINT) * smooth((clamp01(head) * (long + UNFOLD) + clamp01(head - 1) * TAPER - along) / taper));
+
+/**
+ * Le tracé d'une branche suivie à cet âge, comme si elle était déjà sortie : la lumière et la caméra savent ainsi où elle va.
+ * `out` reçoit x, y, z et l'allongement de chaque nœud de `road`.
+ */
+export function roadAt({ parent, rest, grow, trunk }: Skeleton, { limb }: Shoots, road: readonly number[], age: number, pose: Pose, out: Float32Array): void {
+  const { size, stretch, rising } = seasonAt(clamp01(age), trunk);
+  for (let n = 0; n < road.length; n += 1) {
+    const i = road[n]!;
+    if (n === 0 || limb[i]! < 0) { // le départ et le tronc : là où ils sont vraiment
+      for (let k = 0; k < 3; k += 1) out[n * 4 + k] = pose.at[i * 4 + k]!;
+      out[n * 4 + 3] = pose.rest[i * 4 + 3]!;
+      continue;
     }
-    at[i * 4] = at[p * 4]! + x * long;
-    at[i * 4 + 1] = at[p * 4 + 1]! + y * long;
-    at[i * 4 + 2] = at[p * 4 + 2]! + z * long;
+    const g = grow[i]!;
+    const bough = smooth((g - FORK[0]) / (FORK[1] - FORK[0]));
+    const long = longAt(size, stretch, g, bough);
+    lead(rest, i, parent[i]!, rising, bough);
+    for (let k = 0; k < 3; k += 1) out[n * 4 + k] = out[n * 4 - 4 + k]! + way[k]! * long;
+    out[n * 4 + 3] = long;
   }
 }
 
