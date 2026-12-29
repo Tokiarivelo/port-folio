@@ -51,3 +51,7 @@ paths:
 - Comparer deux versions sur un téléphone : à tour de rôle, même arbre forcé (`?version=5`). Il chauffe, et la seconde mesure perd toujours.
 - `NOISE_GLSL` calcule, `READ_NOISE_GLSL` lit une texture : le second pour toute matière qui couvre l'écran. Leurs motifs diffèrent.
 - Un bruit lu selon l'angle (`atan`) a une couture derrière l'arbre : passer par `wtAround` (`air.ts`). Tout réglage du ciel ou de la lumière se regarde aussi de dos (`pnpm look derriere`).
+- Adoucir une coupure d'ombre en changeant `dotNL` seul brûle l'image : quand la lumière et la vue rasent ensemble, le reflet divise par zéro et le bloom s'emballe. Pencher la normale vers la lumière (`SOFT_LIGHT_GLSL`).
+- Pour régler un shader sans reconstruire le site (75 s) : esbuild de `world.worker.ts` seul, substitué au fichier `world.worker*.js` par `route.fulfill` de Playwright.
+- Un écart moyen sur l'image entière cache un défaut local : 0,2 sur 255, et pourtant le pied de l'arbre avait changé de matière. Agrandir la zone touchée, avant et après.
+- Une valeur reçue du sommet sort de ses bornes au bord d'un triangle vu par la tranche (lissage de l'image HDR, `high`) : la borner avant `exp`, `pow` ou une division. Le rendu logiciel ne le montre pas : regarder `high` sur une vraie carte.

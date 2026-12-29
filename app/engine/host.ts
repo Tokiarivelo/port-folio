@@ -28,7 +28,7 @@ import { createRays, raysThrough, type RaysView } from './views/rays';
 import { createRuins } from './views/ruins';
 import { createUndergrowth, type UndergrowthView } from './views/undergrowth';
 import { createSeed, SEED_AT } from './views/seed';
-import { createLand } from './views/land';
+import { createLand, type LandView } from './views/land';
 import { prepareBones } from './views/bones';
 import { createSprigs, type SprigsView } from './views/sprig';
 import { createSprout, type SproutView } from './views/sprout';
@@ -254,7 +254,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let flowers: FlowersView | null = null;
   let sprigs: SprigsView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
-  let grown: { tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; trail: TrailView; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView | null; mist: MistView | null } | null = null;
+  let grown: { land: LandView; tree: TreeView | null; seed: ReturnType<typeof createSeed>; sprout: SproutView; grass: ReturnType<typeof createGrass>; glow: ReturnType<typeof createGlow>; trail: TrailView; wonders: ReturnType<typeof createWonders>; undergrowth: UndergrowthView; rays: RaysView | null; mist: MistView | null } | null = null;
   let fireflies: FirefliesView | null = null;
   /** Ce qui attire les lucioles : la dernière fleur survolée ou choisie, et de combien, sans à-coup. */
   const lure = { at: new Vector3(), now: 0, to: 0 };
@@ -459,6 +459,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     frame = sceneAt(storyTime);
     if (!grown) return;
     const growth = tree ? frame.growth : 0;
+    grown.land.grow(growth);
     const told = storyTime < STORY_END && grown.tree !== null && flowers !== null;
     if (told && !director.ready) atOnce(scout(grown.tree!, flowers!));
     if (told) director.lay(grown.tree!, storyTime);
@@ -790,7 +791,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     const calm = look.calm ?? false;
     const steps: readonly (() => void)[] = [
       () => put(createSky(sky.texture, clouds, WORLD_SEED, calm)),
-      () => put(createLand(calm, lake)),
+      () => { made.land = put(createLand(calm, lake)); },
       () => { water = put(createWater(sky.texture, SEED_AT, settings, renderer, lake, calm ? 0 : 1)); },
       () => { made.grass = put(createGrass(Math.round(settings.grass * (look.grass ?? 1)))); },
       () => { made.undergrowth = put(createUndergrowth(settings, look)); },

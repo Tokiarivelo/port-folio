@@ -1,6 +1,6 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) est sur `claude/confident-dijkstra-kl882t`, posé sur `main`, pas encore fusionné. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**29 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) et le sol sans taches (D61) sont dans `main`. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
@@ -12,14 +12,16 @@
 - **Publication** (`modules/publication.ts`, `vercel.json`) : politique de sécurité dans chaque page, plan du site, licences. L'adresse est dans `app/data/site.ts`.
 - **Le moteur tourne dans un worker** (D40), dans la page là où le navigateur ne sait pas faire (`?fil=page` force ce cas).
 - L'arbre existe en cinq versions (`?version=1..5`), « Lucioles » par défaut.
+- **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
 
 ## Contrôles du 29 décembre
 
 - **Le film, posé sur `main`** : `pnpm check` (tests, poids), `pnpm visit` et `pnpm run access` en entier, `pnpm son`, 140 fleurs sur 140 au clic dans les cinq versions ; `pnpm mesure croissance` : 497 000 triangles et 92 appels au pire ; 195 Mo de mémoire vidéo. Moteur 231 Ko sur 235. **Pas refait** : `pnpm firefox`, `pnpm webkit`, un vrai téléphone, l'oreille.
+- **Le sol et le film ensemble**, sur une vraie carte : `pnpm check`, `pnpm look`, `pnpm visit`, `pnpm firefox`, `pnpm webkit` passés. Une boule blanche en `high`, venue des nouveaux pétales, a été corrigée (`flowers.ts`). JavaScript initial 89,1 Ko sur 90.
 - Les lignes suivantes datent d'avant le film.
 - Types, lint, 159 tests, génération, poids : passés. GitHub refait `pnpm check` à chaque demande de fusion (40 s).
 - `pnpm visit` (dont `son`, 13 points), `pnpm run access`, `pnpm look` (25 vues, regardées), `pnpm firefox`, `pnpm webkit` : passés.
-- JavaScript initial 88,6 Ko sur 90 ; moteur 226,8 sur 230 ; son 3 sur 8. **Il ne reste presque rien** au premier : une icône de plus sur l'accueil coûte environ 0,2 Ko.
+- JavaScript initial 88,6 Ko sur 90 ; moteur 227,1 sur 230 ; son 3 sur 8. **Il ne reste presque rien** au premier : une icône de plus sur l'accueil coûte environ 0,2 Ko.
 - Android (TCL T702W, 36 °C) : son 148 ms après le doigt, 52 images/s avec comme sans, silence à l'écran d'accueil. En `balanced`, le gouverneur était descendu à ×0,75.
 - Non refaits, le rendu n'ayant pas changé : Lighthouse, `pnpm mesure`, l'artefact du décor.
 
@@ -33,16 +35,16 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 - Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
 - Le Chromium de contrôle joue dans une sortie simulée : avec celle de la machine, l'horloge du son reste figée.
 - Dans un script, `await __world.record(0)` avant toute capture. Téléphone par adb : fin de `.claude/skills/verify-scene/SKILL.md`.
-- Artefacts privés : « The World Tree » (`pnpm artefact`), « Écoute du son » (`pnpm son`, `build/ecoute`).
+- Artefacts privés : « The World Tree » (`pnpm artefact`), « The World Tree, sol du récit » (essai du sol seul, sans le film), « Écoute du son » (`pnpm son`, `build/ecoute`).
 - Refaire un arbre : `~/.venvs/bpy/bin/python scripts/blender/build_tree.py lucioles`, puis `node scripts/pack-tree.mjs build/lucioles.glb public/models/lucioles.glb`.
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D60. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D61. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
-1. **Le film** : le regarder et l'écouter sur un vrai téléphone, puis accord et fusion.
+1. **Le film** : fusionné et en ligne ; le regarder et l'écouter sur un vrai téléphone, sol du début compris.
 2. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
 3. **Une machine récente** : la même mesure (phase 11, tâche 1).
 4. **Un appareil neuf** : ouvrir le site public, puis envoyer un lien de fleur dans une messagerie (phase 13).
@@ -54,7 +56,8 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 - Fluidité de Firefox et de WebKit : ils n'ont tourné qu'en rendu logiciel.
 - Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit.
 - Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.
-- Vers 2 s du récit, le sol tout près de la caméra montre des taches très sombres. Le texte les couvre sur téléphone.
+- Le coût du nouveau sol n'est pas mesuré sur téléphone. Ici, aucun écart, mais la carte bute sur la cadence de l'écran.
+- Un serveur de développement ouvert avant une fusion peut répondre 500 : le relancer.
 
 ## Prompt suivant
 ```text
@@ -68,7 +71,7 @@ On ferme les phases 2, 5, 8, 11 et 13 avec de vrais appareils. J'ai : [iPhone, m
 4. Fleurs au doigt : j'en ai raté [aucune | lesquelles].
 5. Lecteur d'écran : ce qui n'était pas clair : [....].
 
-Reporte les mesures dans les phases, corrige ce qui ne va pas, une chose à la fois, avec un chiffre avant et après. Ensuite, si rien ne presse, traite les taches sombres du sol vers 2 s du récit (skill pro-render).
+Reporte les mesures dans les phases, corrige ce qui ne va pas, une chose à la fois, avec un chiffre avant et après. Mesure aussi le début du récit (`?recit=2`) sur le téléphone, ancien et nouveau sol à tour de rôle (D61).
 
 Contrôles : pnpm check, look, visit, run access, firefox et webkit, images regardées, téléphone compris. Fais une branche, commit, push et demande de fusion. Attends mon accord avant de fusionner dans main. Termine par /handoff, avec le prompt suivant.
 ```

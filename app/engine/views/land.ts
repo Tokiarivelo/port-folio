@@ -9,6 +9,7 @@ import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { fbm, noise2 } from '../noise';
 import { stream, uniform } from '../prng';
 import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
+import { smooth } from '../timeline';
 import { NOT_MIRRORED, type View } from './view';
 
 const RINGS = 56;
@@ -47,16 +48,33 @@ type Ground = 'terre' | 'roche' | 'ruine';
 const MOSS: Readonly<Record<Ground, number>> = { terre: 0.40, roche: 0.68, ruine: 0.50 };
 
 /**
- * Terre, pierre, ruine : un seul matériau éclairé, varié à trois tailles pour qu'aucune surface ne soit unie. Mousse, rive mouillée, fond immergé.
- * `haze` : part d'air de nuit devant l'objet, pour ce qui est loin derrière l'arbre.
+ * La terre nue est presque noire et ses deux lumières rasent le sol : un creux tourné de quelques degrés tombait au noir, à bord franc.
+ * Une vraie terre a un relief plus fin que le pixel, dont une part fait toujours face à la lumière : la coupure s'étale sur `SOFT` (sinus de l'angle).
+ * On penche la normale, pas l'éclairement seul : le reflet rasant diviserait par zéro et brûlerait l'image.
+ * Elle s'éteint pendant la pousse : vue de loin, au pied de l'arbre adulte, la terre doit rester une ombre sous les racines.
  */
-export function groundMaterial(kind: Ground, bare = false, haze = 0): MeshStandardMaterial {
+const SOFT = 0.24;
+const softAt = (growth: number): number => (SOFT * (1 - smooth((growth - 0.05) / 0.45))) ** 2;
+const SOFT_LIGHT_GLSL = /* glsl */ `#include <lights_physical_pars_fragment>
+uniform float uSoft;
+void wtSoftDirect(const in IncidentLight light, const in vec3 at, const in vec3 n, const in vec3 eye, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight lit) {
+  float face = dot(n, light.direction);
+  RE_Direct_Physical(light, at, normalize(n + light.direction * 0.5 * (sqrt(face * face + uSoft) - face)), eye, coat, material, lit);
+}
+#undef RE_Direct
+#define RE_Direct wtSoftDirect`;
+
+/**
+ * Terre, pierre, ruine : un seul matériau éclairé, varié à trois tailles pour qu'aucune surface ne soit unie. Mousse, rive mouillée, fond immergé.
+ * `haze` : part d'air de nuit devant l'objet, pour ce qui est loin derrière l'arbre. `soft` : voir `softAt`, pour la terre nue seulement.
+ */
+export function groundMaterial(kind: Ground, bare = false, haze = 0, soft = { value: 0 }): MeshStandardMaterial {
   const moss = MOSS[kind];
   const stone = kind !== 'terre';
   const ruin = kind === 'ruine';
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, SHALLOWS_UNIFORMS, { uNoise: NOISE, uCalm: CALM, uMood: MOOD, uMoon: { value: MOON_DIR } });
+    Object.assign(shader.uniforms, SHALLOWS_UNIFORMS, { uNoise: NOISE, uCalm: CALM, uMood: MOOD, uMoon: { value: MOON_DIR }, uSoft: soft });
     shader.vertexShader = `varying vec3 vAt; varying vec3 vUp; varying float vFoot;${ruin ? ' attribute vec2 stone; varying vec2 vStone;' : ''}\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
 vec4 wtAt = vec4(transformed, 1.0); vec3 wtUp = normal;
 #ifdef USE_INSTANCING
@@ -81,12 +99,15 @@ diffuseColor.rgb = mix(${stone ? 'wtRock' : 'wtSoil'}, wtMoss, wtGreen) * (1.0 -
 roughnessFactor = mix(roughnessFactor - 0.12 * wtFine, ${bare ? '0.92' : '0.62'}, wtWet);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec2 wtTilt = wtSlope(wtP * 1.6).xy * 0.16 + wtSlope(wtP * 5.5 + 7.0).xy * 0.17 * wtNear;
+// Au début du récit, l'œil est à deux mètres de la terre nue.
+${bare ? 'wtTilt += wtSlope(wtP * 17.0 + 3.0).xy * 0.13 * (1.0 - smoothstep(0.007, 0.030, wtPixel));' : ''}
 wtTilt *= 1.0 - 0.8 * wtWet; // la rive mouillée est lissée par l'eau : sans ça, la lune y dessine des stries
 normal = normalize((viewMatrix * vec4(normalize(normalize(vUp) - vec3(wtTilt.x, 0.0, wtTilt.y)), 0.0)).xyz);`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * vUp.y) * ${bare ? '30.0' : '7.0'};`)
       .replace('#include <opaque_fragment>', `outgoingLight *= wtDrown(vAt);
 ${haze ? `outgoingLight = mix(outgoingLight, wtHorizon(normalize(vAt - cameraPosition), 0.05), ${haze.toFixed(2)} * smoothstep(14.0, 44.0, distance(vAt, cameraPosition)) * (0.55 + 0.45 * exp(-max(vAt.y - uLake, 0.0) * 0.45)));` : ''}
 #include <opaque_fragment>`);
+    if (bare) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', SOFT_LIGHT_GLSL);
   };
   material.customProgramCacheKey = () => `wt-sol-${kind}-${bare}-${haze}`;
   return material;
@@ -211,8 +232,13 @@ void main() {
   }));
 }
 
-export function createLand(calm: boolean, lake: number): View {
-  const island = new Mesh(islandGeometry(), groundMaterial('terre', calm));
+export interface LandView extends View {
+  grow(value: number): void;
+}
+
+export function createLand(calm: boolean, lake: number): LandView {
+  const soft = { value: softAt(0) };
+  const island = new Mesh(islandGeometry(), groundMaterial('terre', calm, 0, soft));
   island.receiveShadow = true;
   const stones = rocks();
   stones.receiveShadow = true;
@@ -223,6 +249,7 @@ export function createLand(calm: boolean, lake: number): View {
   range.visible = stones.visible = !calm;
   return {
     object: new Group().add(island, stones, drowned, range),
+    grow: (value) => { soft.value = softAt(value); },
     dispose: () => {
       for (const part of [island, stones, drowned, range] as Mesh<BufferGeometry, Material>[]) {
         part.geometry.dispose();
