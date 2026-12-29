@@ -8,6 +8,7 @@ paths:
 # Contenu du portfolio
 
 - **Rien d'inventé.** Un fait vient du CV (`~/Downloads/LLM/CV_Tokiarivelo_v2.pdf`) ou du README public du projet. Pas de chiffre, client, durée ou technologie supposés. Un doute se pose en question.
+- **Date** : celle du CV ; à défaut, l'année de création du dépôt (choix de l'auteur, 29 décembre 2026). Ni l'une ni l'autre : pas de date (DocAssist AI, IzI-R, CheckzatApp).
 - **Projet privé ou client** : `restricted: true`, donc ni lien, ni capture, ni détail absent du CV. Un test le vérifie. Un dépôt GitLab privé qui n'est pas dans le CV n'est pas cité du tout.
 - **Données personnelles** : ni téléphone, ni adresse postale. L'e-mail est celui du CV.
 - **Captures** : pages publiques seulement. Jamais derrière une connexion, jamais de formulaire rempli, jamais de données d'un utilisateur réel à l'écran. Regarder chaque capture avant de la garder.

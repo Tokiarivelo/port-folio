@@ -148,7 +148,7 @@ export const flowerWords: Readonly<Record<string, FlowerWords>> = {
   ai4local: { summary: 'AI digital marketing designed for Malagasy small businesses and slow connections.', links: ['Source code'] },
   'second-brain': { summary: 'A minimalist chat to question your own documents.', links: ['Source code'] },
   'safe-driving': { summary: 'Transport booking with real-time trip tracking and messaging.', links: ['Source code'] },
-  ticketing: { title: 'Ticketing microservices', summary: 'Ticketing as microservices: orders, payments and notifications.', links: ['Source code'] },
+  ticketing: { title: 'Ticketing microservices', summary: 'Ticketing split into microservices: authentication and web interface.', links: ['Source code'] },
   'master-physique': { title: 'Master’s degree in physics and modelling', summary: 'University of Antananarivo', period: '2015 to 2016' },
   'licence-physique': { title: 'Bachelor’s degree in physics and applications', summary: 'University of Antananarivo', period: '2013 to 2014' },
 };

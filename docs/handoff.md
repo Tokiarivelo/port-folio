@@ -44,13 +44,13 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Suite
 
-1. Réponses aux neuf points de la page privée « Relecture du portfolio » : corriger `portfolio.ts` et `en.ts`, puis `pnpm cv`, `pnpm build && pnpm partage`, `pnpm check`.
-2. Accord, puis fusion de `phase-13-publication`. Ensuite, sur l'adresse publique : en-têtes, `/sitemap.xml`, et l'aperçu d'un lien partagé.
-3. Contrôles automatiques sur GitHub (`pnpm check` à chaque demande de fusion), phase 13, tâche 6.
-4. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
+1. Accord, puis fusion de `phase-13-publication` (demande de fusion 9). Ensuite, sur l'adresse publique : en-têtes, `/sitemap.xml`, et l'aperçu d'un lien partagé.
+2. Contrôles automatiques sur GitHub (`pnpm check` à chaque demande de fusion), phase 13, tâche 6.
+3. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
 ## En attente
 
+- « Hairun » (l'entreprise) et « SIRH HaiRun » (le projet) : les deux écritures se côtoient, à choisir. Tout texte modifié demande `pnpm cv`, puis `pnpm build && pnpm partage`.
 - **Safari et un iPhone** : jamais essayés. À regarder d'abord : le worker (17 et plus), et le retour dans la page avant.
 - Firefox n'a tourné qu'en rendu logiciel : tout marche, la fluidité n'est pas mesurée.
 - Un passage avec un vrai lecteur d'écran (`docs/accessibilite.md`).

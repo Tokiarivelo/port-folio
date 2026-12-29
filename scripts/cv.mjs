@@ -65,7 +65,7 @@ function page({ lang, person, labels, flowers }, site) {
 <section><h2>${safe(labels.parcours)}</h2>${of('parcours').map((one) => `<article><div class="head"><p><strong>${safe(one.title)}</strong>, <span class="where">${safe(one.summary)}</span></p><span class="when">${safe(one.period)}</span></div></article>`).join('')}</section>
 <section><h2>${lang === 'fr' ? 'Langues' : 'Languages'}</h2><p>${safe(person.languages.join(', '))}</p></section>
 <section class="page"><h2>${safe(own.main)}</h2>${main.map((one) => `<article><div class="head"><h3>${safe(one.title)}</h3><span class="when">${safe(one.period)}</span></div><p>${safe(one.summary)}</p><p class="where">${safe(one.role)}</p>${list(one)}<div class="foot">${tech(one)}${links(one)}</div></article>`).join('')}</section>
-<section><h2>${safe(own.more)}</h2><div class="grid">${more.map((one) => `<article><h3>${one.links ? link(one.links[0].url, one.title) : safe(one.title)}${one.restricted ? ` <span class="kind">(${own.private})</span>` : ''}</h3><p>${safe(one.summary)}</p>${tech(one)}</article>`).join('')}</div></section>
+<section><h2>${safe(own.more)}</h2><div class="grid">${more.map((one) => `<article><div class="head"><h3>${one.links ? link(one.links[0].url, one.title) : safe(one.title)}${one.restricted ? ` <span class="kind">(${own.private})</span>` : ''}</h3>${one.period ? `<span class="when">${safe(one.period)}</span>` : ''}</div><p>${safe(one.summary)}</p>${tech(one)}</article>`).join('')}</div></section>
 </body></html>`;
 }
 

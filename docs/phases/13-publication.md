@@ -2,8 +2,8 @@
 
 **But** : le site en ligne, juste et trouvable. Skill : `portfolio-content`.
 
-1. [ ] Relecture finale du contenu, lien par lien
-   Fait par l'outil : les 20 liens répondent (29 décembre 2026), chaque texte est comparé au CV et aux dépôts. **Attend des réponses** : neuf points à trancher, sur la page privée « Relecture du portfolio » (artefact). Leur détail ne s'écrit pas ici : le dépôt est public.
+1. [x] Relecture finale du contenu, lien par lien
+   Fait par l'outil : les 20 liens répondent (29 décembre 2026), chaque texte est comparé au CV et aux dépôts. Points douteux tranchés avec l'auteur le même jour, sur la page privée « Relecture du portfolio » (artefact) : un texte corrigé, des dates ajoutées, le reste validé tel quel. Une question reste, sans bloquer : « Hairun » ou « HaiRun ».
 2. [x] Accord explicite pour montrer les projets de clients
    Donné le 29 décembre 2026 pour Digidom, SIRH HaiRun, Catalogue e-Services, IzI-R, CheckzatApp et DocAssist AI. Un septième projet, sans accord, est retiré du site, du CV et des images.
 3. [x] Données structurées `Person`, plan du site, image de partage par fleur
