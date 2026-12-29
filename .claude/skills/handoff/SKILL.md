@@ -12,5 +12,6 @@ description: Terminer une séance sur The World Tree. Vérifier, cocher les tâc
    - *Fait* : les choix pris et leurs raisons, pas la liste des fichiers.
    - *Suite* : prochaines tâches dans l'ordre, avec fichier et critère.
    - *En attente* : questions posées, ce qui n'a pas pu être vérifié.
+   - *Prompt suivant* : le texte à coller pour lancer la suite, si une phase vient de finir (règle dans `workflow.md`).
 4. Un piège nouveau va dans la règle du domaine (`.claude/rules/`), un choix durable dans `docs/decisions.md`.
-5. Donner la ligne de reprise : « Lis docs/handoff.md et continue. »
+5. Donner la ligne de reprise : « Lis docs/handoff.md et continue. » Si une phase vient de finir, donner aussi le prompt suivant, en entier.

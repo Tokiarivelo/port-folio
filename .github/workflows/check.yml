@@ -1,0 +1,34 @@
+# Les mêmes contrôles qu'en local, à chaque demande de fusion : types, lint, tests, génération, poids.
+# Lecture seule, sans secret et sans déploiement : la mise en ligne reste l'affaire de Vercel.
+name: Contrôles
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un nouvel envoi sur la même demande remplace le contrôle en cours.
+concurrency:
+  group: controles-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: pnpm check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions fixées à une empreinte : une étiquette peut être déplacée, pas elle.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.23.0 # la même que dans vercel.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check

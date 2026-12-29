@@ -1,6 +1,6 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11** : il ne reste qu'un iPhone et une machine récente à mesurer. **Phase 13 (publication)** : tout ce qui ne dépend ni d'une réponse ni d'un appareil est fait, sur la branche `phase-13-publication`. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel. La phase 12 (le son) peut commencer.
+**29 décembre 2026.** Phases 0 à 10 faites. **Phase 11** : il ne reste qu'un iPhone et une machine récente à mesurer. **Phase 13 (publication)** : **en ligne** depuis le 29 décembre (demande de fusion 9), sur https://port-folio-three-opal.vercel.app. Restent les contrôles automatiques, Safari et un iPhone. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel. La phase 12 (le son) peut commencer.
 
 ## État
 
@@ -44,16 +44,37 @@ Règle permanente, `.claude/rules/mobile.md`. À retenir :
 
 ## Suite
 
-1. Accord, puis fusion de `phase-13-publication` (demande de fusion 9). Les en-têtes et l'anglais sont vérifiés sur l'aperçu Vercel. Ensuite, sur l'adresse publique : l'aperçu d'un lien partagé, et une visite depuis un appareil neuf.
+1. Sur le site public : l'aperçu d'un lien partagé dans une messagerie, et une visite depuis un appareil jamais utilisé pour le développement (critère de la phase 13). Adresses, en-têtes, CV, décor et passage en anglais y sont déjà vérifiés, dans Chromium.
 2. Contrôles automatiques sur GitHub (`pnpm check` à chaque demande de fusion), phase 13, tâche 6.
 3. Phase 12 : le son prend place dans `SceneSettings.vue`, à côté du mouvement.
 
 ## En attente
 
-- « Hairun » (l'entreprise) et « SIRH HaiRun » (le projet) : les deux écritures se côtoient, à choisir. Tout texte modifié demande `pnpm cv`, puis `pnpm build && pnpm partage`.
+- « Hairun » (l'entreprise) et « SIRH HaiRun » (le projet) : les deux écritures sont voulues. Tout texte modifié demande `pnpm cv`, puis `pnpm build && pnpm partage`.
 - **Safari et un iPhone** : jamais essayés. À regarder d'abord : le worker (17 et plus), et le retour dans la page avant.
 - Firefox n'a tourné qu'en rendu logiciel : tout marche, la fluidité n'est pas mesurée.
 - Un passage avec un vrai lecteur d'écran (`docs/accessibilite.md`).
 - Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit : « Décor animé indisponible dans ce navigateur ».
 - Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.
 - Vers 2 s du récit, le sol tout près de la caméra montre des taches très sombres. Le texte les couvre sur téléphone.
+
+## Prompt suivant
+```text
+/start
+
+On ferme ce qui reste de la phase 13 côté dépôt, puis on fait la phase 12 (le son).
+
+1. Phase 13, tâche 6 : lance `pnpm check` sur GitHub à chaque demande de fusion. Aucun secret, aucun déploiement depuis ce contrôle.
+2. Phase 12, dans l'ordre :
+   - ambiance (eau, vent, insectes) en boucle sans couture ;
+   - sons de la croissance calés sur `sceneAt(t)`, justes après un saut, une pause ou « Passer » ;
+   - un tintement discret par catégorie de fleur ;
+   - réglage dans l'engrenage, à côté du mouvement : icône, nom au survol, volume retenu, français et anglais ;
+   - silence par défaut, démarrage après un geste, coupure quand l'onglet est caché.
+
+Contraintes : rien n'est téléchargé tant que le son est coupé, moins de 1 Mo en tout. Le code du son va dans un morceau à part : il reste 2 Ko au JavaScript initial et 3 Ko au moteur. Le moteur tourne dans un worker, le son se joue dans la page.
+
+Mes choix : sons calculés par script, tintements oui.
+
+Fais-moi écouter l'ambiance et les tintements dans une page privée avant de les brancher. Vérifie avec pnpm check, look, visit, run access et firefox, regarde les images, téléphone compris, et essaie le son sur mon Android branché en adb. Fais une branche, commit, push et demande de fusion. Attends mon accord avant de fusionner dans main. Termine par /handoff, avec le prompt suivant.
+```
