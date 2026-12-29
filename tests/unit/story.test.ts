@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flowers } from '../../app/data/portfolio';
 import { besideText, CameraRig, FLIGHT_SECONDS, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
 import { DEFAULT_LOOK, LOOKS, parseLook } from '../../app/engine/looks';
-import { bloomOf, nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
+import { nextPhase, pairAt, sceneAt, SPROUT_PAIRS, stemAt, STORY_END } from '../../app/engine/timeline';
 import { plant } from '../../app/engine/views/flowers';
 
 const HOME: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
@@ -28,7 +28,6 @@ describe('récit de la croissance', () => {
   it('finit exactement sur la vue d’ensemble, l’arbre grand et toutes les fleurs ouvertes', () => {
     const end = sceneAt(STORY_END);
     expect(end).toMatchObject({ growth: 1, bloom: 1, seed: 0, distance: HOME.reach, eyeY: HOME.height, lookX: HOME.lookX, lookY: HOME.lookY, turn: 0 });
-    for (let order = 0; order < 5; order += 1) expect(bloomOf(end.bloom, order)).toBeCloseTo(1, 6);
   });
 
   it('fait pousser la plantule sans à-coup, et la remplace par l’arbre avant de l’effacer', () => {

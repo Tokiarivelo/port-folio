@@ -6,7 +6,7 @@
  */
 import { CircleGeometry, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3, type CubeTexture, type WebGLRenderer } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { DITHER_GLSL, HORIZON_GLSL, CALM, MOOD, MOON_COLOR, MOON_DIR, NOISE_GLSL } from '../air';
+import { HORIZON_GLSL, CALM, MOOD, MOON_COLOR, MOON_DIR, NOISE_GLSL } from '../air';
 import type { TierSettings } from '../quality';
 import { FLOOR_REACH, floorMap, RIPPLE } from '../shallows';
 import { MIRROR_ONLY, NOT_MIRRORED, type View } from './view';
@@ -17,7 +17,7 @@ varying vec4 vMirror; varying vec3 vAt;
 void main() { vMirror = textureMatrix * vec4(position, 1.0); vec4 at = modelMatrix * vec4(position, 1.0); vAt = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }`;
 
 const fragment = (octaves: number, planar: boolean): string => /* glsl */ `
-${NOISE_GLSL}${DITHER_GLSL}
+${NOISE_GLSL}
 uniform samplerCube uSky; uniform sampler2D tDiffuse, uFloor; uniform vec3 uMoon, uMoonColor, uGlow, color; uniform float uTime;
 varying vec4 vMirror; varying vec3 vAt;
 ${HORIZON_GLSL}
@@ -62,14 +62,14 @@ ${planar ? `
   float glint = exp(-dot(lean, lean) / spread) / spread * 0.0075;
   float spark = wtNoise(vAt.xz * vec2(2.2, 7.0) + vec2(uTime * 0.6, -uTime * 0.9));
   glint *= mix(0.25 + 1.5 * smoothstep(0.35, 0.85, spark), 1.0, smoothstep(30.0, 90.0, away));
-  c += uMoonColor * min(glint, 2.6) * (0.12 + fresnel);
+  c += uMoonColor * min(glint, 1.9) * (0.12 + fresnel);
 ${planar ? '' : `
   // Sans reflet planaire, la graine pose quand même sa traînée d'or.
   vec3 g = normalize(normalize(uGlow - vAt) - view);
   vec2 lean2 = g.xz / g.y - vec2(-w.x, -w.y);
   c += vec3(1.0, 0.52, 0.16) * exp(-dot(lean2, lean2) / 0.004) * 0.5 / (1.0 + 0.02 * dot(uGlow - vAt, uGlow - vAt));`}
   c = mix(c, wtHorizon(view, 0.05), (1.0 - exp(-pow(away / 420.0, 1.6))) * 0.9);
-  gl_FragColor = vec4(wtDither(c), 1.0 - clear);
+  gl_FragColor = vec4(c, 1.0 - clear);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

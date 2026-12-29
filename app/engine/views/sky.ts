@@ -3,7 +3,7 @@ import {
   AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Points, ShaderMaterial, SphereGeometry,
   Vector3, type CubeTexture, type Texture,
 } from 'three';
-import { ADDITIVE_OUTPUT_GLSL, DITHER_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
+import { ADDITIVE_OUTPUT_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
 import { stream, uniform } from '../prng';
 import type { View } from './view';
 
@@ -33,11 +33,11 @@ export function createSky(sky: CubeTexture, clouds: Texture, seed: number, calm:
       depthWrite: false,
       uniforms: { uSky: { value: sky } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `${NOISE_GLSL}${DITHER_GLSL}
+      fragmentShader: `${NOISE_GLSL}
 uniform samplerCube uSky; varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir); d.y = max(d.y, 0.002);
-  gl_FragColor = vec4(wtDither(textureCube(uSky, d).rgb), 1.0);
+  gl_FragColor = vec4(textureCube(uSky, d).rgb, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -85,7 +85,7 @@ void main() {
   float r = length(vAt), edge = fwidth(r) * 1.5;
   float seas = smoothstep(0.36, 0.64, wtFbm(vAt * 1.9 + 4.3)), pits = wtFbm(vAt * 9.0);
   float limb = 0.62 + 0.38 * sqrt(max(1.0 - r * r, 0.0));
-  vec3 c = mix(vec3(1.10, 1.15, 1.18), vec3(0.46, 0.57, 0.72), seas * 0.85) * (0.80 + 0.36 * pits) * limb;
+  vec3 c = mix(vec3(0.96, 1.01, 1.06), vec3(0.38, 0.48, 0.62), seas * 0.85) * (0.80 + 0.36 * pits) * limb;
   gl_FragColor = vec4(c, 1.0 - smoothstep(0.97 - edge, 0.97, r));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

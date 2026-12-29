@@ -3,7 +3,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial,
   Vector3, type Material,
 } from 'three';
-import { ADDITIVE_OUTPUT_GLSL, DITHER_GLSL, HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE_GLSL } from '../air';
+import { ADDITIVE_OUTPUT_GLSL, HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { fbm } from '../noise';
 import { stream, uniform } from '../prng';
@@ -197,7 +197,7 @@ export function createWonders(planted: boolean, calm: boolean): WondersView {
     side: DoubleSide,
     uniforms: { uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM },
     vertexShader: 'attribute vec2 look; varying vec2 vLook; varying vec3 vAt, vN; void main() { vLook = look; vAt = position; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `${NOISE_GLSL}${DITHER_GLSL}
+    fragmentShader: `${NOISE_GLSL}
 uniform vec3 uMoon; varying vec2 vLook; varying vec3 vAt, vN;
 ${HORIZON_GLSL}
 void main() {
@@ -209,7 +209,7 @@ void main() {
   c += vec3(0.34, 0.30, 0.46) * pow(max(dot(n, normalize(uMoon + vec3(0.0, 0.8, 0.0))), 0.0), 2.0) * mix(0.16, 0.30, green) * (0.4 + grain);
   c += vec3(0.02, 0.20, 0.28) * smoothstep(-0.05, -0.75, vLook.x) * 0.35 * grain; // la lueur des cascades sur la roche
   float haze = 1.0 - exp(-vLook.y / 520.0);
-  gl_FragColor = vec4(wtDither(mix(c, wtHorizon(d, max(d.y, 0.0)) * 1.15, clamp(haze + 0.35 * exp(-vAt.y / 9.0), 0.0, 0.95))), 1.0);
+  gl_FragColor = vec4(mix(c, wtHorizon(d, max(d.y, 0.0)) * 1.15, clamp(haze + 0.35 * exp(-vAt.y / 9.0), 0.0, 0.95)), 1.0);
   ${OUTPUT}
 }`,
   }));

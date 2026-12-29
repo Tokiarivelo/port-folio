@@ -4,7 +4,7 @@ import {
   ShaderMaterial, Vector3, type Material,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DITHER_GLSL, HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE_GLSL } from '../air';
+import { HORIZON_GLSL, CALM, MOOD, MOON_DIR, NOISE_GLSL } from '../air';
 import { groundHeight, shoreRadius, WORLD_SEED } from '../island';
 import { fbm, noise2 } from '../noise';
 import { stream, uniform } from '../prng';
@@ -191,7 +191,7 @@ function hills(): Mesh<BufferGeometry, ShaderMaterial> {
     side: 2,
     uniforms: { uMoon: { value: MOON_DIR }, uMood: MOOD, uCalm: CALM },
     vertexShader: 'attribute vec2 look; varying vec2 vLook; varying vec3 vAt; void main() { vLook = look; vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `${NOISE_GLSL}${DITHER_GLSL}
+    fragmentShader: `${NOISE_GLSL}
 uniform vec3 uMoon; varying vec2 vLook; varying vec3 vAt;
 ${HORIZON_GLSL}
 void main() {
@@ -204,7 +204,7 @@ void main() {
   vec3 land = vec3(0.0035, 0.0070, 0.0085) * (0.5 + wood);
   // La brume monte du lac : le pied des collines se dissout, la crête reste nette.
   float mist = exp(-max(vAt.y, 0.0) / (3.0 + 26.0 * vLook.y * vLook.y)) * (0.55 + 0.4 * wtFbm(at * vec2(0.012, 0.05)));
-  gl_FragColor = vec4(wtDither(mix(land, air, clamp(vLook.y + mist * (1.0 - vLook.y), 0.0, 0.97))), 1.0);
+  gl_FragColor = vec4(mix(land, air, clamp(vLook.y + mist * (1.0 - vLook.y), 0.0, 0.97)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

@@ -90,7 +90,7 @@ function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUnifor
     shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
-vec3 wtNow = wtBone(wtAxis, vThick);
+vec3 wtNow = wtBone(wtAxis, flow, vThick);
 vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
     shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${NOISE_GLSL}${SHALLOWS_GLSL}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `
@@ -177,6 +177,10 @@ totalEmissiveRadiance += diffuseColor.rgb * wtCaustics(vAt, 0.35 + 0.65 * wtN.y)
 export interface TreeView extends View {
   /** 0 : rien n'a poussé ; 1 : l'arbre adulte. */
   grow(value: number): void;
+  /** La ligne du tronc à cet âge : la tige de la plantule la suit, elles ne font qu'une. */
+  spine(): Float32Array | null;
+  /** Où est un ancrage de fleur à cet âge. */
+  socket(index: number, out: Vector3): void;
   /** Écarte le feuillage entre l'œil et une fleur ; `amount` de 0 à 1. */
   clear(eye: Vector3, spot: Vector3, amount: number): void;
 }
@@ -189,8 +193,8 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life);
-    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread;\n${shader.vertexShader}`
-      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; float wtWide; vec3 wtNow = wtBone(wtAxis, wtWide);
+    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', `vec3 wtAxis = (position - spread) * ${model.scale.toFixed(1)}; float wtWide; vec3 wtNow = wtBone(wtAxis, flow, wtWide);
   vec3 transformed = (wtNow + spread * ${model.scale.toFixed(1)} * wtWide) / ${model.scale.toFixed(1)};`);
   };
   const object = new Group();
@@ -220,6 +224,8 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
       object.visible = value > 0;
       bones.pose(value);
     },
+    spine: bones.spine,
+    socket: bones.socket,
     clear: (eye, spot, amount) => {
       sight.uEye.value.copy(eye);
       sight.uSpot.value.set(spot.x, spot.y, spot.z, amount);

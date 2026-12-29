@@ -36,13 +36,13 @@ export function curve(keys: Keys, t: number): number {
 export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 export const smooth = (x: number): number => clamp01(x) ** 2 * (3 - 2 * clamp01(x));
 
-/** Âge du bois : il prend le relais de la plantule vers 8 s, et vaut 1 avant la première fleur. */
-const GROWTH: Keys = [[7.2, 0], [8.9, 0.075], [10.6, 0.20], [12, 0.37], [14, 0.62], [16, 0.87], [17.6, 1]];
+/** Âge du bois : la tige de la plantule commence à se lignifier vers 7 s. L'arbre a sa taille quand les dernières fleurs s'ouvrent. */
+const GROWTH: Keys = [[6.9, 0], [8.2, 0.03], [9.4, 0.09], [10.8, 0.20], [12.2, 0.37], [14.2, 0.62], [16.2, 0.87], [17.8, 1]];
 /** Longueur de la tige de la plantule, en mètres, selon les secondes depuis la fente de la noix. */
-const STEM: Keys = [[0, 0], [0.55, 0.95], [1.4, 1.80], [2.6, 1.98], [4.4, 2.10], [6.4, 2.35]];
-const DISTANCE: Keys = [[0, 13], [2.2, 8.6], [3.4, 6.0], [6.5, 6.0], [8.4, 8.4], [10.2, 13.5], [12.5, 23], [15, 32], [17.6, 37.6], [20, 39]];
+const STEM: Keys = [[0, 0], [0.55, 0.95], [1.4, 1.52], [2.6, 1.72], [3.3, 1.98], [4.0, 2.40], [5.0, 2.72], [6.5, 3.10], [9, 3.60]];
+const DISTANCE: Keys = [[0, 13], [2.2, 8.6], [3.4, 6.4], [5, 6.7], [7, 9.0], [8.6, 11.2], [10.2, 15.2], [12.5, 24], [15, 32.8], [17.6, 38], [20, 39]];
 const EYE_Y: Keys = [[0, 4.2], [2.6, 3.5], [4.4, 4.7], [6, 4.5], [8, 4.0], [10, 3.8], [13, 3.6], [20, 2.7]];
-const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4.2, 2.45], [7, 2.55], [10, 3.7], [13, 5.2], [16, 6.3], [20, 6.6]];
+const LOOK_Y: Keys = [[0, 5.4], [2.1, 2.5], [4.2, 2.45], [5.6, 2.6], [7, 3.0], [8.6, 3.5], [10.2, 4.3], [13, 5.6], [16, 6.3], [20, 6.6]];
 const LOOK_X: Keys = [[7, 0], [13, 0.9], [20, 1.3]];
 const TURN: Keys = [[0, 0.42], [3, 0.32], [7, 0.14], [12, -0.18], [20, 0]];
 /** La noix se fend à cet instant ; la plantule compte ses secondes d'ici. */
@@ -64,7 +64,7 @@ export interface StoryFrame {
   /** Secondes depuis l'impact, pour la poussière ; négatif avant. */
   readonly dust: number;
   readonly growth: number;
-  /** 0 à 1, toutes catégories ; chacune a son retard. */
+  /** 0 à 1, toutes fleurs ; chacune a son retard. Les premiers boutons sortent sur un arbre encore jeune. */
   readonly bloom: number;
   readonly distance: number;
   readonly eyeY: number;
@@ -86,7 +86,7 @@ export function sceneAt(time: number): StoryFrame {
     sprout: t - CRACK,
     dust: after,
     growth: curve(GROWTH, t),
-    bloom: clamp01((t - 17.2) / (STORY_END - 17.2)),
+    bloom: clamp01((t - 13.2) / (STORY_END - 13.2)),
     distance: curve(DISTANCE, t),
     eyeY: curve(EYE_Y, t),
     lookX: curve(LOOK_X, t),
@@ -98,7 +98,7 @@ export function sceneAt(time: number): StoryFrame {
 /** Nombre de feuilles d'une plantule : deux cotylédons, puis des paires croisées ; la dernière reste en bourgeon. */
 export const SPROUT_PAIRS = 5;
 /** Secondes où chaque paire quitte le bourgeon. */
-const PAIR_AT = [2.0, 2.6, 3.2, 3.8, 4.5] as const;
+const PAIR_AT = [1.9, 2.6, 3.3, 4.0, 4.8] as const;
 
 export interface SproutLeaf {
   /** Longueur de tige sous la feuille, en mètres. */
@@ -115,7 +115,7 @@ export interface SproutLeaf {
 export const stemAt = (age: number): { readonly length: number; readonly hook: number; readonly radius: number } => ({
   length: curve(STEM, age),
   hook: 1 - smooth((age - 1.6) / 1.4),
-  radius: (0.052 + 0.006 * smooth(age / 5)) * (1 - smooth((age - 5.8) / 1.4)),
+  radius: (0.052 + 0.030 * smooth((age - 3) / 4)) * (1 - smooth((age - 7.2) / 1.6)),
 });
 
 /**
@@ -126,7 +126,8 @@ export function pairAt(age: number, pair: number, out: SproutLeaf): SproutLeaf {
   const born = PAIR_AT[pair]!;
   const next = PAIR_AT[pair + 1] ?? Infinity;
   const spread = smooth((age - born) / 1.3);
-  const fade = 1 - smooth((age - 6.0 - 0.18 * pair) / 1.3);
+  // Elles tombent une à une, de bas en haut, à mesure que les branches les remplacent.
+  const fade = 1 - smooth((age - 5.4 - 0.8 * pair) / 1.1);
   const spent = pair === 0 ? 1 - 0.55 * smooth((age - 3.6) / 2) : 1;
   out.stem = curve(STEM, Math.min(age, next));
   out.size = (pair === 0 ? 0.34 + 0.24 * smooth((age - 1.8) / 1.6) : 0.13 * smooth((age - born + 1.2) / 0.8) + (0.94 - 0.09 * pair) * smooth((age - born + 0.4) / 1.9)) * fade * spent;
@@ -134,9 +135,6 @@ export function pairAt(age: number, pair: number, out: SproutLeaf): SproutLeaf {
   out.roll = 1 - smooth((age - born + 0.2) / 1.2);
   return out;
 }
-
-/** Ouverture d'une fleur : les catégories éclosent l'une après l'autre, en se recouvrant. */
-export const bloomOf = (bloom: number, order: number): number => smooth((bloom - order * 0.12) / 0.5);
 
 /** Les états du décor. Une transition absente de la table est sans effet. */
 export type Phase = 'loading' | 'growing' | 'paused' | 'skipping' | 'exploring';

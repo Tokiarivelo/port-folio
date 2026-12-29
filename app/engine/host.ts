@@ -3,7 +3,7 @@
  * Chargé à la demande (`import('~/engine/host')`) : three n'est jamais dans le JavaScript initial.
  */
 import {
-  Color, DirectionalLight, HalfFloatType, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  Color, CustomToneMapping, DepthTexture, DirectionalLight, HalfFloatType, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
 import { bakeSky, CALM, loadClouds, MOOD, MOON_DIR } from './air';
@@ -13,8 +13,9 @@ import { WORLD_SEED } from './island';
 import { lookOf, type LookId } from './looks';
 import type { Post } from './post';
 import { FrameGovernor, lighter, TIER_SETTINGS, tierForDevice, type Load, type Tier } from './quality';
-import { nextPhase, sceneAt, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
+import { nextPhase, sceneAt, smooth, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
+import { INK_AND_GOLD, loadFilm } from './film';
 import { CAUSTICS, LAKE } from './shallows';
 import { createFireflies, createGlow, createGrass, createMist, type FirefliesView, type MistView } from './views/life';
 import { createRays, raysThrough, type RaysView } from './views/rays';
@@ -107,7 +108,8 @@ const SHARE = { sky: 0.06, bark: 0.04, tree: 0.62, scene: 0.10 } as const;
 export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptions): Promise<World> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = NeutralToneMapping;
+  loadFilm(INK_AND_GOLD);
+  renderer.toneMapping = CustomToneMapping;
   renderer.info.autoReset = false;
 
   /** L'arbre et son écorce. Sans eux, la graine reste : le décor n'est jamais vide. */
@@ -244,8 +246,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     const sway = (Math.sin(time * 0.05) * 0.045 + pointer.x * 0.05) * free;
     const lift = (pointer.y * 0.5 + Math.sin(time * 0.07) * 0.15) * free;
     if (telling) {
-      // Un écran étroit recule plus : d'autant plus que le plan est large.
-      const stretch = 1 + (reach / 39 - 1) * Math.min(1, frame.distance / 30);
+      // Un écran étroit recule plus : la plantule tient dans n'importe quelle largeur, l'arbre non.
+      const stretch = 1 + (reach / 39 - 1) * smooth((frame.distance - 10) / 20);
       const angle = frame.turn + sway;
       camera.position.set(frame.lookX + Math.sin(angle) * frame.distance * stretch, frame.eyeY + lift, Math.cos(angle) * frame.distance * stretch);
       camera.lookAt(frame.lookX, frame.lookY, 0);
@@ -271,8 +273,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown.glow.follow(tree ? frame.seedLift : 0, growth, tree ? frame.seed : 1);
     const shown = tree ? frame : sceneAt(WAITING);
     grown.seed.tell(shown);
-    grown.sprout.tell(shown);
-    flowers?.bloom(frame.bloom);
+    grown.sprout.tell(shown, growth > 0 && growth < 1 ? grown.tree?.spine() ?? null : null);
+    flowers?.bloom(frame.bloom, growth, grown.tree?.socket);
     // L'ombre se redessine par paliers de croissance, puis plus du tout.
     if (moonlight.castShadow && Math.abs(growth - shadowAt) > (growth === 1 ? 0 : 0.012)) {
       shadowAt = growth;
@@ -340,6 +342,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     grown?.tree?.clear(camera.position, gazed, near);
     for (const view of views) view.update?.(time);
     renderer.info.reset();
+    post?.aim(camera.position.distanceTo(gazed), near);
     if (post) post.composer.render();
     else renderer.render(scene, camera);
   }
@@ -449,7 +452,7 @@ export async function createWorld(canvas: HTMLCanvasElement, options: WorldOptio
     shadowAt = -1;
     tellStory();
     for (const view of views) scene.add(view.object);
-    if (bloom) post = bloom.createComposer(renderer, scene, camera, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }), new Vector2(1, 1));
+    if (bloom) post = bloom.createComposer(renderer, scene, camera, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1) }), new Vector2(1, 1));
     resize();
     attend();
     flowers?.ease(9);
