@@ -1,6 +1,6 @@
 # Reprise
 
-**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites ; en phase 4, un critère attend l'avis de l'auteur (triangles). **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **L'écorce vue de près** (D76) et la fin du film rejoué (D77) sont dans `main`. **Les fleurs vues de face** (D78) et **la frise animée** du plein écran (D79) aussi. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites, phase 4 comprise : le critère des triangles est remplacé par le budget général (D80). **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Les fleurs dégagées** (D81) sont sur la branche `claude/adoring-rubin-aib11f`, pas encore dans `main`. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
@@ -18,13 +18,17 @@
 - **L'écorce** (D76, `barkMaterial`, `views/tree.ts`) : posée à plat dans le repère du modèle, tournée dans le sens des fibres, lissé au chargement par `combGrain` (`bark.ts`). La version 5 garde ses veines (`TWIST_GLSL`), la 4 son bois mort, calé sur l'axe du tronc.
 - **Rejouer le film** remet la caméra du visiteur au repos sur la dernière image du récit (`CameraRig.rest`, D77).
 - **La plongée vers une fleur** (D62) : recul selon l'écran (`standBack`, D67) ; une fois arrivée, la caméra ne repart plus. `tests/unit/plunge.test.ts` la suit sur les cinq arbres. Les 28 fleurs se présentent de face sur les cinq arbres (D78).
+- **Chaque fleur a son espace libre** (D81) : `build_tree.py` écarte du bois les ancrages gênés (`clear`) et les feuilles devant les fleurs (`part`) ; `place` garde chaque fleur sur sa branche. Le même test échoue si une branche repasse devant une fleur ouverte.
 - **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
 
-## Contrôles du 30 décembre, sur une vraie carte (GTX 960M)
+## Contrôles de D81, 30 décembre, sans carte graphique (rendu logiciel, machine distante)
 
-- **D76 à D78** : `pnpm check`, `pnpm look` (32 vues, regardées), `pnpm visit`, `pnpm run access`, `pnpm firefox`, `pnpm webkit`, tous en entier ; `pnpm mesure croissance video` : 497 000 triangles et 92 appels au pire, 195 Mo. **D79** : `pnpm check`, `firefox`, `webkit`, et les parties touchées de `look`, `visit` et `run access`. JavaScript initial 89,2 Ko sur 90, **moteur 234,5 Ko sur 235** : plus rien n'y entre sans en sortir autre chose.
-- Écorce à 6 m, cinq arbres : tremblement en baisse sur 17 vues sur 20. Il monte au pied de la version 1 (2,16 → 2,49), à peine de face en version 3 (2,27 → 2,33), et de côté en version 5 (1,79 → 2,28), où les fibres sont revenues. Même temps par image qu'avant (32,1 ms).
-- **Pas fait** : un vrai téléphone, un iPhone, l'oreille sur le film ralenti. Fluidité de Firefox et de WebKit : sans fenêtre, ils n'ont pas la carte graphique (`pnpm firefox --fenetre` la mesurerait à l'écran).
+- `pnpm check` ; `pnpm look`, 32 vues ; `pnpm look --fleurs`, 28 sur 28 pour chacun des cinq arbres, planches regardées, téléphone compris ; `pnpm visit`, toutes les parties ; `pnpm run access`, toutes les parties. `clavier` n'y passe qu'avec une attente plus longue entre deux touches (1,6 s au lieu de 0,25), et échoue de la même façon sur le site d'avant.
+- `pnpm mesure croissance video poids` : 497 000 triangles et 92 appels au pire, 195 Mo, première visite 1,70 Mo. Moteur 234,5 Ko sur 235.
+- Refaits : les cinq arbres, `nuit.webp`, les 58 images de partage, l'artefact privé.
+- **Pas fait** : la fluidité sur une vraie carte, `pnpm firefox` et `pnpm webkit` (absents de cette machine), un vrai téléphone.
+
+Avant D81, sur une vraie carte (GTX 960M) : D76 à D79 passés en entier, `firefox` et `webkit` compris ; écorce à 6 m, 32,1 ms par image. L'oreille sur le film ralenti reste à faire.
 
 ## Téléphone d'abord
 
@@ -32,17 +36,17 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Outils
 
-- Choix : `docs/decisions.md`, D14 à D79. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+- Choix : `docs/decisions.md`, D14 à D81. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 - `pnpm access` est une commande de pnpm : écrire **`pnpm run access`**.
 - Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `large`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`, `partage`, `survol`, `large`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
 - Le Chromium de contrôle joue dans une sortie simulée : avec celle de la machine, l'horloge du son reste figée.
 - Dans un script, `await __world.record(0)` avant toute capture. Téléphone par adb : fin de `.claude/skills/verify-scene/SKILL.md`.
-- Artefacts : « The World Tree » (`pnpm artefact`, public ; pas encore refait depuis D62), et, privés, « The World Tree, premiers retours » (à jour, D79), « L'écorce de près, avant et après », « The World Tree, sol du récit » (essai du sol seul, sans le film), « Écoute du son » (`pnpm son`, `build/ecoute`).
-- Refaire un arbre : `~/.venvs/bpy/bin/python scripts/blender/build_tree.py lucioles`, puis `node scripts/pack-tree.mjs build/lucioles.glb public/models/lucioles.glb`.
+- Artefacts : « The World Tree » (`pnpm artefact`, public ; pas encore refait depuis D62), et, privés, « The World Tree, premiers retours » (à jour, D81), « L'écorce de près, avant et après », « The World Tree, sol du récit » (essai du sol seul, sans le film), « Écoute du son » (`pnpm son`, `build/ecoute`).
+- Refaire un arbre : `~/.venvs/bpy/bin/python scripts/blender/build_tree.py lucioles`, puis `node scripts/pack-tree.mjs build/lucioles.glb public/models/lucioles.glb`. `bpy` 5.x sous Python 3.13 redonne les fichiers à l'octet près ; la 4.5, non.
 
 ## Suite
 
-1. **Le critère des triangles** (phase 4) : l'auteur tranche. Proposition : le remplacer par le budget général.
+1. **Les fleurs dégagées** (D81) : l'auteur les regarde, puis `pnpm firefox`, `pnpm webkit` et une mesure de fluidité sur sa machine, avant la fusion.
 2. **La page qui ne défile plus** (D70 à D73) : l'auteur la regarde sur son téléphone, en affichage normal et en « version pour ordinateur ». Et encore : fleurs au doigt, durée du film, son du film ralenti.
 3. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
 4. **Une machine récente** : la même mesure (phase 11, tâche 1).
@@ -52,7 +56,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 ## En attente
 
 - Les fleurs du dos de l'arbre demandent toujours de tourner autour, ou de passer par la liste.
-- Une branche passe encore devant « TikLivePro » en version 4 (un quart de la fleur) et effleure « DevOps » en version 5 : l'ancrage est collé au bois, seul le modèle peut l'en écarter (`build_tree.py`).
+- Vue d'ensemble : 13 fleurs sur 91 restent à plus de moitié sous les feuilles (32 avant), surtout en versions 2 et 3, au fond ou au sommet. Ouvertes, toutes sont dégagées.
 - Une machine chaude ou chargée fausse tout : `pnpm mesure chargement` a donné 278 puis 865 ms de réaction sous une charge de 25, et 24 ms au calme. Regarder `uptime` avant de croire un échec.
 - Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit.
 - Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.
@@ -62,9 +66,8 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 ```text
 /start
 
-[L'écorce de près (D76), la fin du film rejoué (D77), les fleurs de face (D78) et la frise animée (D79) sont en ligne. Sur mon écran et sur mon téléphone : ....]
+[Les fleurs dégagées des branches et des feuilles (D81), sur mon écran et sur mon téléphone : ....] [Fusionne-les | corrige d'abord : ....]
 [La page qui ne défile plus (D70 à D73), sur mon téléphone : ....]
-Critère des triangles de la phase 4 : [remplace-le par le budget général de 500 000 | allège l'arbre jusqu'à 350 000 | laisse-le ouvert].
 
 Ensuite, on ferme les phases 2, 5, 8, 11 et 13 avec de vrais appareils. J'ai : [iPhone, modèle et version d'iOS], [machine récente, système et carte graphique], [appareil neuf], [lecteur d'écran : VoiceOver | TalkBack | NVDA].
 

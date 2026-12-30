@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { ADDITIVE_OUTPUT_GLSL, NOISE_GLSL } from '../air';
 import { WORLD_SEED } from '../island';
-import { LIFE_GLSL, type LifeUniforms } from '../life.glsl';
+import { LIFE_GLSL, SIGHT_GLSL, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import type { Look } from '../looks';
 import { stream, uniform } from '../prng';
 import type { TreeModel } from './tree';
@@ -43,7 +43,7 @@ function grid(columns: number, rows: number): BufferGeometry {
   return geometry;
 }
 
-function fans(model: TreeModel, count: number, life: LifeUniforms): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+function fans(model: TreeModel, count: number, life: LifeUniforms & SightUniforms): Mesh<InstancedBufferGeometry, ShaderMaterial> {
   const rng = stream(WORLD_SEED, 'eventails');
   const wood = model.woodLow.getAttribute('position');
   const root = new Float32Array(count * 4);
@@ -67,7 +67,7 @@ function fans(model: TreeModel, count: number, life: LifeUniforms): Mesh<Instanc
     depthWrite: false,
     side: DoubleSide,
     uniforms: { ...life },
-    vertexShader: `${LIFE_GLSL}attribute vec4 root, face; varying vec3 vAt, vN, vWorld; varying float vPhase, vOpen;
+    vertexShader: `${LIFE_GLSL}${SIGHT_GLSL}attribute vec4 root, face; varying vec3 vAt, vN, vWorld; varying float vPhase, vOpen;
 void main() {
   float u = position.x, v = position.y, open = smoothstep(0.86, 1.0, uGrowth);
   float breath = 0.03 * sin(uTime * 0.5 + face.w);
@@ -80,7 +80,7 @@ void main() {
   float cup = 0.62 * v * v * (1.0 - 0.45 * v) - 0.34 * u * u * v + ruffle;
   vec3 at = root.xyz + root.w * ((side * sin(a) + up * (cos(a) * 0.92)) * reach + f * cup);
   at += wtWind(root.xyz, 0.7) + f * 0.05 * v * sin(uTime * 0.9 + face.w);
-  vN = normalize(f + side * u * 0.7 - up * (v - 0.4) * 0.6); vWorld = at; vAt = vec3(u, v, lobes); vPhase = face.w; vOpen = open;
+  vN = normalize(f + side * u * 0.7 - up * (v - 0.4) * 0.6); vWorld = at; vAt = vec3(u, v, lobes); vPhase = face.w; vOpen = open * wtSight(at, 1.3, 2.0); // devant la fleur choisie, il s'efface
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
 }`,
     fragmentShader: `${NOISE_GLSL} uniform float uTime; varying vec3 vAt, vN, vWorld; varying float vPhase, vOpen;
@@ -109,7 +109,7 @@ void main() {
 }
 
 /** Filets tendus vers le lac : une goutte de lumière y descend sans fin. */
-function strands(model: TreeModel, count: number, life: LifeUniforms): Mesh<InstancedBufferGeometry, ShaderMaterial> {
+function strands(model: TreeModel, count: number, life: LifeUniforms & SightUniforms): Mesh<InstancedBufferGeometry, ShaderMaterial> {
   const rng = stream(WORLD_SEED, 'filets');
   const leaves = model.leaves.getAttribute('position');
   const low = Array.from({ length: leaves.count }, (_, i) => i).sort((a, b) => leaves.getY(a) - leaves.getY(b)).slice(0, Math.floor(leaves.count * 0.45));
@@ -125,12 +125,14 @@ function strands(model: TreeModel, count: number, life: LifeUniforms): Mesh<Inst
     blending: AdditiveBlending,
     side: DoubleSide,
     uniforms: { ...life },
-    vertexShader: `${LIFE_GLSL}attribute vec4 root; varying vec3 vAt;
+    vertexShader: `${LIFE_GLSL}${SIGHT_GLSL}attribute vec4 root; varying vec3 vAt;
 void main() {
+  // Devant la fleur choisie, le filet entier s'amincit : il se juge à la hauteur de la fleur.
+  float shown = wtSight(vec3(root.x, clamp(uSpot.y, root.y - root.w, root.y), root.z), 1.3, 1.8);
   vec3 at = root.xyz - vec3(0.0, position.y * root.w * smoothstep(0.94, 1.0, uGrowth), 0.0);
   at += wtWind(root.xyz, 0.99) + vec3(0.10 * sin(uTime * 0.6 + root.x) * position.y * position.y, 0.0, 0.0);
   vec4 view = viewMatrix * vec4(at, 1.0);
-  view.x += position.x * max(0.045, -view.z * 0.0011);
+  view.x += position.x * max(0.045, -view.z * 0.0011) * shown;
   vAt = vec3(position.xy, root.x * 3.7 + root.z); gl_Position = projectionMatrix * view;
 }`,
     fragmentShader: `uniform float uTime; varying vec3 vAt;
@@ -199,7 +201,7 @@ void main() {
   return mesh;
 }
 
-export function createCharms(model: TreeModel, look: Look, life: LifeUniforms): { object: Group; dispose(): void } {
+export function createCharms(model: TreeModel, look: Look, life: LifeUniforms & SightUniforms): { object: Group; dispose(): void } {
   const meshes = [
     ...(look.fans ? [fans(model, look.fans, life)] : []),
     ...(look.strands ? [strands(model, look.strands, life)] : []),

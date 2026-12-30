@@ -360,7 +360,7 @@ const PLACE_GLSL = /* glsl */ `
   if (uGrowth < 1.0) wtOut *= smoothstep(0.30, 0.95, wtBough / uLeaf.z); // le bois d'abord, ses feuilles ensuite
 #ifndef WT_DISC
   // Les grappes entre l'œil et la fleur choisie se replient : rien ne la cache. Une grappe pendante se juge à mi-longueur, pas à son attache.
-  transformed *= wtSight(wtFoot - vec3(0.0, hang * 0.7 * length(instanceMatrix[0].xyz), 0.0), 1.05 + 0.3 * hang, 1.55 + 0.5 * hang);
+  transformed *= wtSight(wtFoot - vec3(0.0, hang * 0.7 * length(instanceMatrix[0].xyz), 0.0), 1.4 + 0.3 * hang, 2.0 + 0.5 * hang);
 #endif
   vec4 wtAt = vec4(mat3(instanceMatrix) * (transformed * wtOut) + wtFoot, 1.0);
   // Une grappe pendante oublie le penchant de son nuage et se balance du bout.
@@ -377,7 +377,7 @@ const PLACE_GLSL = /* glsl */ `
   vec2 wtCorner = vec2(gl_VertexID % 2, (gl_VertexID / 2) % 2); // quatre sommets par feuille, dans l'ordre
   // Au dos de la grappe, une feuille est cachée par celles de devant : elle se replie avant d'être peinte pour rien.
   float wtShown = hang > 2.99 ? 1.0 : smoothstep(-0.62, -0.34, dot(normalize(mat3(instanceMatrix) * position), normalize(cameraPosition - wtFoot)));
-  float wtSize = wtShown * tip.w * length(instanceMatrix[0].xyz) * wtOut * (hang > 2.99 ? wtSight(wtFoot, 1.8, 2.4) : wtSight(wtAt.xyz, 0.95, 1.30));
+  float wtSize = wtShown * tip.w * length(instanceMatrix[0].xyz) * wtOut * (hang > 2.99 ? wtSight(wtFoot, 1.8, 2.4) : wtSight(wtAt.xyz, 1.2, 1.55));
   mvPosition.xyz += (wtStem * wtCorner.y + wtSide * (wtCorner.x - 0.5)) * wtSize;
 #endif
   gl_Position = projectionMatrix * mvPosition;

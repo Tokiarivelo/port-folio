@@ -226,8 +226,7 @@ export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly So
   const matrix = new Matrix4();
   const spin = new Quaternion();
   const parts: { geometry: BufferGeometry; material: Material; dispose(): void }[] = [];
-  const facing = sockets.map((socket) => ({ x: socket.position.x, y: socket.position.y, z: socket.position.z, facing: up.clone().applyQuaternion(socket.turn).z + socket.position.z * 0.1 }));
-  const places = plant(seeds, facing);
+  const places = plant(seeds, sockets.map(({ place: [x, y, z, facing] }) => ({ x, y, z, facing })));
   const planted = seeds.filter((_, i) => places[i]! >= 0).map((seed) => {
     const socket = sockets[places[seeds.indexOf(seed)]!]!;
     const species = SPECIES[seed.category] ?? SPECIES.projet!;

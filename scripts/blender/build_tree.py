@@ -728,13 +728,19 @@ def bvh_of(*objects):
 
 
 solid = bvh_of(skin)
+fine_wood = bvh_of(twigs)
 leaf_tree = cKDTree(leaves)
 #: D'où le visiteur peut regarder (phase 7) : 24 caps, deux hauteurs, à 28 m.
 EYES = [np.array([1.2 + np.cos(a) * 28, y, np.sin(a) * 28]) for a in np.arange(24) / 24 * 2 * np.pi for y in (3.0, 9.0)]
 FRONT = np.array([1.2, 3.0, 40.0])
 #: Ancrages tournés à la main (numéro, puis cap de la fleur). Au bord du nuage, la feuille regardait le bois : la caméra ne trouvait de place que de profil.
-#: Le site range les fleurs selon la part de `out` tournée vers le visiteur (z) : la changer beaucoup en déplacerait d'autres (`plant`, flowers.ts).
+#: Le site range les fleurs selon la part de `out` tournée vers le visiteur (z) : la changer beaucoup ici en déplacerait d'autres (`plant`, flowers.ts).
 TURNED = {'lucioles': {15: (-0.88, 0.36, -0.30), 25: (0.94, -0.15, 0.34)}}.get(SHEET, {})
+
+#: Ancrages que `clear` laisse en place : la caméra y a déjà une vue libre, et le film des branches part de là (`film.test.ts`).
+KEPT = {'glycine': {6}, 'bonsai': {19}}.get(SHEET, set())
+#: Tirage de `clear` retenu parmi sept, sur le site : le moins de bois et de fleurs devant chaque fleur, film compris.
+DRAW = {'cosmos': 2, 'canopee': 7, 'glycine': 7, 'bonsai': 4, 'lucioles': 1}[SHEET]
 
 
 def sees(eye, point):
@@ -775,7 +781,117 @@ def sockets():
     out = unit(leaf_out[outer][chosen] + np.where(front[chosen], 0.75, 0.0)[:, None] * [0, 0.1, 1])
     for number, way in TURNED.items():
         out[number - 1] = unit(np.array(way))
-    return p[chosen], out, leaf_grow[outer][chosen]
+    # Le rang que `plant` (flowers.ts) donne à une fleur vient de sa place d'avant le dégagement : écarter une fleur n'en déplace aucune autre.
+    place = np.column_stack([p[chosen], out[:, 2] + 0.1 * p[chosen][:, 2]])
+    p, out = clear(p[chosen], out, front[chosen])
+    part(p, out, front[chosen])
+    return p, out, leaf_grow[outer][chosen], place
+
+
+#: Une grande fleur choisie (1 m, `flowers.ts`) : rayon et hauteur de chaque rang de la corolle. `LIFT` : `lift` de `looks.ts`.
+BOWL = [(0.0, 0.12, 1), (0.45, 0.30, 8), (0.80, 0.50, 8), (1.12, 0.62, 16)]
+LIFT = 0.55 if SHEET == 'lucioles' else 0.0
+#: Rayon de la fenêtre ouverte dans le feuillage devant une fleur ; une grappe de feuilles rondes s'étale davantage.
+WINDOW = 1.3 if SHEET == 'lucioles' else 1.0
+#: Grappes qu'on écarte au plus pour montrer une fleur du dos.
+FEW = 14
+
+
+def frame_of(out):
+    """Les deux travers d'une direction."""
+    side = unit(np.cross(out, [0.31, 0.2, 0.93]))
+    return side, np.cross(out, side)
+
+
+def harm(p, out, others, front):
+    """Ce qui gêne une fleur ouverte, de 0 à 1 chacun : le bois qui la traverse, le bois devant elle, les feuilles devant elle, une autre fleur."""
+    side, across = frame_of(out)
+    heart = p + out * LIFT
+    rings = [heart + out * high + far * (np.cos(a)[:, None] * side + np.sin(a)[:, None] * across)
+             for far, high, count in BOWL for a in [np.arange(count) / count * 2 * np.pi]]
+
+    def crossed(a, b):
+        way = b - a
+        far = np.linalg.norm(way)
+        ray = Vector(a), Vector(way / far), far
+        return 1 if solid.ray_cast(*ray)[0] is not None else 0.4 if fine_wood.ray_cast(*ray)[0] is not None else 0
+
+    rim = rings[-1]
+    spans = [(rings[0][0], q) for q in rings[1]] + list(zip(rings[1], rings[2])) + list(zip(rings[2], rim[::2])) + list(zip(rim, np.roll(rim, -1, 0)))
+    bowl = np.vstack(rings)
+    close = sum(solid.find_nearest(Vector(q), 0.16)[0] is not None for q in bowl) / len(bowl)
+    through = sum(crossed(a, b) for a, b in spans) / len(spans) + 0.5 * close
+    # La caméra choisit sa place jusqu'à une trentaine de degrés de biais (`viewOf`, camera.ts) : tout ce cône doit être libre.
+    ways = [out] + [unit(out + 0.55 * (np.cos(a) * side + np.sin(a) * across)) for a in np.arange(6) / 6 * 2 * np.pi]
+    before = sum(solid.ray_cast(Vector(q + w * 0.03), Vector(w), 8.0)[0] is not None for w in ways for q in bowl[::2]) / (len(ways) * len(bowl[::2]))
+    # Vue d'ensemble : une fleur que le visiteur voit d'abord ne se cache pas sous les feuilles.
+    to = unit(FRONT - heart) if front else out
+    gap = leaves[None] - bowl[:17, None]
+    ahead = gap @ to
+    veiled = np.any((ahead > 0.35) & (np.linalg.norm(gap - ahead[..., None] * to, axis=-1) < 0.6), 1).mean()
+    gap = others - heart
+    crowd = np.clip(2.6 - np.linalg.norm(gap, axis=1), 0, None).sum()
+    for w in ways:
+        ahead = gap @ w
+        aside = np.linalg.norm(gap - ahead[:, None] * w, axis=1)
+        crowd += np.clip(2.2 - aside, 0, None)[(ahead > 0.3) & (ahead < 8)].sum() * 1.4 / len(ways)
+    return through, before, veiled, crowd
+
+
+def clear(p, out, front):
+    """Écarte du bois et des autres fleurs celles qui en sont gênées, et elles seules : au plus 1,3 m et 35 degrés."""
+    draw = np.random.Generator(np.random.PCG64(SEED + DRAW))
+    p, out = p.copy(), out.copy()
+    first, faced = p.copy(), out.copy()
+    moved = set()
+    for _ in range(2):
+        for k in range(len(p)):
+            others = np.delete(p + out * LIFT, k, 0)
+
+            def cost(q, w):
+                through, before, veiled, crowd = harm(q, w, others, front[k])
+                float_ = max(0, leaf_tree.query(q)[0] - 1.15)
+                return (6 * through + 4 * before + (1.6 if front[k] else 0.3) * veiled + 0.5 * crowd + 3 * float_
+                        + 0.22 * np.linalg.norm(q - first[k]) + 0.5 * np.arccos(np.clip(w @ faced[k], -1, 1)))
+
+            through, before, _, crowd = harm(p[k], out[k], others, front[k])
+            if k + 1 in KEPT or (through < 0.03 and before < 0.08 and crowd < 0.3):  # des feuilles seules : `part` les écarte
+                continue
+            best, least = (p[k], out[k]), cost(p[k], out[k])
+            for turn in range(380):
+                wide = 1.0 if turn < 250 else 0.25
+                base = (first[k], faced[k]) if turn < 250 else best
+                q = base[0] + unit(draw.normal(size=3)) * 1.3 * wide * draw.random() ** 0.5
+                w = unit(base[1] + unit(draw.normal(size=3)) * 0.6 * wide * draw.random())
+                if np.linalg.norm(q - first[k]) > 1.3 or w @ faced[k] < 0.82:
+                    continue
+                now = cost(q, w)
+                if now < least:
+                    best, least = (q, w), now
+            p[k], out[k] = best
+            moved.add(k)
+    log(f'{len(moved)} fleurs dégagées : ' + ', '.join(f'{k + 1} ({np.linalg.norm(p[k] - first[k]):.1f} m, {np.degrees(np.arccos(np.clip(out[k] @ faced[k], -1, 1))):.0f}°)' for k in sorted(moved)))
+    return p, out
+
+def part(p, out, front):
+    """
+    Les grappes restées devant une fleur glissent sur les côtés : une fenêtre s'ouvre vers le visiteur, et vers le dehors pour celles du dos.
+    Une fleur du dos que peu de feuilles séparent du visiteur a les deux.
+    """
+    total = 0
+    for heart, way, seen in zip(p + out * (LIFT + 0.3), out, front):
+        to = unit(FRONT - heart)
+        for w in [to] if seen else [way, to]:
+            gap = leaves - heart
+            ahead = gap @ w
+            aside = gap - ahead[:, None] * w
+            far = np.linalg.norm(aside, axis=1)
+            k = np.flatnonzero((ahead > 0) & (ahead < 5) & (far < WINDOW))
+            if w is to and not seen and (len(k) > FEW or solid.ray_cast(Vector(heart), Vector(w), 30.0)[0] is not None):
+                continue
+            leaves[k] += aside[k] / np.maximum(far[k], 1e-3)[:, None] * (WINDOW * (1 + 0.25 * far[k] / WINDOW) - far[k])[:, None]
+            total += len(k)
+    log(f'{total} grappes écartées')
 
 
 # ---------------------------------------------------------------- attributs et export
@@ -828,15 +944,17 @@ def cloud(name, p, **attributes):
     bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, mesh))
 
 
+anchors = sockets()  # avant les feuilles : il en écarte
 cloud('WT_Tree_Leaves', leaves, _SPREAD=leaf_out, _GROW=np.column_stack([leaf_grow, leaf_edge, leaf_pad / len(PADS), warmth(leaves)]))
 cloud('WT_Tree_Lights', lights, _GROW=np.column_stack([light_grow, light_size, rng.random(LIGHTS), np.zeros(LIGHTS)]))
 
-for number, (p, out, grow) in enumerate(zip(*sockets()), 1):
+for number, (p, out, grow, place) in enumerate(zip(*anchors), 1):
     empty = bpy.data.objects.new(f'WT_Tree_FlowerSocket_{number:02d}', None)
     empty.location = (p[0], -p[2], p[1])
     empty.rotation_mode = 'QUATERNION'
     empty.rotation_quaternion = Vector((out[0], -out[2], out[1])).to_track_quat('Z', 'Y')  # +Y de la fleur vers le dehors
     empty['grow'] = round(float(grow), 4)
+    empty['place'] = [round(float(v), 4) for v in place]
     bpy.context.scene.collection.objects.link(empty)
 
 probe = [(0.0, 0.0), (3.0, 2.0), (-6.5, 4.0), (9.0, -7.0), (-2.0, 15.0), (14.0, 9.0)]

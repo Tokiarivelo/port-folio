@@ -48,6 +48,9 @@ paths:
 - Une médiane d'images cache les gels. Juger sur la moyenne (`FrameGovernor`, `paceOf`).
 - Un cap se compare à un tour près. Finir un trajet au plus court, puis amortir vers la consigne brute, fait refaire à l'œil le tour de l'arbre : à l'arrivée, la pose **devient** la consigne (`CameraRig.update`).
 - Tourner un ancrage (`out`) change la part tournée vers le visiteur, donc la place d'autres fleurs (`plant`). Comparer les places avant et après.
+- Déplacer un ancrage dans Blender change aussi la fleur qu'il reçoit. `place` garde la position d'avant : c'est elle que lit `plant`, jamais la nouvelle.
+- Un objet ajouté autour des branches (éventail, filament, rameau) doit lire `wtSight`, sinon il passe devant la fleur ouverte (`charms.ts`).
+- Sans carte graphique, une image prend une seconde, et la page apprend en retard quelle fleur est allumée. `run access clavier` échoue alors à « Échap » : comparer avec le site d'avant, ou allonger son attente de 250 ms.
 - Une fleur peut en cacher une autre : au clic, celle qui est sous le doigt et la plus proche de l'œil gagne (`pick`).
 - Une page qui bouge sous un curseur immobile envoie des `pointerover` : comparer la position avant de croire à un survol (`WorldStage.vue`).
 - Un contrôle qui vise une fleur ouverte calcule le milieu de la partie libre, jamais un point fixe de l'écran.

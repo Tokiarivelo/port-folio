@@ -28,6 +28,8 @@ export interface Socket {
   readonly turn: Quaternion;
   /** Instant de pousse du rameau qui la porte. */
   readonly grow: number;
+  /** x, y, z, part tournée vers le visiteur, avant que le modèle ne l'écarte du bois : c'est ce qui décide quelle fleur y pousse. */
+  readonly place: readonly [number, number, number, number];
 }
 
 export interface TreeModel {
@@ -71,7 +73,7 @@ export async function loadTree(url: string, onShare?: (share: number) => void): 
   wood.setAttribute('grain', woodLow.getAttribute('grain'));
   const sockets: Socket[] = [];
   scene.traverse((node) => {
-    if (node.name.startsWith('WT_Tree_FlowerSocket_')) sockets.push({ position: node.position, turn: node.quaternion, grow: Number(node.userData.grow) });
+    if (node.name.startsWith('WT_Tree_FlowerSocket_')) sockets.push({ position: node.position, turn: node.quaternion, ...(node.userData as Pick<Socket, 'grow' | 'place'>) });
   });
   return {
     wood, woodLow, twigs: part('WT_Tree_Twigs'), leaves: part('WT_Tree_Leaves'), lights: part('WT_Tree_Lights'),
@@ -149,7 +151,7 @@ function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUnifor
     shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}${fine ? SIGHT_GLSL : ''}attribute vec3 spread, flow, grain; attribute vec4 grow; ${shared}${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
-vec3 wtNow = wtBone(wtAxis, flow, vThick);${fine ? '\nvThick *= wtSight(wtNow, 0.95, 1.30); // un rameau s\'efface avec ses feuilles' : ''}
+vec3 wtNow = wtBone(wtAxis, flow, vThick);${fine ? '\nvThick *= wtSight(wtNow, 1.2, 1.55); // un rameau s\'efface avec ses feuilles' : ''}
 vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vGirth = length(spread) * ${scale.toFixed(1)}; vGrow = grow; vTwin = grain * grain; vCross = grain * grain.yzx; vUp = normal;`);
     shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; ${shared}${READ_NOISE_GLSL}${SHALLOWS_GLSL}${fine ? '' : (look.grain ? TWIST_GLSL : '') + LAY_GLSL(look.grain ? 0.28 : 1, look.grain
       ? 'wtBand += w * (0.25 + 0.5 * wtNoise(vec2(at.x * 6.0, at.y * 0.8)));'
@@ -283,7 +285,7 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   const foliage = createFoliage(model, tier, look, life, sight);
   bones.carry(foliage.carried);
   const embers = createEmbers(model, look, life, sight);
-  const charms = createCharms(model, look, life);
+  const charms = createCharms(model, look, { ...life, ...sight });
   object.add(foliage.object, embers.object, charms.object);
   return {
     object,
