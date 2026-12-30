@@ -1,6 +1,6 @@
 # Reprise
 
-**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D73) est dans `main` depuis le 30 décembre. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D74) et **l’arbre en plein écran** (D75) sont dans `main` depuis le 30 décembre. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
