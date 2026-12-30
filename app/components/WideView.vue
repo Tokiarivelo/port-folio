@@ -6,9 +6,9 @@ import type { Pointed } from '~/engine/host';
 
 /**
  * L'arbre en plein écran, sans les textes de la page : la frise en bas et, devant une fleur, sa légende courte avec de quoi lire la suite.
- * `spot` : où est la fleur à l'écran ; le moteur ne le dit qu'une fois la caméra arrivée.
+ * `spot` : où est la fleur à l'écran ; le moteur ne le dit qu'une fois la caméra arrivée. `still` : décor figé, les lumières de la frise ne bougent plus.
  */
-const props = defineProps<{ id: string | null; spot: Pointed | null; words: Pick<Words, 'flowers' | 'kinds' | 'lang' | 'ui'> }>();
+const props = defineProps<{ id: string | null; spot: Pointed | null; still: boolean; words: Pick<Words, 'flowers' | 'kinds' | 'lang' | 'ui'> }>();
 const emit = defineEmits<{ go: [id: string]; read: []; back: [] }>();
 
 /** Le résumé seul : la fiche est à un appui. */
@@ -19,7 +19,7 @@ const flower = computed<Flower | undefined>(() => {
 </script>
 
 <template>
-  <div class="wide">
+  <div class="wide" :class="{ still }">
     <Transition name="caption">
       <FlowerCaption v-if="flower && spot?.reached && spot.id === id" :key="flower.id" :flower="flower" :kind="words.kinds[flower.category]" :x="`${spot.x}px`" :y="`${spot.y}px`" :side="1">
         <p class="do">
@@ -28,7 +28,7 @@ const flower = computed<Flower | undefined>(() => {
         </p>
       </FlowerCaption>
     </Transition>
-    <JourneyLine :stop="id ? journey.indexOf(id) : -1" :words="words" @go="emit('go', $event)" />
+    <JourneyLine :stop="id ? journey.indexOf(id) : -1" :words="words" lively @go="emit('go', $event)" />
   </div>
 </template>
 
@@ -39,6 +39,13 @@ const flower = computed<Flower | undefined>(() => {
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
+}
+
+.still .line :deep(*),
+.still .line :deep(*)::before,
+.still .line :deep(*)::after {
+  animation: none;
+  transition: none;
 }
 
 .do {
@@ -63,7 +70,7 @@ const flower = computed<Flower | undefined>(() => {
 /* Image debout : la légende se rapproche de la fleur, pour finir au-dessus de la frise. */
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   .wide .caption {
-    --drop: clamp(2.5rem, 24svh - 5.5rem, 8rem);
+    --drop: clamp(1.6rem, 24svh - 6.6rem, 6.9rem);
   }
 }
 

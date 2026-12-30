@@ -279,7 +279,7 @@ onBeforeUnmount(() => {
     <p v-else-if="state === 'off' && home" class="notice">{{ words.ui.unavailable }}</p>
   </div>
   <!-- Après les commandes : au clavier, la frise vient juste derrière le bouton qui l'a ouverte. -->
-  <LazyWideView v-if="bare && phase === 'exploring'" :id="flowerId" :spot="spot" :words="words" @go="visit" @read="read" @back="home || navigateTo(words.to('/'))" />
+  <LazyWideView v-if="bare && phase === 'exploring'" :id="flowerId" :spot="spot" :still="still" :words="words" @go="visit" @read="read" @back="home || navigateTo(words.to('/'))" />
   <LazyFilmCaption v-if="state === 'on' && filming" :cue="cue" :paused="phase === 'paused'" :words="words" @go="fromFilm" />
   <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" @busy="busy = $event" />
   <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" :label="words.ui.loadingLabel" :text="words.ui.loading" />

@@ -2,6 +2,7 @@
 import { createApp, h, ref } from 'vue';
 import FilmCaption from '../../app/components/FilmCaption.vue';
 import FlowerNames from '../../app/components/FlowerNames.vue';
+import WideView from '../../app/components/WideView.vue';
 import { lastingOf } from '../../app/data/caption';
 import { flowers, journey } from '../../app/data/portfolio';
 import { french } from '../../app/data/ui';
@@ -16,11 +17,15 @@ const versions = get('versions');
 const tier = get<HTMLSelectElement>('tier');
 const still = get<HTMLButtonElement>('still');
 const story = get<HTMLButtonElement>('story');
+const wide = get<HTMLButtonElement>('wide');
 const first: LookId = parseLook(new URLSearchParams(location.search).get('version')) ?? DEFAULT_LOOK;
 const cue = ref<Cue>({ stop: -1, shown: false, side: 1 });
 const spot = ref<Pointed | null>(null);
 const roomy = matchMedia('(hover: hover) and (min-aspect-ratio: 23/20) and (min-width: 48rem)').matches; // comme `WorldStage.vue`
 let calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const large = ref(false); // l'arbre en plein écran, avec la frise du site
+const chosen = ref<string | null>(null);
+const frozen = ref(calm);
 
 try {
   let telling = false;
@@ -34,17 +39,22 @@ try {
     onSpot: (next) => { spot.value = next; },
     onCue: (next) => {
       cue.value = next;
-      document.body.classList.toggle('film', next.stop >= 0);
+      document.body.classList.toggle('film', next.stop >= 0 || large.value);
     },
     onTier: (value) => { tier.value = value; },
     onPhase: (phase) => {
       telling = phase === 'growing' || phase === 'paused' || phase === 'skipping';
       story.textContent = telling ? 'Passer' : 'Voir pousser l’arbre';
       versions.toggleAttribute('inert', telling);
+      wide.hidden = telling;
     },
   }, 'page'); // une page publiée seule n'a pas le droit d'ouvrir un worker
   document.body.classList.add('on');
-  createApp({ render: () => (cue.value.stop >= 0 ? h(FilmCaption, { cue: cue.value, paused: false, words: french, onGo: focus }) : h(FlowerNames, { spot: spot.value, roomy, words: french })) }).mount('#film');
+  createApp({ render: () => {
+    if (cue.value.stop >= 0) return h(FilmCaption, { cue: cue.value, paused: false, words: french, onGo: focus });
+    if (large.value) return h(WideView, { id: chosen.value, spot: spot.value, still: frozen.value, words: french, onGo: focus, onRead: () => widen(false), onBack: () => focus(null) });
+    return h(FlowerNames, { spot: spot.value, roomy, words: french });
+  } }).mount('#film');
   world.beckon(true);
 
   const mark = (id: LookId): void => { for (const button of versions.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.value === id)); };
@@ -64,30 +74,43 @@ try {
   }
   mark(first);
 
-  let open: string | null = null;
   function focus(id: string | null): void {
-    open = id;
+    chosen.value = id;
     world.focus(id);
     const flower = flowers.find((one) => one.id === id);
-    get('card').hidden = !flower;
+    get('card').hidden = !flower || large.value;
     get('name').textContent = flower?.title ?? '';
     get('line').textContent = flower?.summary ?? '';
   }
+
+  function widen(on: boolean): void {
+    large.value = on;
+    world.widen(on);
+    document.body.classList.toggle('film', on);
+    document.body.classList.toggle('large', on);
+    wide.textContent = on ? 'Afficher les détails' : 'Plein écran';
+    get('card').hidden = !chosen.value || on;
+  }
+  wide.addEventListener('click', () => widen(!large.value));
 
   const relabel = (): void => { still.textContent = calm ? 'Animer' : 'Figer'; story.hidden = calm; };
   relabel();
   tier.addEventListener('change', () => { world.setTier(parseTier(tier.value) ?? 'balanced'); });
   still.addEventListener('click', () => {
     calm = !calm;
+    frozen.value = calm;
     world.setStill(calm);
     relabel();
   });
   story.addEventListener('click', () => {
-    if (!telling) focus(null);
+    if (!telling) {
+      widen(false);
+      focus(null);
+    }
     world.tell(telling ? 'skip' : 'replay');
   });
   get('back').addEventListener('click', () => focus(null));
-  addEventListener('keydown', (event) => { if (event.key === 'Escape' && open) focus(null); });
+  addEventListener('keydown', (event) => { if (event.key === 'Escape' && chosen.value) focus(null); });
 
   // Un doigt ou la souris tourne, deux doigts ou la molette approchent, un appui bref ouvre une fleur.
   const fingers = new Map<number, { x: number; y: number }>();
@@ -127,7 +150,7 @@ try {
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    if (!open) world.orbit(0, 0, Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.0016));
+    if (!chosen.value) world.orbit(0, 0, Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.0016));
   }, { passive: false });
 } catch (error) {
   console.warn(error);
