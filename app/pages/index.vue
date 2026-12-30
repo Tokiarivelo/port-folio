@@ -290,28 +290,38 @@ nav {
   }
 
   footer {
-    gap: 0.25rem 0.45rem;
+    gap: 0.5rem 1.1rem;
     font-size: 0.96875rem;
   }
 
   .button {
-    margin-right: 0.2rem;
     padding-inline: 0.8rem;
   }
 
-  /* Téléphone étroit : les liens du bas perdent leur pictogramme, et tiennent sur une ligne. */
-  @container (max-width: 20rem) {
-    footer .tap :deep(.lucide),
-    footer .tap .lucide {
-      display: none;
-    }
-
-    footer .tap {
-      margin-right: 0.5rem;
+  /*
+   * Téléphone : deux boutons d'un bord à l'autre, puis les liens répartis sur la ligne du dessous.
+   * Sans leur pictogramme, ils ont la place de respirer : au moins 1rem entre deux, jamais collés.
+   */
+  @container (max-width: 24rem) {
+    footer {
+      gap: 0.5rem 1rem;
+      justify-content: space-between;
     }
 
     .button {
-      padding-inline: 0.6rem;
+      flex: 1 1 42%; /* à deux, ils remplissent la ligne : les logos restent avec les liens */
+      justify-content: center;
+      padding-inline: 0.5rem;
+      white-space: nowrap;
+    }
+
+    .brands {
+      margin-right: -0.75rem;
+    }
+
+    footer .tap :deep(.lucide),
+    footer .tap .lucide {
+      display: none;
     }
   }
 
@@ -332,16 +342,12 @@ nav {
 
   @container (max-width: 18rem) {
     footer {
+      column-gap: 0.7rem;
       font-size: 0.9rem;
     }
 
-    .button,
-    footer .tap {
-      margin-right: 0;
-    }
-
-    .brands {
-      margin-right: -0.6rem;
+    .button {
+      flex-basis: auto;
     }
 
     summary {
@@ -382,7 +388,7 @@ nav {
     margin-top: auto;
   }
 
-  @container (max-height: 27.4rem) {
+  @container (max-height: 28.2rem) {
     header p + p {
       display: none;
     }

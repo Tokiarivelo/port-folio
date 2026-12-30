@@ -388,6 +388,13 @@ canvas {
   color: var(--moon);
 }
 
+/* Téléphone couché : elle reste dans la moitié du décor, sans toucher les liens de l'accueil. */
+@media (min-aspect-ratio: 23/20) and (max-height: 33.99rem) {
+  .notice {
+    max-width: 38vw;
+  }
+}
+
 .hint {
   position: fixed;
   bottom: max(1.6rem, env(safe-area-inset-bottom));
