@@ -181,7 +181,7 @@ async function film(one) {
   let low = { ratio: Infinity, text: '' };
   for (const second of [16, 37.9, 67.5]) {
     await page.evaluate(async (at) => { await window.__world.tellAt(at); await window.__world.record(0); }, second);
-    await page.locator('.film .panel').waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.film .panel').length === 1); // la légende d'avant met un instant à partir
     await page.waitForTimeout(900); // la page a fini de s'effacer
     problems.push(...await page.evaluate(layout, !!one.touch), ...await page.evaluate((at) => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
@@ -212,7 +212,7 @@ async function large(one) {
     if (id) {
       await page.locator(`.years a[href="/fleur/${id}"]`).click();
       await page.waitForURL(`**/fleur/${id}*`);
-      await page.locator('.wide .panel').waitFor();
+      await page.waitForFunction(() => document.querySelectorAll('.wide .panel').length === 1 && !document.querySelector('.wide .caption-leave-active'));
     }
     await page.mouse.move(2, one.height / 2); // sans l'infobulle de l'étape touchée
     await page.waitForTimeout(700);
