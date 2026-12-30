@@ -4,6 +4,7 @@ import { categories, type Flower } from '~/data/portfolio';
 
 /**
  * La légende d'une fleur, reliée à elle par un trait : celle du film d'ouverture, et la même au survol (`brief`), plus vive et plus petite.
+ * Les textes sont du décor (`aria-hidden`), lettre par lettre ; ce que la page glisse dedans (`slot`) se lit et se touche.
  * `x`, `y` : où se tient la fleur. `side` : -1, la légende est à sa gauche. `low` : la fleur est en haut de l'écran, la légende passe dessous.
  */
 const props = defineProps<{ flower: Flower; kind: string; x: string; y: string; side: number; brief?: boolean; low?: boolean }>();
@@ -29,8 +30,8 @@ const lines = computed(() => [{ name: 'title', words: cut(props.flower.title) },
     <span class="lead" />
     <div class="panel">
       <span class="tab" />
-      <p class="kind"><CategoryGlyph :category="flower.category" /> {{ kind }}<span v-if="span">{{ span }}</span></p>
-      <p v-for="line in lines" :key="line.name" :class="line.name"><template v-for="({ letters, from }, w) in line.words" :key="w"><span class="word"><i v-for="(letter, i) in letters" :key="i" :style="{ '--n': from + i }">{{ letter }}</i></span>{{ ' ' }}</template></p>
+      <p class="kind" aria-hidden="true"><CategoryGlyph :category="flower.category" /> {{ kind }}<span v-if="span">{{ span }}</span></p>
+      <p v-for="line in lines" :key="line.name" :class="line.name" aria-hidden="true"><template v-for="({ letters, from }, w) in line.words" :key="w"><span class="word"><i v-for="(letter, i) in letters" :key="i" :style="{ '--n': from + i }">{{ letter }}</i></span>{{ ' ' }}</template></p>
       <slot />
     </div>
   </div>

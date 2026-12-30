@@ -57,6 +57,7 @@ function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, o
       focus: (...given) => send('focus', given),
       light: (...given) => send('light', given),
       beckon: (...given) => send('beckon', given),
+      widen: (...given) => send('widen', given),
       look: (...given) => send('look', given),
       view: (...given) => send('view', given),
       stats: () => stats,
@@ -92,7 +93,7 @@ function lead(worker: Worker, canvas: HTMLCanvasElement, { onProgress, onTier, o
 
 /**
  * Ouvre le décor hors du fil de la page si le navigateur le permet, dans la page sinon. Le moteur est le même, et `World` aussi.
- * Ce fichier ne contient pas three : il peut faire partie du JavaScript initial.
+ * Ce fichier ne contient pas three : la page le charge avant de savoir où le moteur tournera.
  */
 export async function openWorld(canvas: HTMLCanvasElement, options: Wanted, thread: 'worker' | 'page' = 'worker'): Promise<World> {
   const worker = thread === 'worker' ? await hire(canvas) : null;

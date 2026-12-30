@@ -1,13 +1,13 @@
 // Se comporte comme un visiteur sur le site produit et vérifie ce qui casse sans bruit : mémoire, pause, navigation, perte du GPU.
 //   pnpm visit                     tout, deux parties à la fois
-//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue, son, partage, survol
+//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue, son, partage, survol, large
 //   pnpm visit http://localhost:3000   serveur de développement
 import { inWorker, launch } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const args = process.argv.slice(2);
 const url = args.find((arg) => arg.startsWith('http'));
-const PARTS = { qualite, parcours, versions, retard, langue, son, partage, survol };
+const PARTS = { qualite, parcours, versions, retard, langue, son, partage, survol, large };
 const wanted = args.filter((arg) => arg !== url);
 const unknown = wanted.filter((name) => !PARTS[name]);
 if (unknown.length) throw new Error(`Partie inconnue : ${unknown.join(', ')}. Choix : ${Object.keys(PARTS).join(', ')}`);
@@ -387,6 +387,36 @@ async function survol() {
   await page.mouse.click(x + 24, y + 22);
   check('un clic ouvre sa page', await page.waitForURL('**/fleur/melodiscape*', { timeout: 8000 }).then(() => true, () => false));
   check('aucune erreur dans la console du survol', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
+}
+
+/** L'arbre en plein écran : une étape choisie pendant le film, la frise, la légende, puis le retour des textes. */
+async function large() {
+  const { page, errors } = await arrive(1100, 620);
+  const main = page.locator('main');
+  const panel = (title) => appears(page.locator('.wide .caption .title', { hasText: title }), 15000);
+  // Pendant le film : il s'arrête, et l'on arrive devant la fleur sans que les textes reviennent.
+  await page.locator('.film .years a[href="/fleur/madamonitor"]').click({ timeout: 60000 });
+  check('une étape touchée pendant le film mène à sa fleur', await page.waitForURL('**/fleur/madamonitor*', { timeout: 15000 }).then(() => true, () => false));
+  check('la légende s’ouvre une fois la caméra arrivée', await panel('Développeur .NET'));
+  check('les textes restent effacés', !(await main.isVisible()));
+  await page.locator('.wide .years a[href="/fleur/digidom"]').click();
+  check('la frise mène d’une fleur à l’autre', await panel('Digidom') && page.url().includes('/fleur/digidom'));
+  check('l’étape en cours est dite', await page.locator('.years [aria-current="step"]').getAttribute('aria-label') === '2019, Digidom');
+  await page.goBack();
+  check('le bouton Retour revient à la fleur d’avant', await panel('Développeur .NET') && page.url().includes('madamonitor'));
+  await page.getByRole('button', { name: 'Lire la fiche' }).click();
+  check('« Lire la fiche » ramène les textes, le clavier sur le titre', await main.isVisible() && await page.evaluate(() => document.activeElement?.tagName === 'H1'));
+  await page.getByRole('button', { name: 'Voir l’arbre en plein écran' }).click();
+  await panel('Développeur .NET');
+  await page.getByRole('button', { name: 'Retour à l’arbre' }).click();
+  await page.waitForFunction(() => location.pathname === '/');
+  check('« Retour à l’arbre » garde le plein écran', !(await main.isVisible()) && await page.locator('.wide .years').isVisible());
+  await page.locator('.wide .years a[href="/fleur/melodiscape"]').hover();
+  check('survoler une étape allume sa fleur dans l’arbre', await appears(page.locator('.names .title', { hasText: 'Melodiscape' })));
+  await page.getByRole('button', { name: 'Afficher les détails' }).click();
+  check('« Afficher les détails » rend l’accueil', await main.isVisible() && await page.locator('.wide').count() === 0);
+  check('aucune erreur dans la console du plein écran', errors.length === 0, errors.join(' | ').slice(0, 300));
   await page.context().close();
 }
 

@@ -261,10 +261,22 @@ button,
     transition: --tree 0.35s var(--ease-out);
   }
 
+  /* Sans texte, l'arbre va jusqu'à la frise. */
+  html.grand {
+    --tree: calc(100svh - 5rem);
+  }
+
   /* Une liste ouverte prend sa place ; il reste celle des commandes. */
-  html:has(.home details[open]) {
+  html:has(.home details[open]):not(.grand) {
     --tree: max(4.25rem, min(20svh, 100svh - 34rem), 100svh - 43rem);
   }
+}
+
+/* L'arbre en plein écran : la page s'efface en entier, clavier et lecteur d'écran compris ; ses textes reviennent d'un bouton. */
+html.grand main {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.35s ease-in, visibility 0s 0.35s;
 }
 
 /*

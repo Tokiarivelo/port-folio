@@ -28,6 +28,10 @@ const VIEWS = [
   { id: 'petit', path: '/?qualite=performance&t=12', width: 320, height: 568, mobile: true },
   { id: 'couche', path: '/fleur/mitsinjo-grid?qualite=performance&t=12', width: 844, height: 390, mobile: true },
   { id: 'tablette', path: '/fleur/melodiscape?qualite=performance&t=12', width: 768, height: 1024, mobile: true },
+  { id: 'grand', path: '/?qualite=balanced&t=12', width: 1440, height: 900, large: true },
+  { id: 'grand-tel', path: '/?qualite=balanced&t=12', width: 390, height: 844, mobile: true, large: true },
+  { id: 'grand-fleur', path: '/fleur/digidom?qualite=balanced&t=12', width: 1440, height: 900, large: true },
+  { id: 'grand-fleur-tel', path: '/fleur/digidom?qualite=balanced&t=12', width: 390, height: 844, mobile: true, large: true },
   { id: 'cosmos', path: '/?qualite=high&t=12&version=1', width: 1440, height: 900 },
   { id: 'canopee', path: '/?qualite=high&t=12&version=2', width: 1440, height: 900 },
   { id: 'glycine', path: '/?qualite=high&t=12&version=3', width: 1440, height: 900 },
@@ -158,6 +162,11 @@ for (const view of views) {
     await page.evaluate(async (id) => { window.__world.light(id); await window.__world.record(1500); }, view.light);
     await page.locator('.caption .panel').waitFor();
     await page.waitForTimeout(900);
+  }
+  if (view.large) {
+    await page.getByRole('button', { name: 'Voir l’arbre en plein écran' }).click();
+    if (view.path.startsWith('/fleur')) await page.locator('.wide .panel').waitFor();
+    await page.evaluate(() => window.__world.record(2000)); // le sujet a fini de se recentrer
   }
   if (view.bare) await page.addStyleTag({ content: '#__nuxt > :not(.stage), .controls { display: none !important } .stage::after { display: none }' });
   const uncovered = !ready || view.bare || await reachable(page); // avant d'ouvrir le volet, qui couvre tout

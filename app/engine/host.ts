@@ -124,6 +124,8 @@ export interface World {
   light(id: string | null, category?: string | null): void;
   /** Dans la vue d'ensemble, des fleurs bien en vue s'ouvrent à tour de rôle pour inviter le visiteur. */
   beckon(on: boolean): void;
+  /** La page a effacé ses textes : l'image entière est à l'arbre, et `onSpot` suit aussi la fleur approchée. */
+  widen(on: boolean): void;
   /** La fleur visible sous ce point (pixels depuis le coin du décor), ou la plus proche de lui, jusqu'à `REACH` pixels. */
   pick(x: number, y: number): Promise<string | null>;
   /** Regard de -1 à 1 : le décor se décale à peine, pour donner la profondeur. */
@@ -287,6 +289,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let stand = standBack(page.width, page.height);
   /** 0 = vue d'ensemble, 1 = face à une fleur : décale l'image vers la partie libre de l'écran. */
   let near = 0;
+  /** 1 = aucun texte à l'écran : le sujet se recentre. */
+  let bare = 0;
+  let toBare = 0;
   let framed = -1;
   let focused: string | null = null;
   /** La fleur approchée : le feuillage s'écarte devant elle, la mise au point y est, et il se referme sur elle quand on repart. */
@@ -364,11 +369,11 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   function compose(): void {
     const aside = telling() ? frame.aside : 0;
     const side = telling() ? take.side : 0;
-    const key = near + aside * 10 + side * 100;
+    const key = near + aside * 10 + side * 100 + bare * 1000;
     if (key === framed) return;
     framed = key;
     const { width, height } = page;
-    const [x, y] = subjectShift(width, height, near);
+    const [x, y] = subjectShift(width, height, near, bare);
     const [filmX, filmY] = filmShift(width, height, side);
     camera.setViewOffset(width, height, width * (x + (filmX - x) * aside), height * (y + (filmY - y) * aside), width, height);
   }
@@ -548,7 +553,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     const seen = (flowers?.anchors ?? []).filter(({ at, out }) => {
       spot.copy(at).project(camera);
       // Dans l'image, et hors du texte de l'accueil : son nom s'écrirait dessus.
-      if (Math.abs(spot.x) > 0.92 || Math.abs(spot.y) > 0.92 || (spot.x < -0.12 && besideText(page.width, page.height))) return false;
+      if (Math.abs(spot.x) > 0.92 || Math.abs(spot.y) > 0.92 || (spot.x < -0.12 && !toBare && besideText(page.width, page.height))) return false;
       eyeLine.copy(camera.position).sub(at).normalize();
       return eyeLine.dot(out) > -0.1 && veils(at) < 2;
     });
@@ -562,7 +567,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   /** Dit à la page où écrire le nom de la fleur montrée. La page n'est prévenue que si la place a bougé d'un demi-pixel. */
   function point(): void {
     if (!options.onSpot) return;
-    const id = phase === 'exploring' && !focused ? lit.id ?? flowers?.host : null;
+    // Devant une fleur, seulement sans les textes, et une fois arrivé : sa légende s'ouvre alors à côté d'elle.
+    const reached = toBare && bare > 0.9 && !rig.flying ? focused : null;
+    const id = phase !== 'exploring' ? null : focused ? reached : lit.id ?? flowers?.host;
     const flower = id ? flowers!.anchors.find((one) => one.id === id) : null;
     if (!flower) {
       if (shownSpot) options.onSpot(shownSpot = null);
@@ -571,7 +578,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     marker.copy(flower.at).addScaledVector(flower.out, 0.3 * flower.size).project(camera);
     const x = (marker.x * 0.5 + 0.5) * page.width;
     const y = (0.5 - marker.y * 0.5) * page.height;
-    const asked = lit.id !== null;
+    const asked = !focused && lit.id !== null;
     if (shownSpot && shownSpot.id === flower.id && shownSpot.asked === asked && Math.abs(shownSpot.x - x) + Math.abs(shownSpot.y - y) < 0.5) return;
     options.onSpot(shownSpot = { id: flower.id, x, y, asked });
   }
@@ -668,6 +675,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     rig.update(dt);
     const toNear = rig.focused ? 1 : 0;
     if (near !== toNear) near = Math.abs(toNear - near) < 0.002 ? toNear : near + (toNear - near) * (1 - Math.exp(-dt / 0.32));
+    if (bare !== toBare) bare = Math.abs(toBare - bare) < 0.002 ? toBare : bare + (toBare - bare) * (1 - Math.exp(-dt / 0.32));
     flowers?.ease(dt);
     if (lure.now !== lure.to) {
       lure.now = Math.abs(lure.to - lure.now) < 0.004 ? lure.to : lure.now + (lure.to - lure.now) * (1 - Math.exp(-dt / 0.5));
@@ -1069,6 +1077,12 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       if (lit.id === id && lit.category === category) return;
       lit = { id, category };
       attend();
+    },
+    widen: (on) => {
+      toBare = on ? 1 : 0;
+      if (!still) return;
+      bare = toBare;
+      draw(clock);
     },
     beckon: (on) => {
       beckoning = on;
