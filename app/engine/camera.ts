@@ -283,7 +283,7 @@ export const besideText = (width: number, height: number): boolean => width / he
 /** Image debout : part de la hauteur que le texte de l'accueil laisse à l'arbre. Le même calcul que `--tree` (main.css) : les deux changent ensemble. */
 export function treeShare(width: number, height: number): number {
   const rem = (width >= 640 && width / height <= 0.65 ? width * 0.0436 : clamp(width * 0.022, 17, 24)) / height;
-  return Math.max(0.2, Math.min(0.4, 1 - 23.75 * rem), 1 - 29 * rem);
+  return Math.max(0.2, Math.min(0.4, 1 - 24 * rem), 1 - 29.3 * rem);
 }
 
 /**

@@ -44,7 +44,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D73. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D74. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 

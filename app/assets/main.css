@@ -254,9 +254,9 @@ button,
     font-size: min(8.4vw, 2.25rem); /* le nom tient sur deux lignes à 320 px */
   }
 
-  /* L'arbre prend ce que le texte laisse : 29rem avec la présentation, 23.75rem sans elle (écran court), et jamais moins de 20 % de l'écran. */
+  /* L'arbre prend ce que le texte laisse : 29.3rem avec la présentation, 24rem sans elle (écran court), et jamais moins de 20 % de l'écran. */
   html {
-    --tree: max(20svh, min(40svh, 100svh - 23.75rem), 100svh - 29rem);
+    --tree: max(20svh, min(40svh, 100svh - 24rem), 100svh - 29.3rem);
 
     transition: --tree 0.35s var(--ease-out);
   }
