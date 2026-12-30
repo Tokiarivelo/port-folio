@@ -19,6 +19,8 @@ export async function loadTree(file: string): Promise<TreeModel> {
       const values = Array.from({ length: accessor.getCount() }, (_, i) => accessor.getElement(i, [])).flat();
       geometry.setAttribute(key.toLowerCase().replace(/^_/, ''), new BufferAttribute(new Float32Array(values), accessor.getElementSize()));
     }
+    const corners = primitive.getIndices()?.getArray();
+    if (corners) geometry.setIndex(new BufferAttribute(Uint32Array.from(corners), 1));
     return geometry;
   };
   const wood = part('WT_Tree_Wood');
