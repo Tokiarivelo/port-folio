@@ -25,6 +25,7 @@ export interface Ui {
   readonly otherLanguage: string;
   readonly fullPage: string;
   readonly back: string;
+  readonly overview: string;
   readonly languages: string;
   readonly licences: string;
   readonly height: string;
@@ -72,23 +73,24 @@ export interface Ui {
 
 export const ui: Ui = {
   nav: 'Contenu du portfolio',
-  write: 'M’écrire',
-  readAll: 'Tout lire sur une page',
+  write: 'Contact',
+  readAll: 'Parcours complet',
   cv: 'Télécharger le CV',
-  cvTitle: 'Le CV',
-  cvNote: 'Le contenu de cette page en PDF, prêt à imprimer.',
+  cvTitle: 'CV en PDF',
+  cvNote: 'Le contenu de cette page, prêt à imprimer ou à transmettre.',
   otherLanguage: 'English',
   fullPage: 'Parcours complet',
-  back: 'Retour à l’arbre',
+  back: 'Retour à l’accueil',
+  overview: 'Vue d’ensemble',
   languages: 'Langues',
   licences: 'Licences des polices et des bibliothèques',
   height: 'Changer la hauteur de la fiche',
   rank: (label, rank, total) => `${label}, ${rank} sur ${total}`,
   role: 'Rôle',
   period: 'Période',
-  tools: 'Outils',
-  restricted: 'Dépôt privé : le code et les écrans ne sont pas publiés.',
-  neighbours: 'Fleurs voisines',
+  tools: 'Technologies',
+  restricted: 'Projet confidentiel : le code source et les captures d’écran ne sont pas publics.',
+  neighbours: 'Fiches voisines',
   previous: 'Précédente',
   next: 'Suivante',
   show3d: 'Afficher le décor 3D',
@@ -96,13 +98,13 @@ export const ui: Ui = {
   pause: 'Pause',
   resume: 'Reprendre',
   unavailable: 'Décor animé indisponible dans ce navigateur',
-  hint: 'Survolez une fleur, cliquez pour l’ouvrir',
+  hint: 'Cliquez sur une fleur pour explorer mon parcours',
   hintTouch: 'Touchez une fleur pour l’ouvrir',
   open: 'Cliquer pour ouvrir',
   wide: 'Voir l’arbre en plein écran',
   details: 'Afficher les détails',
   read: 'Lire la fiche',
-  timeline: 'Frise des années',
+  timeline: 'Frise chronologique',
   loading: 'Un monde prend racine…',
   loadingLabel: 'Chargement du décor',
   settings: 'Réglages',
@@ -115,9 +117,9 @@ export const ui: Ui = {
   looks: { cosmos: 'Cosmos', canopee: 'Canopée', glycine: 'Glycine', bonsai: 'Bonsaï', lucioles: 'Lucioles' },
   motion: 'Mouvement',
   animated: 'Décor animé',
-  replay: 'Revoir la croissance',
+  replay: 'Revoir l’introduction',
   sound: 'Son',
-  hear: 'Entendre le lieu',
+  hear: 'Ambiance sonore',
   volume: 'Volume',
   mute: 'Couper le son',
   unmute: 'Mettre le son',

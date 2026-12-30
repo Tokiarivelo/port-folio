@@ -113,7 +113,7 @@ export class CameraRig {
   readonly pose: Pose;
   private readonly from: Pose;
   private readonly target: Pose;
-  /** D'où l'on est parti : c'est là que ramène « Retour à l'arbre ». */
+  /** D'où l'on est parti : c'est là que ramène « Retour à l'accueil ». */
   private readonly kept: Pose;
   private route: Route = { turn: 0, away: 0, rise: 0 };
   private lasts = FLIGHT_SECONDS;

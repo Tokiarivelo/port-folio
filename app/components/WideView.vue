@@ -24,7 +24,7 @@ const flower = computed<Flower | undefined>(() => {
       <FlowerCaption v-if="flower && spot?.reached && spot.id === id" :key="flower.id" :flower="flower" :kind="words.kinds[flower.category]" :x="`${spot.x}px`" :y="`${spot.y}px`" :side="1">
         <p class="do">
           <button type="button" class="with-icon" @click="emit('read')"><BookOpen />{{ words.ui.read }}</button>
-          <button type="button" class="with-icon back" @click="emit('back')"><ArrowLeft />{{ words.ui.back }}</button>
+          <button type="button" class="with-icon back" @click="emit('back')"><ArrowLeft />{{ words.ui.overview }}</button>
         </p>
       </FlowerCaption>
     </Transition>

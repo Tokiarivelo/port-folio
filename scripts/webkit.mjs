@@ -36,7 +36,7 @@ async function visit(name, options) {
     await page.waitForTimeout(1500);
     await photo('accueil');
     await button('Réglages').click();
-    check('le volet s’ouvre, le son y est coché', await page.getByLabel('Entendre le lieu').isChecked());
+    check('le volet s’ouvre, le son y est coché', await page.getByLabel('Ambiance sonore').isChecked());
     await page.waitForTimeout(500);
     await photo('reglages');
     await page.keyboard.press('Escape');
@@ -46,7 +46,7 @@ async function visit(name, options) {
     await page.waitForTimeout(2500);
     await photo('fleur');
     await page.getByRole('link', { name: 'English' }).click();
-    check('la fiche passe en anglais', await appears(page.getByText('Back to the tree')));
+    check('la fiche passe en anglais', await appears(page.getByText('Back to home')));
     await page.goBack();
     await page.goBack();
     check('Retour ramène à l’arbre', await page.waitForFunction(() => location.pathname === '/', null, { timeout: 5000 }).then(() => true, () => false));

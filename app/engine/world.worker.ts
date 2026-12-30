@@ -3,6 +3,7 @@
  * navigateur dessine en WebGL 2 dans un worker (Safari depuis la version 17).
  */
 import type { World, WorldOptions } from './host';
+import { askEarly, TREES } from './early';
 import type { Told, Asked } from './remote';
 
 const page = globalThis as unknown as { postMessage(told: Told): void; onmessage: ((event: { data: Asked }) => void) | null };
@@ -21,7 +22,10 @@ function able(): boolean {
 }
 
 async function open(canvas: OffscreenCanvas, given: Pick<WorldOptions, 'viewport'>): Promise<void> {
-  const { createWorld } = await import('./host');
+  const { cloudsUrl, barkUrl, treesUrl, look, story } = given as WorldOptions;
+  // Pendant le film, l'arbre a tout son temps : le moteur passe d'abord.
+  askEarly(story === 'play' ? [cloudsUrl, barkUrl] : [cloudsUrl, barkUrl, treesUrl + TREES[look]]);
+  const { createWorld } = await engine;
   world = await createWorld(canvas, {
     ...given as WorldOptions,
     onProgress: (value) => page.postMessage({ kind: 'progress', value }),
@@ -57,4 +61,9 @@ page.onmessage = ({ data }) => {
   if (data.id) void Promise.resolve(answer).then((value) => page.postMessage({ kind: 'answer', id: data.id, value, stats: world!.stats() }));
 };
 
-page.postMessage({ kind: 'able', value: able() });
+const draws = able();
+page.postMessage({ kind: 'able', value: draws });
+/** Il part dès la réponse : la page, encore occupée à s'afficher, peut mettre du temps à céder sa toile. */
+const engine = draws ? import('./host') : new Promise<never>(() => {});
+engine.catch(() => {}); // l'échec se dira à l'ouverture
+

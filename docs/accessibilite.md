@@ -34,7 +34,7 @@ Non mesurés : l'étiquette au survol d'une fleur et les paliers `balanced` et `
 | Entrée, Tab, Tab | La liste s'ouvre ; « Mitsinjo Grid », puis « Melodiscape » |
 | Entrée | La fiche s'ouvre, le curseur est sur son titre, l'onglet prend son nom |
 | Tab | « Ouvrir la démo » |
-| Échap | Retour à l'arbre, liste rouverte, sur « Melodiscape » |
+| Échap | Retour à l'accueil, liste rouverte, sur « Melodiscape » |
 
 Le contour du curseur est visible à chaque arrêt.
 

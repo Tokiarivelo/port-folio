@@ -172,7 +172,7 @@ for (const view of views) {
   const uncovered = !ready || view.bare || await reachable(page); // avant d'ouvrir le volet, qui couvre tout
   if (view.panel) {
     await page.getByRole('button', { name: 'Réglages' }).click();
-    await page.getByLabel('Entendre le lieu').check();
+    await page.getByLabel('Ambiance sonore').check();
     await page.waitForTimeout(400);
     await page.locator('.sound').scrollIntoViewIfNeeded();
   }

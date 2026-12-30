@@ -43,6 +43,17 @@ Mesurés le 29 décembre 2026, version 5, arbre adulte, ancienne et nouvelle ver
 - **Lumière**, film de l'écran du téléphone (0 à 255) : arbre adulte 42 → 50 ; creux du récit 26 → 45, sans plus aucun noir soudain.
 - Console en `high` : 36 erreurs WebGL (« invalid mailbox », image incomplète) → 0, même essai.
 
+## Chargement, 30 décembre 2026 (D83)
+
+Rendu logiciel, réseau ralenti côté serveur, ancien et nouveau site à tour de rôle. L'image est la même au pixel près.
+
+| Visite | Avant | Après |
+|---|---|---|
+| Lien direct vers une fiche, 1,6 Mbit/s, 150 ms | 15,2 à 15,4 s | 14,2 à 14,4 s |
+| Retour à l'accueil, 9 Mbit/s, 150 ms | 7,5 s | 6,5 à 7,0 s |
+
+Sur une vraie carte, à mesurer : la compilation y est plus rapide, la part du réseau plus grande.
+
 ## Dix minutes sur le téléphone
 
 TCL T702W, Mali-G57 MC2, Chrome 159, 360 × 623 à densité 3, `?mesure` en `balanced`, version 5, arbre adulte, 29 décembre 2026, de 16 h 28 à 16 h 38. 450 × 778 pixels dessinés, 48 appels, 417 k triangles, 6 ms de calcul, moteur dans un worker.
