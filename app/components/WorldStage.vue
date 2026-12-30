@@ -2,7 +2,7 @@
 import { Pause, Play, SkipForward } from '@lucide/vue';
 import { flowers, journey } from '~/data/portfolio';
 import { parseLook, parseTier, type LookId } from '~/engine/choices';
-import type { Cue, World } from '~/engine/host';
+import type { Cue, Pointed, World } from '~/engine/host';
 import { openWorld } from '~/engine/remote';
 import type { Phase } from '~/engine/timeline';
 
@@ -26,13 +26,17 @@ const changing = ref(false);
 const measuring = ref(false);
 /** Une mesure est en cours : les réglages la fausseraient. */
 const busy = ref(false);
-/** Nom de la fleur sous le curseur, et où l'écrire. */
-const tag = ref<{ id: string; title: string; x: number; y: number } | null>(null);
-const { shown, restore, choose } = useQuality();
-const { look, restoreLook, chooseLook, storySeen, markStorySeen } = useDecor();
+/** La fleur montrée et sa place à l'écran, suivie par le moteur : celle que le visiteur désigne, sinon celle qui invite. */
+const spot = shallowRef<Pointed | null>(null);
+/** La fleur sous le curseur. */
+const over = ref<string | null>(null);
+/** Assez de place, et un curseur : la légende entière. Au doigt ou sur un écran étroit, le nom seul. */
+const roomy = ref(false);
+const { shown, chosen, restore, choose } = useQuality();
+const { look, lookChosen, restoreLook, chooseLook, storySeen, markStorySeen } = useDecor();
 const { hasChosen } = useVisitor();
 const { on: sounding, volume, restoreSound, toggleSound, setVolume, story, chime } = useSound();
-/** Jusqu'au premier choix, une fleur respire plus fort et une ligne dit quoi faire. */
+/** Jusqu'au premier choix, une ligne dit quoi faire. */
 const inviting = ref(false);
 const flowerId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null));
 /** Où en est le film d'ouverture : la page lui laisse l'écran, puis reprend sa place. */
@@ -62,6 +66,7 @@ async function open(): Promise<void> {
     const at = number('t');
     const eye = query.get('oeil')?.split(',').map(Number);
     const first = home.value && !still.value && !measuring.value && at === undefined && !eye && !storySeen();
+    const { lastingOf } = await import('~/data/caption'); // ne sert qu'au film : pas avec le texte
     world = await openWorld(canvas.value, {
       tier: restore(parseTier),
       still: still.value,
@@ -70,13 +75,14 @@ async function open(): Promise<void> {
       story: number('recit') ?? (first ? 'play' : undefined),
       look: restoreLook(parseLook),
       focus: flowerId.value,
-      flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined })),
+      flowers: flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined, reading: journey.includes(id) ? lastingOf(words.value.flowerById(id)!) : undefined })),
       cloudsUrl: '/nuages.webp',
       treesUrl: '/models/',
       barkUrl: '/textures/ecorce.webp',
       onProgress: (share) => { progress.value = ENGINE_SHARE + (1 - ENGINE_SHARE) * share; },
       onTier: (tier) => { shown.value = tier; },
       onCue: (next) => { cue.value = next; },
+      onSpot: (next) => { spot.value = next; },
       onPhase: (next) => {
         phase.value = next;
         // Dès qu'on passe ou que l'arbre est grand, l'image de fond redevient la sienne.
@@ -88,7 +94,9 @@ async function open(): Promise<void> {
     }, query.get('fil') === 'page' ? 'page' : 'worker');
     if (gone) return world.dispose();
     world.focus(flowerId.value); // la page a pu changer pendant le chargement
-    invite(!flowerId.value && !hasChosen());
+    inviting.value = !flowerId.value && !hasChosen();
+    world.beckon(true);
+    address();
     (window as { __world?: World }).__world = world;
     state.value = 'on';
     ready.value = true;
@@ -99,15 +107,21 @@ async function open(): Promise<void> {
   }
 }
 
-function invite(on: boolean): void {
-  inviting.value = on;
-  world?.beckon(on);
+/** L'arbre et la qualité choisis se lisent dans l'adresse : la copier, c'est partager ce qu'on voit. `all` : les dire même sans choix. */
+function address(all = false): void {
+  const query = new URLSearchParams(location.search);
+  if (all || lookChosen.value) query.set('version', look.value);
+  const tier = chosen.value ?? (all ? shown.value : null);
+  if (tier) query.set('qualite', tier);
+  if (query.size) history.replaceState(history.state, '', `${location.pathname}?${query}${location.hash}`);
 }
+useRouter().afterEach(() => { if (state.value !== 'waiting') void nextTick(address); });
 
 function pick(value: string): void {
   const tier = parseTier(value);
   if (!tier) return;
   choose(tier);
+  address();
   world?.setTier(tier);
 }
 
@@ -115,6 +129,7 @@ async function pickLook(value: string): Promise<void> {
   const next = parseLook(value);
   if (!next) return;
   chooseLook(next as LookId);
+  address();
   changing.value = true;
   await world?.setLook(next);
   changing.value = false;
@@ -125,7 +140,12 @@ function toggleStill(): void {
   world?.setStill(still.value);
 }
 
+/** Où est vraiment le curseur : une page qui bouge sous lui passe aussi pour un survol, sans qu'on ait rien montré. */
+let cursor = '';
+const at = ({ clientX, clientY }: MouseEvent): string => `${clientX} ${clientY}`;
+
 function gaze(event: PointerEvent): void {
+  cursor = at(event);
   if (event.pointerType === 'mouse') world?.look((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
 }
 
@@ -142,6 +162,17 @@ function grab(event: PointerEvent): void {
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (fingers.size === 1) travelled = 0;
   asked += 1;
+  // Au doigt, la fleur s'ouvre dès l'appui : le visiteur sait laquelle il tient avant de lever la main.
+  if (event.pointerType !== 'mouse') void show(event);
+}
+
+/** Allume la fleur sous ce point. */
+async function show(event: PointerEvent): Promise<void> {
+  const mine = ++asked;
+  const id = await under(event);
+  if (mine !== asked || id === over.value) return;
+  over.value = id;
+  world?.light(id);
 }
 
 function drag(event: PointerEvent): void {
@@ -158,30 +189,25 @@ function drag(event: PointerEvent): void {
   travelled += Math.abs(dx) + Math.abs(dy);
   finger.x = event.clientX;
   finger.y = event.clientY;
-  tag.value = null;
+  if (travelled > 8) leave();
 }
 
 async function release(event: PointerEvent): Promise<void> {
   const alone = fingers.delete(event.pointerId) && !fingers.size;
-  if (!alone || event.type !== 'pointerup' || travelled > 8) return;
+  if (!alone || event.type !== 'pointerup' || travelled > 8) return void (event.pointerType !== 'mouse' && leave());
   const id = await under(event);
   if (id) void navigateTo(words.value.to(`/fleur/${id}`));
+  else leave();
 }
 
-async function hover(event: PointerEvent): Promise<void> {
-  if (event.pointerType !== 'mouse') return;
-  const mine = ++asked;
-  const id = await under(event);
-  if (mine !== asked) return;
-  if (id !== (tag.value?.id ?? null)) world?.light(id);
-  const flower = id ? words.value.flowerById(id) : null;
-  tag.value = flower ? { id: flower.id, title: flower.title, x: event.clientX, y: event.clientY } : null;
+function hover(event: PointerEvent): void {
+  if (event.pointerType === 'mouse') void show(event);
 }
 
 function leave(): void {
   asked += 1;
-  if (tag.value) world?.light(null);
-  tag.value = null;
+  if (over.value) world?.light(null);
+  over.value = null;
 }
 
 function zoom(event: WheelEvent): void {
@@ -190,15 +216,20 @@ function zoom(event: WheelEvent): void {
   world?.orbit(0, 0, Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.0016));
 }
 
+/** La fleur du lien survolé. Une liste qui s'ouvre le glisse sous le curseur, et le dit avant d'annoncer qu'elle s'est ouverte. */
+let named: string | null = null;
+
 /** Un lien vers une fleur, survolé ou atteint au clavier, allume la sienne dans l'arbre. */
 function follow(event: Event): void {
+  if (event instanceof PointerEvent && at(event) === cursor) return;
   const link = (event.target as Element | null)?.closest?.('a[href^="/fleur/"], a[href^="/en/fleur/"]');
-  if (link) world?.light(link.getAttribute('href')!.split('/').pop()!);
-  else if (!tag.value) world?.light(null, openCategory());
+  named = link?.getAttribute('href')?.split('/').pop() ?? null;
+  if (named) world?.light(named);
+  else if (!over.value) world?.light(null, openCategory());
 }
 
 const openCategory = (): string | null => document.querySelector<HTMLElement>('details[open][data-category]')?.dataset.category ?? null;
-const unfold = (): void => world?.light(null, openCategory());
+const unfold = (): void => { if (!named) world?.light(null, openCategory()); };
 
 const scrolled = (): void => { reading.value = scrollY > 40; };
 
@@ -207,6 +238,7 @@ function press(event: KeyboardEvent): void {
   if (document.querySelector(':popover-open')) return; // le volet se ferme de lui-même
   if (event.key === 'Escape') {
     if (telling.value) world?.tell('skip');
+    else if (spot.value?.asked) world?.light(null);
     else if (flowerId.value) void navigateTo(words.value.to('/'));
     return;
   }
@@ -222,17 +254,20 @@ watch(filming, (on) => document.documentElement.classList.toggle('film', on));
 watch(flowerId, (id) => {
   if (id) {
     unveil();
-    invite(false);
+    inviting.value = false;
     const flower = words.value.flowerById(id);
     if (flower) chime(flower.category);
   }
-  tag.value = null;
+  over.value = null;
   world?.focus(id);
 });
 
 onMounted(() => {
   restoreSound();
   still.value = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const room = matchMedia('(hover: hover) and (min-aspect-ratio: 23/20) and (min-width: 48rem)');
+  roomy.value = room.matches;
+  room.addEventListener('change', () => { roomy.value = room.matches; });
   addEventListener('pointermove', gaze, { passive: true });
   addEventListener('keydown', press);
   addEventListener('scroll', scrolled, { passive: true });
@@ -265,10 +300,10 @@ onBeforeUnmount(() => {
   </div>
   <!-- La partie libre de l'écran. Tout ce qu'elle permet existe aussi en HTML : la liste ouvre les mêmes fleurs. -->
   <div
-    v-if="explorable" class="reach" :class="{ open: flowerId, pointing: tag }" aria-hidden="true"
+    v-if="explorable" class="reach" :class="{ open: flowerId, pointing: over }" aria-hidden="true"
     @pointerdown="grab" @pointermove="drag" @pointerup="release" @pointercancel="release" @pointerleave="leave" @wheel="zoom"
   />
-  <p v-if="tag" class="tag" aria-hidden="true" :style="{ transform: `translate(${tag.x}px, ${tag.y}px)` }">{{ tag.title }}</p>
+  <LazyFlowerNames v-if="explorable && phase === 'exploring' && !flowerId" :spot="spot" :roomy="roomy" :words="words" />
   <!-- Hors du décor : dedans, les commandes passeraient sous la page. -->
   <div class="controls" :class="{ pinned: flowerId }">
     <button v-if="state === 'waiting'" type="button" @click="open">{{ words.ui.show3d }}</button>
@@ -284,7 +319,7 @@ onBeforeUnmount(() => {
       <!-- Il ne sert qu'une fois le décor ouvert : il se charge avec lui, pas avec le texte. -->
       <LazySceneSettings
         :ui="words.ui" :look="look" :tier="shown" :still="still" :changing="changing" :replayable="!still && !flowerId" :sound="sounding" :volume="volume"
-        @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')" @sound="toggleSound" @volume="setVolume"
+        @share="address(true)" @look="pickLook" @tier="pick" @still="toggleStill" @replay="world?.tell('replay')" @sound="toggleSound" @volume="setVolume"
       />
     </template>
     <!-- Sans cette ligne, une image fixe et pas de réglages passent pour une panne. Ailleurs qu'à l'accueil, elle gênerait la lecture. -->
@@ -293,7 +328,7 @@ onBeforeUnmount(() => {
   <LazyFilmCaption v-if="state === 'on' && filming" :cue="cue" :paused="phase === 'paused'" :words="words" />
   <LazyPerfGauge v-if="measuring && state === 'on' && world" :world="world" :still="still" @busy="busy = $event" />
   <SeedLoader v-if="state === 'loading' && progress !== null" :progress="progress" :label="words.ui.loadingLabel" :text="words.ui.loading" />
-  <p v-if="inviting && phase === 'exploring' && home" class="hint">{{ words.ui.hint }}</p>
+  <p v-if="inviting && phase === 'exploring' && home" class="hint">{{ roomy ? words.ui.hint : words.ui.hintTouch }}</p>
 </template>
 
 <style scoped>
@@ -345,20 +380,6 @@ canvas {
 
 .reach.pointing {
   cursor: pointer;
-}
-
-.tag {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 2;
-  margin: 1.1rem 0 0 1.1rem;
-  padding: 0.3rem 0.7rem;
-  border-radius: 4px;
-  background: var(--paper);
-  color: var(--warm);
-  font-family: var(--serif);
-  pointer-events: none;
 }
 
 .notice {

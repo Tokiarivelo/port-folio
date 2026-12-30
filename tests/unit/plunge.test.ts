@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { flowers, journey } from '../../app/data/portfolio';
-import { AXIS, CameraRig, portrait, type Blocker, type Pose } from '../../app/engine/camera';
+import { AXIS, CameraRig, portrait, standBack, type Blocker, type Pose } from '../../app/engine/camera';
 import { LOOKS } from '../../app/engine/looks';
 import { createFlowers, type FlowersView } from '../../app/engine/views/flowers';
 import { loadTree, obstacles } from './orchard';
@@ -12,7 +12,9 @@ const seeds = flowers.map(({ id, category, featured }) => ({ id, category, featu
 const eyeOf = ({ yaw, reach, height }: Pose): Vector3 => new Vector3(AXIS.x + Math.sin(yaw) * reach, height, AXIS.z + Math.cos(yaw) * reach);
 const gazeOf = (pose: Pose): Vector3 => new Vector3(pose.lookX, pose.lookY, pose.lookZ).sub(eyeOf(pose)).normalize();
 
-describe.each(LOOKS.map((look) => ({ look, label: look.label })))('plongée vers une fleur, $label', ({ look }) => {
+const SCREENS = [['laptop', [1366, 768]], ['téléphone', [390, 844]]] as const;
+
+describe.each(LOOKS.flatMap((look) => SCREENS.map(([device, screen]) => ({ look, screen, label: `${look.label}, ${device}` }))))('plongée vers une fleur, $label', ({ look, screen }) => {
   let anchors: FlowersView['anchors'];
   let poses: Pose[];
   let solid: Blocker[];
@@ -20,8 +22,8 @@ describe.each(LOOKS.map((look) => ({ look, label: look.label })))('plongée vers
   beforeAll(async () => {
     const tree = await loadTree(look.tree);
     const { timber, blockers } = obstacles(tree);
-    ({ anchors } = createFlowers(seeds, tree.sockets, look.flower));
-    poses = anchors.map((flower) => portrait(flower, anchors, blockers));
+    ({ anchors } = createFlowers(seeds, tree.sockets, look.lift));
+    poses = anchors.map((flower) => portrait(flower, anchors, blockers, standBack(...screen, flower.size)));
     solid = [...timber, ...anchors.map(({ at, size }): Blocker => [at.x, at.y, at.z, size])];
   }, 60000);
 

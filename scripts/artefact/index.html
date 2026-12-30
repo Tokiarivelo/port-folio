@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:dark;--bg:#0b0a22;--ink:#f1ecff;--soft:#c9bfe8}
 *{box-sizing:border-box;min-width:0}
-#film{--night:#07111f;--moon:#a9c8e8;--text:#e6eef8;--warm:#fff3d6;--gold:#ffd36a;--serif:Alegreya,Georgia,serif;--gutter:clamp(1.25rem,4vw,2.5rem);--ease-out:cubic-bezier(0,0,.2,1)}
+#film{--night:#07111f;--moon:#a9c8e8;--text:#e6eef8;--warm:#fff3d6;--gold:#ffd36a;--paper:rgb(9 19 34 / 0.9);--serif:Alegreya,Georgia,serif;--gutter:clamp(1.25rem,4vw,2.5rem);--ease-out:cubic-bezier(0,0,.2,1)}
 #film p,#film ol{margin-block:0}
 #film .title{margin-top:.35rem}
 #film .text{margin-top:.45rem}
@@ -32,7 +32,6 @@ button:hover,select:hover{background:#2a2160}
 #versions button:last-child{border-radius:0 6px 6px 0}
 #versions button[aria-pressed=true]{background:#d9ccff;color:#17113a;border-color:#d9ccff}
 #versions[inert]{opacity:.45}
-#tag{position:fixed;left:0;top:0;margin:16px 0 0 16px;padding:4px 10px;background:#0b0a22e6;border-radius:4px;pointer-events:none;white-space:nowrap}
 #card{position:fixed;left:clamp(16px,4vw,56px);top:clamp(84px,16vh,150px);max-width:min(34ch,calc(100vw - 32px));padding:18px 20px;background:#0f0c2be6;border:1px solid #6d5fae;border-radius:6px}
 #card h2{margin:0 0 6px;font:500 26px/1.15 Alegreya,Georgia,serif}
 #card p{margin:0 0 14px;color:var(--soft)}
@@ -47,7 +46,6 @@ button:hover,select:hover{background:#2a2160}
 <div id="film"></div>
 <p id="state" role="status">La nuit s'installe…</p>
 <section id="card" aria-live="polite" hidden><h2 id="name"></h2><p id="line"></p><button id="back" type="button">Revenir à l'arbre</button></section>
-<p id="tag" aria-hidden="true" hidden></p>
 <nav>
   <div id="versions" role="group" aria-label="Version du décor"></div>
   <button id="story" type="button">Voir pousser l'arbre</button>

@@ -29,7 +29,7 @@ Node 24.15 ou plus récent est recommandé par Nuxt 4.7.
 | `pnpm partage` | Refait les images de partage, une par fleur et par langue |
 | `pnpm captures` | Refait les captures des projets publics |
 
-`?qualite=performance|balanced|high` force une qualité, `?t=12` fige le décor.
+`?version=1..5` choisit l'arbre et `?qualite=performance|balanced|high` la qualité : l'adresse les prend quand on règle le décor, et « Copier le lien vers ces réglages » la partage. `?t=12` fige le décor.
 
 ## Où trouver quoi
 

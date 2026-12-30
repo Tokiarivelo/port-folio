@@ -1,13 +1,13 @@
 // Se comporte comme un visiteur sur le site produit et vérifie ce qui casse sans bruit : mémoire, pause, navigation, perte du GPU.
 //   pnpm visit                     tout, deux parties à la fois
-//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue, son
+//   pnpm visit parcours retard     une ou plusieurs parties : parcours, qualite, versions, retard, langue, son, partage, survol
 //   pnpm visit http://localhost:3000   serveur de développement
 import { inWorker, launch } from './browser.mjs';
 import { serve } from './serve.mjs';
 
 const args = process.argv.slice(2);
 const url = args.find((arg) => arg.startsWith('http'));
-const PARTS = { qualite, parcours, versions, retard, langue, son };
+const PARTS = { qualite, parcours, versions, retard, langue, son, partage, survol };
 const wanted = args.filter((arg) => arg !== url);
 const unknown = wanted.filter((name) => !PARTS[name]);
 if (unknown.length) throw new Error(`Partie inconnue : ${unknown.join(', ')}. Choix : ${Object.keys(PARTS).join(', ')}`);
@@ -93,7 +93,7 @@ async function parcours() {
   await page.evaluate(() => { window.__same = window.__world; });
   await page.getByText('Projets', { exact: true }).click();
   await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
-  await page.waitForURL('**/fleur/melodiscape');
+  await page.waitForURL('**/fleur/melodiscape*');
   check('ouvrir une fleur garde le même décor', await page.evaluate(() => window.__same === window.__world && document.querySelectorAll('canvas').length === 1));
   check('le clavier arrive sur le titre de la fiche', await page.evaluate(() => document.activeElement?.tagName === 'H1'));
   check('l’invitation a disparu pour de bon', await page.evaluate(() => localStorage.getItem('world-tree.fleur') !== null) && await page.locator('.hint').count() === 0);
@@ -182,11 +182,12 @@ async function retard() {
   await late('ouvrir une fleur avant l’arrivée de l’arbre y mène aussi', async (page) => {
     await page.getByText('Projets', { exact: true }).click();
     await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
-    await page.waitForURL('**/fleur/melodiscape');
+    await page.waitForURL('**/fleur/melodiscape*');
   }, (page) => page.evaluate(async () => {
+    const sheet = Math.min(88, Math.max(16, innerWidth * 0.05)) + Math.min(528, innerWidth * 0.54); // la fiche (main.css) : la fleur est au milieu du reste
     for (let i = 0; i < 20; i += 1) {
       await window.__world.record(300);
-      if (await window.__world.pick(innerWidth * 0.71, innerHeight * 0.5) === 'melodiscape') return true;
+      if (await window.__world.pick((sheet + innerWidth) / 2, innerHeight * 0.5) === 'melodiscape') return true;
     }
     return false;
   }));
@@ -204,12 +205,11 @@ async function langue() {
   });
   const before = await english();
   await page.evaluate(() => { window.__same = window.__world; });
-  // D'abord ouvrir une fleur et revenir : l'adresse perd son `?qualite=…`. Avec lui, le routeur voit deux pages là où un visiteur n'en a qu'une.
   await page.getByText('Projets', { exact: true }).click();
   await page.getByRole('link', { name: 'Digidom', exact: true }).click();
-  await page.waitForURL('**/fleur/digidom');
+  await page.waitForURL('**/fleur/digidom*');
   await page.getByRole('link', { name: 'English' }).click();
-  await page.waitForURL('**/en/fleur/digidom', { timeout: 5000 }).catch(() => {});
+  await page.waitForURL('**/en/fleur/digidom*', { timeout: 5000 }).catch(() => {});
   check('« English » ouvre la même fiche en anglais', await appears(page.getByText('Project lead and developer at Hairun')) && await page.evaluate(() => document.documentElement.lang === 'en'));
   check('le décor est resté le même, réglages traduits', await page.evaluate(() => window.__same === window.__world) && await appears(page.getByRole('button', { name: 'Settings' })));
   check('l’anglais ne se télécharge qu’à la demande', before === 0 && await english() === 1);
@@ -319,7 +319,7 @@ async function son() {
   const before = await page.evaluate(() => window.__notes);
   await page.getByText('Projets', { exact: true }).click();
   await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
-  await page.waitForURL('**/fleur/melodiscape');
+  await page.waitForURL('**/fleur/melodiscape*');
   check('ouvrir une fleur tinte', await page.waitForFunction((count) => window.__notes > count, before, { timeout: 3000 }).then(() => true, () => false));
 
   await page.reload();
@@ -328,6 +328,65 @@ async function son() {
   await page.locator('h1').click();
   check('le premier geste le remet, au volume choisi', await becomes('running', 8000) && await page.evaluate(() => localStorage.getItem('world-tree.volume')) === '20');
   check('aucune erreur dans la console du son', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
+}
+
+/** L'arbre et la qualité choisis se lisent dans l'adresse, d'une page à l'autre, et l'ouvrir ailleurs rend la même vue. */
+async function partage() {
+  const { page, errors, set } = await arrive(880, 550);
+  await page.getByRole('button', { name: 'Passer' }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Réglages' }).click({ timeout: 10000 });
+  const query = () => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
+  check('sans choix, l’adresse ne dit pas l’arbre', !('version' in await query()));
+  await set('version', 'bonsai');
+  await page.waitForFunction(() => window.__world.stats().look === 'bonsai', null, { timeout: 30000 });
+  check('choisir un arbre l’écrit dans l’adresse', (await query()).version === 'bonsai');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copier le lien' }).click();
+  check('le bouton copie ce lien, et le dit', await appears(page.getByRole('button', { name: 'Lien copié' })) && await page.evaluate(async () => await navigator.clipboard.readText() === location.href));
+  await page.keyboard.press('Escape');
+  await page.getByText('Projets', { exact: true }).click();
+  await page.getByRole('link', { name: 'Melodiscape', exact: true }).click();
+  await page.waitForURL('**/fleur/melodiscape*');
+  await page.waitForTimeout(300);
+  const flower = await query();
+  check('l’adresse d’une fleur les garde', flower.version === 'bonsai' && flower.qualite === 'performance', JSON.stringify(flower));
+  const link = page.url();
+  await page.goBack();
+  await page.waitForFunction(() => location.pathname === '/');
+  await page.waitForTimeout(300);
+  check('le bouton Retour aussi', (await query()).version === 'bonsai' && await appears(page.locator('.home')));
+
+  const friend = await (await browser.newContext({ viewport: { width: 480, height: 300 } })).newPage();
+  await friend.goto(link);
+  await friend.waitForFunction(() => window.__world?.stats().calls > 0, null, { timeout: 30000 });
+  const seen = await friend.evaluate(() => ({ ...window.__world.stats(), kept: localStorage.getItem('world-tree.version') }));
+  check('un autre visiteur voit le même arbre, la même qualité', seen.look === 'bonsai' && seen.tier === 'performance', `${seen.look}, ${seen.tier}`);
+  check('sans que ses propres réglages changent', seen.kept === null);
+  await friend.context().close();
+  check('aucune erreur dans la console du partage', errors.length === 0, errors.join(' | ').slice(0, 300));
+  await page.context().close();
+}
+
+/** Survoler une fleur l'ouvre, écrit sa légende, et un clic mène à sa page. */
+async function survol() {
+  const { page, errors } = await arrive(1100, 620);
+  await page.getByRole('button', { name: 'Passer' }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Réglages' }).waitFor({ timeout: 10000 });
+  check('des fleurs invitent d’elles-mêmes, à leur nom', await appears(page.locator('.tag'), 12000));
+  // Sans carte graphique, une image dure longtemps : on demande où est la fleur, puis on y mène le curseur.
+  await page.getByText('Projets', { exact: true }).click();
+  await page.getByRole('link', { name: 'Melodiscape', exact: true }).hover();
+  check('survoler son nom dans la liste la montre dans l’arbre', await appears(page.locator('.caption .title', { hasText: 'Melodiscape' })));
+  const { x, y } = await page.locator('.ring').boundingBox();
+  await page.mouse.move(x + 8, y + 60);
+  await page.mouse.move(x + 32, y + 28);
+  check('survoler la fleur, même à côté, change le curseur et écrit sa légende', await appears(page.locator('.reach.pointing')) && await appears(page.locator('.caption .title', { hasText: 'Melodiscape' })));
+  await page.keyboard.press('Escape');
+  check('Échap la referme', await page.locator('.caption').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
+  await page.mouse.click(x + 24, y + 22);
+  check('un clic ouvre sa page', await page.waitForURL('**/fleur/melodiscape*', { timeout: 8000 }).then(() => true, () => false));
+  check('aucune erreur dans la console du survol', errors.length === 0, errors.join(' | ').slice(0, 300));
   await page.context().close();
 }
 

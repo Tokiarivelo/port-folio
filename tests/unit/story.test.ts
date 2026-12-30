@@ -3,7 +3,9 @@ import { flowers, journey } from '../../app/data/portfolio';
 import { besideText, CameraRig, filmShift, LIMITS, subjectShift, viewOf, type Pose } from '../../app/engine/camera';
 import { DEFAULT_LOOK, LOOK_IDS, parseLook } from '../../app/engine/choices';
 import { LOOKS } from '../../app/engine/looks';
-import { bloomAt, captioned, faceAt, FILM_AT, headAt, joinAt, lateBloomAt, leapAt, nextPhase, OPENING, pairAt, raysAt, sceneAt, SPROUT_PAIRS, stemAt, STOP_SECONDS, STOPS, STORY_END } from '../../app/engine/timeline';
+import { captionOf, lastingOf } from '../../app/data/caption';
+import { english } from '../../app/data/en';
+import { bloomAt, captioned, easePace, faceAt, FILM_AT, headAt, joinAt, lateBloomAt, leapAt, nextPhase, OPENING, paceAt, pairAt, raysAt, sceneAt, SPROUT_PAIRS, stemAt, STOP_SECONDS, STOPS, STORY_END } from '../../app/engine/timeline';
 import { plant } from '../../app/engine/views/flowers';
 
 const HOME: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
@@ -82,6 +84,27 @@ describe('film des branches', () => {
       expect(read).toBeGreaterThan(3);
     }
     expect(captioned(sceneAt(5)) || captioned(sceneAt(STORY_END))).toBe(false);
+  });
+
+  it.each([['français', flowers], ['anglais', english.flowers]])('laisse le temps de lire chaque légende, en %s', (_, texts) => {
+    const captions = journey.map((id) => texts.find((flower) => flower.id === id)!).map((flower) => ({ letters: flower.title.length + captionOf(flower).length, lasting: lastingOf(flower) }));
+    for (const fps of [30, 60]) {
+      const shown = captions.map(() => 0);
+      let pace = 1;
+      let lasts = 0;
+      for (let t = FILM_AT; t < STORY_END; lasts += 1 / fps) {
+        const frame = sceneAt(t);
+        pace = easePace(pace, paceAt(frame, frame.stop < 0 ? 0 : captions[frame.stop]!.lasting), 1 / fps);
+        t += pace / fps;
+        if (captioned(frame)) shown[frame.stop]! += 1 / fps;
+      }
+      shown.forEach((seconds, stop) => {
+        expect(seconds, journey[stop]).toBeGreaterThan(4.5);
+        // 17 lettres par seconde : la limite des sous-titres pour adultes, une fois le cadre ouvert.
+        expect(captions[stop]!.letters / (seconds - 0.9), journey[stop]).toBeLessThan(17);
+      });
+      expect(lasts, 'le film entier, sans la plantule').toBeLessThan(105);
+    }
   });
 
   it('enchaîne : la branche suivante part au ralenti pendant qu’on lit, puis file quand la caméra la rejoint', () => {

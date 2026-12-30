@@ -28,6 +28,7 @@ async function open(canvas: OffscreenCanvas, given: Pick<WorldOptions, 'viewport
     onTier: (value) => page.postMessage({ kind: 'tier', value }),
     onPhase: (value) => page.postMessage({ kind: 'phase', value }),
     onCue: (value) => page.postMessage({ kind: 'cue', value }),
+    onSpot: (value) => page.postMessage({ kind: 'spot', value }),
     onStory: (value) => {
       const now = performance.now();
       if (now - recounted < STORY_MS) return;

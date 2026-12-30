@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { Gauge, Move, RotateCcw, Settings, Trees, Volume2, Wind } from '@lucide/vue';
+import { Gauge, Link, Move, RotateCcw, Settings, Trees, Volume2, Wind } from '@lucide/vue';
 import type { Ui } from '~/data/ui';
 import { LOOK_IDS, type LookId } from '~/engine/choices';
 import type { Tier } from '~/engine/quality';
 
 /** Tous les réglages du décor derrière un seul bouton. Le volet est un `popover` : Échap et un appui à côté le ferment d'eux-mêmes. */
 defineProps<{ ui: Ui; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean; sound: boolean; volume: number }>();
-const emit = defineEmits<{ look: [id: string]; tier: [tier: string]; still: []; replay: []; sound: []; volume: [percent: number] }>();
+const emit = defineEmits<{ share: []; look: [id: string]; tier: [tier: string]; still: []; replay: []; sound: []; volume: [percent: number] }>();
 const panel = useTemplateRef('panel');
 
 const value = (event: Event): string => (event.target as HTMLInputElement).value;
+
+/** L'adresse dit déjà l'arbre et la qualité (`address`, WorldStage.vue) : il reste à la copier. */
+const copied = ref(false);
+async function share(): Promise<void> {
+  emit('share');
+  await navigator.clipboard.writeText(location.href).then(() => { copied.value = true; }, () => {});
+  setTimeout(() => { copied.value = false; }, 2400);
+}
 
 function replay(): void {
   panel.value?.hidePopover();
@@ -41,6 +49,7 @@ function replay(): void {
         <legend><Trees />{{ ui.version }}</legend>
         <label v-for="id in LOOK_IDS" :key="id"><input type="radio" name="version" :value="id" :checked="look === id" @change="emit('look', value($event))"> {{ ui.looks[id] }}</label>
       </fieldset>
+      <button type="button" class="with-icon share" aria-live="polite" @click="share"><Link />{{ copied ? ui.shared : ui.share }}</button>
       <div class="help">
         <h3><Move />{{ ui.move }}</h3>
         <dl>
@@ -145,6 +154,10 @@ input {
 
 .motion button {
   margin-top: 0.35rem;
+}
+
+.share {
+  margin-top: 0.6rem;
 }
 
 .volume {

@@ -32,7 +32,7 @@ describe.each(LOOKS.map((look) => ({ look, label: look.label })))('film des bran
     const bones = createBones(model);
     actor = { follow: bones.follow, reach: bones.reach, road: bones.road, timber: bones.timber, grow: bones.pose };
     const seeds = flowers.map(({ id, category, featured }) => ({ id, category, featured, stop: journey.includes(id) ? journey.indexOf(id) : undefined }));
-    const { anchors } = createFlowers(seeds, model.sockets, look.flower);
+    const { anchors } = createFlowers(seeds, model.sockets, look.lift);
     director = createDirector();
     atOnce(director.scout(actor, anchors, wideAt, (x, z) => Math.max(look.lake ?? 0, groundHeight(x, z))));
     for (let time = START; time < END; time += STEP) {

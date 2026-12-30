@@ -8,10 +8,9 @@ import {
 } from 'three';
 import { ADDITIVE_OUTPUT_GLSL, MOON_DIR, NOISE_GLSL } from '../air';
 import { sizeAt } from '../growth';
-import { bloomAt, lateBloomAt, OPENING } from '../timeline';
+import { bloomAt, lateBloomAt, OPENING, restAt } from '../timeline';
 import { WORLD_SEED } from '../island';
 import { LIFE_GLSL, type LifeUniforms } from '../life.glsl';
-import type { Look } from '../looks';
 import { stream, uniform } from '../prng';
 import type { Socket } from './tree';
 import type { View } from './view';
@@ -22,6 +21,8 @@ export interface FlowerSeed {
   readonly featured?: boolean;
   /** Rang dans le récit, si une branche lui est consacrée. */
   readonly stop?: number;
+  /** Secondes que sa légende doit rester à l'écran pendant le récit. */
+  readonly reading?: number;
 }
 
 interface Layer {
@@ -79,8 +80,15 @@ const SPECIES: Readonly<Record<string, Species>> = {
 };
 export const SPECIES_ORDER = Object.keys(SPECIES);
 
-/** Une respiration dure un peu moins de quatre secondes : le rythme d'un souffle calme. */
-const BREATH = 1.7;
+/** Une invitation dure un peu plus de quatre secondes, le rythme d'un souffle calme, puis passe à la fleur suivante. */
+const BREATH = 4.4;
+/**
+ * Au repos, chaque fleur s'allume un instant, à son heure : un éclat qui naît attire l'œil bien plus qu'une lumière constante.
+ * `at` : la place de la fleur, pour que ses pétales et son halo battent ensemble. Exige `uTime` et `uRest`.
+ */
+const CALL_GLSL = `uniform float uRest;
+float wtCall(vec3 at) { return uRest * pow(0.5 + 0.5 * sin(uTime * 1.05 + at.x * 2.3 + at.y * 5.1 + at.z * 3.7), 9.0); }
+`;
 const ALONG = 9;
 const ACROSS = 6;
 const STEM = 0.95;
@@ -160,8 +168,10 @@ export interface FlowersView extends View {
   bloom(second: number, age: number, socket?: (index: number, out: Vector3) => void): void;
   /** Fleur survolée ou choisie, et celles qu'on laisse en veille. */
   mark(lit: string | null, awake: ((id: string) => boolean) | null): void;
-  /** Fleur qui respire plus fort que les autres, pour inviter à la choisir. */
-  beckon(id: string | null): void;
+  /** Des fleurs s'ouvrent et se referment à tour de rôle, pour inviter à les choisir : elles montrent ce que fera un survol. `next` dit à qui le tour, d'après son rang. */
+  beckon(next: ((round: number) => string | null) | null): void;
+  /** Celle dont c'est le tour, tant qu'elle est ouverte. */
+  readonly host: string | null;
   /** Rapproche les éclats de leur consigne ; vrai tant que quelque chose bouge. */
   ease(dt: number): boolean;
   /** `live` : où est la fleur à l'âge de l'arbre ; `at`, sa place adulte. */
@@ -208,7 +218,7 @@ export function plant(seeds: readonly FlowerSeed[], sockets: readonly { readonly
   return placeOf;
 }
 
-export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly Socket[], tint?: Look['flower']): FlowersView {
+export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly Socket[], lift = 0): FlowersView {
   const life: LifeUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 } };
   const rng = stream(WORLD_SEED, 'fleurs');
   const object = new Group();
@@ -223,8 +233,8 @@ export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly So
     const species = SPECIES[seed.category] ?? SPECIES.projet!;
     const size = species.size * uniform(rng, 0.92, 1.10) * (seed.featured ? 1.28 : 1);
     const turn = socket.turn.clone().multiply(spin.setFromAxisAngle(up, rng() * 6.28));
-    const at = tint ? socket.position.clone().addScaledVector(up.clone().applyQuaternion(socket.turn), 0.55) : socket.position;
-    return { ...seed, socket: places[seeds.indexOf(seed)]!, lift: tint ? 0.55 : 0, at, live: at.clone(), turn, size, tint: rng(), phase: rng() * 6.28, out: up.clone().applyQuaternion(socket.turn), now: 0, awake: 1, toNow: 0, toAwake: 1, order: 0 };
+    const at = lift ? socket.position.clone().addScaledVector(up.clone().applyQuaternion(socket.turn), lift) : socket.position;
+    return { ...seed, socket: places[seeds.indexOf(seed)]!, lift, at, live: at.clone(), turn, size, tint: rng(), phase: rng() * 6.28, out: up.clone().applyQuaternion(socket.turn), now: 0, awake: 1, toNow: 0, toAwake: 1, order: 0 };
   });
   // Celles du récit s'ouvrent quand la caméra arrive ; les autres à la fin, une à une, dans un ordre tiré au sort.
   const lag = stream(WORLD_SEED, 'eclosion');
@@ -234,10 +244,12 @@ export function createFlowers(seeds: readonly FlowerSeed[], sockets: readonly So
   const states: { attribute: InstancedBufferAttribute; members: number[] }[] = [];
   /** Une seule horloge pour toutes, celle du récit ; chaque fleur a son heure (`look.x`). */
   const open = { value: 1e3 };
+  /** 0 : le film, fleurs grandes ouvertes ; 1 : mi-closes, elles attendent le visiteur. */
+  const rest = { value: 1 };
   const placed: { mesh: InstancedMesh; members: number[] }[] = [];
 
   const petalFragment = /* glsl */ `${NOISE_GLSL}
-uniform vec3 uRim, uHeart, uMoon; uniform float uTime; varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken;
+uniform vec3 uRim, uHeart, uMoon; uniform float uTime; varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken, vCall;
 void main() {
   vec3 view = normalize(cameraPosition - vAt), n = normalize(vN);
   float lit = vTone.x, awake = vTone.y;
@@ -248,7 +260,7 @@ void main() {
     vec3 stem = mix(vec3(0.030, 0.050, 0.055), uRim * 0.30, vKind.y * vKind.y);
     gl_FragColor = vec4(stem * (0.6 + 0.5 * max(n.y, 0.0)), 1.0);
   } else if (vKind.x > 0.5) { // cœur : seul à dépasser le seuil du bloom
-    gl_FragColor = vec4(uHeart * (1.15 + 1.5 * lit) * beat * mix(0.25, 1.0, awake) * (0.75 + 0.35 * wtNoise(vPlace.xz * 60.0)), 1.0);
+    gl_FragColor = vec4(uHeart * (1.35 + 0.9 * vCall + 1.3 * lit) * beat * mix(0.25, 1.0, awake) * (0.75 + 0.35 * wtNoise(vPlace.xz * 60.0)), 1.0);
   } else {
     float fan = vPlace.x / (0.18 + s); // les nervures partent de la base et s'écartent
     float vein = pow(1.0 - abs(2.0 * fract(fan * 4.5 + 0.12 * wtNoise(vec2(fan * 3.0, s * 5.0))) - 1.0), 7.0) * smoothstep(0.05, 0.3, s) * (1.0 - 0.55 * s);
@@ -259,9 +271,14 @@ void main() {
     float rim = pow(max(1.0 - abs(dot(n, view)), 0.0), 2.0);
     vec3 c = tint * (0.16 + 0.20 * max(dot(n, uMoon), 0.0) + 0.34 * through + 0.30 * thin * smoothstep(0.55, 1.0, s));
     c += mix(tint, uHeart, 0.55) * glow * 0.62 * beat + mix(tint, uHeart, 0.4) * vein * 0.34 + mix(tint, vec3(0.8, 0.9, 1.0), 0.35) * rim * 0.26;
-    c *= mix(0.16, 1.0, awake) * (1.18 + 0.10 * lit);
+    // De loin, la fleur éclaire d'elle-même : la nuit et l'ombre du feuillage ne l'éteignent plus. De près, ce sont ses nervures qu'on vient voir.
+    // À force égale, un violet paraît bien plus sombre qu'un vert : chaque teinte reçoit de quoi se voir autant que les autres.
+    float away = distance(cameraPosition, vAt);
+    float gain = clamp(0.42 / dot(tint, vec3(0.2126, 0.7152, 0.0722)), 0.5, 1.6) * smoothstep(13.0, 26.0, away);
+    c += mix(tint, uHeart, 0.18) * gain * (0.10 + 0.16 * thin + 0.12 * vein + 0.40 * vCall + 0.34 * lit) * mix(0.8, 1.0, s);
+    c *= mix(0.16, 1.0, awake) * (1.14 + 0.16 * lit);
     // Un filet de lumière court sur le bord : il part de la base, passe par la pointe et redescend, chaque pétale à son tour.
-    float away = distance(cameraPosition, vAt), side = abs(vKind.y), pixel = max(0.7 * length(fwidth(vPlace.xy)), 1e-5);
+    float side = abs(vKind.y), pixel = max(0.7 * length(fwidth(vPlace.xy)), 1e-5);
     float inside = (1.0 - side) / max(fwidth(side), 1e-5) * pixel / max(0.024, 1.1 * pixel); // distance au bord, en largeurs de filet
     float hem = exp(-inside * inside) * smoothstep(0.10, 0.30, vKind.z);
     float round = atan(vPlace.x, 0.45 - vPlace.y) * 0.15915 + 0.5;
@@ -281,16 +298,19 @@ void main() {
     const species = SPECIES[name]!;
     const material = new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { ...life, uBloom: open, uRim: { value: new Vector3(...(tint?.[0] ?? species.rim)) }, uHeart: { value: new Vector3(...(tint?.[1] ?? species.heart)) }, uMoon: { value: MOON_DIR } },
-      vertexShader: `${LIFE_GLSL}${PETAL_GLSL}uniform float uBloom; attribute vec4 petal; attribute vec3 kind; attribute vec4 look; attribute vec2 state;
-varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken;
+      uniforms: { ...life, uBloom: open, uRest: rest, uRim: { value: new Vector3(...species.rim) }, uHeart: { value: new Vector3(...species.heart) }, uMoon: { value: MOON_DIR } },
+      vertexShader: `${LIFE_GLSL}${PETAL_GLSL}${CALL_GLSL}uniform float uBloom; attribute vec4 petal; attribute vec3 kind; attribute vec4 look; attribute vec2 state;
+varying vec3 vN, vAt, vPlace, vKind; varying vec4 vTone; varying float vWoken, vCall;
 void main() {
   vec3 p = position, n = normalize(vec3(position.x, 0.4, position.z));
   // D'abord un bouton fermé qui gonfle, ensuite les pétales s'écartent.
   float wtAge = smoothstep(0.0, ${OPENING.toFixed(1)}, uBloom - look.x), wtOpen = smoothstep(0.35, 1.0, wtAge);
-  float open = clamp(wtOpen * (0.86 + 0.05 * sin(uTime * 0.5 + look.w)) + 0.14 * state.x * wtOpen, 0.0, 1.05);
+  vCall = wtCall(instanceMatrix[3].xyz);
+  // Mi-close au repos, grande ouverte sous le curseur : c'est l'ouverture qui dit « celle-ci ».
+  float held = mix(0.86, 0.60, uRest) + 0.04 * sin(uTime * 0.5 + look.w) + 0.05 * vCall;
+  float open = clamp(wtOpen * mix(held, 1.02, state.x), 0.0, 1.05);
   if (kind.x < 0.5) wtPetal(position, petal, open, p, n);
-  p *= smoothstep(0.0, 0.55, wtAge) * (1.0 + 0.10 * state.x);
+  p *= smoothstep(0.0, 0.55, wtAge) * (1.0 + (0.10 + 0.28 * uRest) * state.x);
   vec4 at = instanceMatrix * vec4(p, 1.0);
   at.xyz += wtWind(instanceMatrix[3].xyz, 0.999) * 1.15;
   vAt = at.xyz; vN = normalize(mat3(instanceMatrix) * n); vPlace = position; vTone = vec4(state, look.z, look.w); vKind = kind; vWoken = wtOpen;
@@ -320,15 +340,16 @@ void main() {
     transparent: true,
     depthWrite: false,
     blending: AdditiveBlending,
-    uniforms: { ...life, uBloom: open },
-    vertexShader: `${LIFE_GLSL}uniform float uBloom; attribute vec4 tone; attribute vec2 state; varying vec2 vUv2; varying vec3 vColor;
+    uniforms: { ...life, uBloom: open, uRest: rest },
+    vertexShader: `${LIFE_GLSL}${CALL_GLSL}uniform float uBloom; attribute vec4 tone; attribute vec2 state; varying vec2 vUv2; varying vec3 vColor;
 void main() {
   vUv2 = position.xy;
   float open = smoothstep(0.0, ${OPENING.toFixed(1)}, uBloom - tone.w);
-  vColor = tone.rgb * open * mix(0.06, 1.0, state.y) * (0.34 + 0.28 * state.x) * (0.88 + 0.12 * sin(uTime * 1.05 + instanceMatrix[3].x * 3.0));
   vec4 view = viewMatrix * vec4(instanceMatrix[3].xyz + wtWind(instanceMatrix[3].xyz, 0.999) * 1.15, 1.0);
-  view.z += 0.5; // devant ses propres pétales
-  view.xy += position.xy * length(instanceMatrix[0].xyz) * (2.3 + 1.0 * state.x);
+  float far = smoothstep(13.0, 26.0, -view.z); // devant une fleur, un halo de vue d'ensemble noierait ses pétales
+  vColor = tone.rgb * open * mix(0.06, 1.0, state.y) * mix(0.22 + 0.10 * state.x, 0.50 + 0.45 * wtCall(instanceMatrix[3].xyz) + 0.50 * state.x, far);
+  view.z += 0.9; // devant ses pétales, et sur les feuilles voisines : la fleur les éclaire
+  view.xy += position.xy * length(instanceMatrix[0].xyz) * (2.9 + 0.5 * wtCall(instanceMatrix[3].xyz) + 1.1 * state.x);
   gl_Position = projectionMatrix * view;
 }`,
     fragmentShader: `varying vec2 vUv2; varying vec3 vColor;
@@ -343,7 +364,7 @@ void main() {
   planted.forEach((flower, i) => {
     halo.setMatrixAt(i, matrix.compose(flower.at, flower.turn, new Vector3().setScalar(flower.size)));
     const known = flower.category in SPECIES ? flower.category : 'projet';
-    tone.set([...(tint?.[0] ?? SPECIES[known]!.rim), flower.order], i * 4);
+    tone.set([...SPECIES[known]!.rim, flower.order], i * 4);
   });
   halo.geometry.setAttribute('tone', new InstancedBufferAttribute(tone, 4)).setAttribute('state', haloState);
   halo.frustumCulled = false;
@@ -357,14 +378,16 @@ void main() {
   const wide = new Vector3();
   /** Les fleurs suivent encore leur rameau : à l'âge adulte, on les repose une dernière fois. */
   let rode = false;
-  let inviting = -1;
+  let inviting: ((round: number) => string | null) | null = null;
+  let round = -1;
+  let turn = -1;
   let breath = 0;
   const write = (): void => {
     for (const { attribute, members } of states) {
       for (let slot = 0; slot < members.length; slot += 1) {
         const i = members[slot]!;
         const { now, awake } = planted[i]!;
-        attribute.setXY(slot, i === inviting ? Math.max(now, breath * awake) : now, awake);
+        attribute.setXY(slot, i === turn ? Math.max(now, breath * awake) : now, awake);
       }
       attribute.needsUpdate = true;
     }
@@ -375,12 +398,19 @@ void main() {
     anchors: planted,
     update: (time) => {
       life.uTime.value = time;
-      if (inviting < 0) return;
-      breath = 1.2 - 1.0 * Math.cos(time * BREATH); // jusqu'au double d'un survol : elle se voit depuis la vue d'ensemble
+      if (!inviting) return;
+      const now = Math.floor(time / BREATH);
+      if (now !== round) {
+        round = now;
+        const id = inviting(now);
+        turn = planted.findIndex((flower) => flower.id === id);
+      }
+      breath = Math.min(1, 1.25 * Math.sin(Math.PI * (time / BREATH - now)) ** 2); // elle reste ouverte un instant, puis se referme
       write();
     },
     bloom: (second, age, socket) => {
       open.value = second;
+      rest.value = restAt(second);
       object.visible = second > first;
       const riding = age < 1 && socket !== undefined;
       if (!riding && !rode) return;
@@ -399,14 +429,20 @@ void main() {
         mesh.instanceMatrix.needsUpdate = true;
       }
     },
-    beckon: (id) => {
-      inviting = id === null ? -1 : planted.findIndex((flower) => flower.id === id);
+    beckon: (next) => {
+      if ((inviting === null) === (next === null)) return;
+      inviting = next;
+      [round, turn] = [-1, -1];
       write();
+    },
+    get host() {
+      return turn >= 0 && breath > 0.35 ? planted[turn]!.id : null;
     },
     mark: (lit, awake) => {
       for (const flower of planted) {
         flower.toNow = flower.id === lit ? 1 : 0;
-        flower.toAwake = !awake || awake(flower.id) || flower.id === lit ? 1 : 0;
+        // Une fleur survolée se détache aussi parce que les autres baissent.
+        flower.toAwake = flower.id === lit ? 1 : awake ? Number(awake(flower.id)) : lit ? 0.5 : 1;
       }
     },
     ease: (dt) => {
