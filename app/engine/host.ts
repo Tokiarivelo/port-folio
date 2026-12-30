@@ -282,7 +282,9 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let recording: { readonly from: number; readonly ms: number; readonly deltas: number[]; readonly done: (deltas: number[]) => void } | null = null;
   let raf = 0;
 
-  const home: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
+  /** La dernière image du récit est la première du visiteur : une seule pose, et l'œil ne saute pas entre les deux. */
+  const end = sceneAt(STORY_END);
+  const home: Pose = { yaw: end.turn, reach: end.distance, height: end.eyeY, lookX: end.lookX, lookY: end.lookY, lookZ: 0 };
   const rig = new CameraRig(home);
   let reach = 39;
   /** Recul devant une fleur, dans ce format d'écran. */
@@ -996,8 +998,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (phase === before) return;
     if (event === 'replay') {
       focused = null;
-      rig.flyBack();
-      rig.settle();
+      rig.rest({ ...home, reach }); // là où le film finira, pas là où le visiteur avait tourné l'arbre
       near = 0;
       storyTime = 0;
       pace = 1;

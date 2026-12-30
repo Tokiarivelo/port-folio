@@ -3,8 +3,8 @@
  * rouge et vert = pente, bleu = occlusion du sillon, alpha = hauteur. Des normales compressées avec perte se verraient en blocs.
  */
 import {
-  LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RepeatWrapping, ShaderMaterial,
-  WebGLRenderTarget, type Texture, type WebGLRenderer,
+  BufferAttribute, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RepeatWrapping, ShaderMaterial,
+  WebGLRenderTarget, type BufferGeometry, type Texture, type WebGLRenderer,
 } from 'three';
 import { loadTexture } from './pixels';
 
@@ -40,4 +40,33 @@ void main() {
   quad.geometry.dispose();
   quad.material.dispose();
   return target;
+}
+
+/** Tours de peigne : de quoi étaler un changement de sens sur un demi-mètre. */
+const COMBINGS = 10;
+
+/**
+ * Le sens des fibres, peigné. Dans le modèle, chaque sommet a celui de la branche la plus proche : il saute là où une racine rejoint le tronc.
+ * Chaque sommet prend la moyenne de ses voisins, au demi-tour près : une racine descend, le tronc monte, leurs fibres sont les mêmes.
+ */
+export function* combGrain(wood: BufferGeometry): Generator<void, BufferAttribute> {
+  const flow = wood.getAttribute('flow');
+  const corners = wood.getIndex()!.array;
+  let now = Float32Array.from({ length: flow.count * 3 }, (_, i) => flow.getComponent(Math.floor(i / 3), i % 3));
+  for (let pass = 0; pass < COMBINGS; pass += 1) {
+    const next = now.slice();
+    for (let i = 0; i < corners.length; i += 1) {
+      const a = corners[i]! * 3;
+      const b = corners[i % 3 === 2 ? i - 2 : i + 1]! * 3;
+      const way = now[a]! * now[b]! + now[a + 1]! * now[b + 1]! + now[a + 2]! * now[b + 2]! < 0 ? -1 : 1;
+      for (let k = 0; k < 3; k += 1) next[a + k]! += way * now[b + k]!;
+    }
+    for (let a = 0; a < next.length; a += 3) {
+      const long = Math.hypot(next[a]!, next[a + 1]!, next[a + 2]!) || 1;
+      for (let k = 0; k < 3; k += 1) next[a + k]! /= long;
+    }
+    now = next;
+    yield;
+  }
+  return new BufferAttribute(Int8Array.from({ length: flow.count * 4 }, (_, i) => (i % 4 === 3 ? 0 : now[Math.floor(i / 4) * 3 + (i % 4)]! * 127)), 4, true);
 }

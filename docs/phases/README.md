@@ -8,7 +8,7 @@ Une phase = un résultat qu'on peut ouvrir et montrer. On ne commence la suivant
 | [1. Socle Nuxt](01-socle.md) | Portfolio complet en HTML, statique, sans 3D nécessaire | 0 | Faite |
 | [2. La nuit](02-nuit.md) | Lac, lune, île, herbe, lucioles, graine ; trois paliers | 1 | Faite, reste l'essai sur vrais appareils |
 | [3. L'arbre, première forme](03-arbre-forme.md) | L'arbre est là, silhouette juste, ancrages des fleurs | 2 | Faite, cinq versions |
-| [4. L'arbre fini](04-arbre-matiere.md) | Écorce, feuillage, lumière de lune à travers la couronne | 3 | Faite, reste l'essai sur vraie carte graphique |
+| [4. L'arbre fini](04-arbre-matiere.md) | Écorce, feuillage, lumière de lune à travers la couronne | 3 | Faite, reste un critère à trancher (triangles) |
 | [5. Les fleurs](05-fleurs.md) | Une fleur par entrée, cinq espèces, on en choisit une | 3 | Faite, reste l'essai au doigt |
 | [6. La croissance](06-croissance.md) | De la noix qui tombe à l'arbre en fleurs, 20 s | 4, 5 | Faite |
 | [7. La caméra](07-camera.md) | Tourner autour, plonger vers une fleur, revenir | 5 | Faite |

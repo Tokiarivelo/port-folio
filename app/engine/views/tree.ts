@@ -9,9 +9,11 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CALM, NOISE, READ_NOISE_GLSL } from '../air';
+import { combGrain } from '../bark';
 import { groundHeight } from '../island';
 import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
 import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
+import { spread } from '../pace';
 import type { TierSettings } from '../quality';
 import type { Look } from '../looks';
 import { type Bones, createBones } from './bones';
@@ -64,12 +66,15 @@ export async function loadTree(url: string, onShare?: (share: number) => void): 
     }
     return geometry;
   };
+  const [wood, woodLow] = [part('WT_Tree_Wood'), part('WT_Tree_Wood_Low')];
+  woodLow.setAttribute('grain', await spread(combGrain(wood)));
+  wood.setAttribute('grain', woodLow.getAttribute('grain'));
   const sockets: Socket[] = [];
   scene.traverse((node) => {
     if (node.name.startsWith('WT_Tree_FlowerSocket_')) sockets.push({ position: node.position, turn: node.quaternion, grow: Number(node.userData.grow) });
   });
   return {
-    wood: part('WT_Tree_Wood'), woodLow: part('WT_Tree_Wood_Low'), twigs: part('WT_Tree_Twigs'), leaves: part('WT_Tree_Leaves'), lights: part('WT_Tree_Lights'),
+    wood, woodLow, twigs: part('WT_Tree_Twigs'), leaves: part('WT_Tree_Leaves'), lights: part('WT_Tree_Lights'),
     scale: named('WT_Tree_Wood').scale.x, sockets,
   };
 }
@@ -80,35 +85,103 @@ const FOOT = groundHeight(0, 0);
 const TILE = 1 / 1.1;
 
 /**
- * Écorce, mousse, veines d'or. L'écorce est posée en triplanaire dans le repère de la branche (autour, le long), donc elle suit
- * chaque courbe et chaque torsion sans couture ni dépliage.
+ * L'écorce se pose à plat sur les trois plans du modèle, tournée dans le sens des fibres. Ce sens varie d'un sommet à l'autre, la place non :
+ * le motif ne peut ni s'étirer ni se briser là où deux branches se touchent. Entre deux des `WT_TURNS` sens possibles, la crête la plus haute l'emporte.
+ * `long` : ce qui reste de la finesse du carreau dans le sens de la pousse ; en dessous de 1, les fibres s'allongent.
+ */
+const LAY_GLSL = (long: number, each: string): string => /* glsl */ `
+#define WT_TURNS 12.0
+vec4 wtBark = vec4(0.0); vec3 wtHill = vec3(0.0); float wtAll = 0.0, wtSoft = 0.0, wtBand = 0.0, wtFoot = 0.0, wtBare = 0.0;
+void wtLay(vec2 p, vec2 dx, vec2 dy, vec2 way, float part, vec3 a, vec3 b, float seed) {
+  float turn = atan(way.y, way.x + 1e-6) * WT_TURNS / 6.2831853, first = floor(turn), on = smoothstep(0.2, 0.8, turn - first);
+  for (int k = 0; k < 2; k++) {
+    float w = part * (k == 0 ? 1.0 - on : on);
+    if (w < 0.01) continue;
+    float one = mod(first + float(k), WT_TURNS), c = cos(one * 3.1415927 / WT_TURNS), s = sin(one * 3.1415927 / WT_TURNS);
+    mat2 lay = mat2(-s, c * ${long.toFixed(2)}, c, s * ${long.toFixed(2)}) * ${TILE.toFixed(4)};
+    vec2 at = lay * p + vec2(one * 0.37 + seed, one * 0.61 + seed * 1.7);
+    vec4 t = textureGrad(uBark, at, lay * dx, lay * dy);
+    w *= exp2(t.a * 6.0);
+    wtAll += w;
+    wtBark += w * t;
+    wtHill += w * ((t.r - 0.5) * (b * c - a * s) + (t.g - 0.5) * ${long.toFixed(2)} * (a * c + b * s));
+    ${each}
+  }
+}
+`;
+
+/** Version 5 : la torsion du tronc. Une fibre est une ligne où `wtLineAt` ne change pas ; elles s'enroulent autour d'un nœud creux, sur le devant. */
+const TWIST_GLSL = /* glsl */ `
+vec2 wtCoreAt(vec3 p) { float up = p.y - ${FOOT.toFixed(2)}; return p.xz - vec2(1.95 * smoothstep(0.0, 3.4, up) - 0.6 * smoothstep(3.4, 5.4, up), 0.1); }
+vec2 wtKnotAt(vec3 p) { return vec2(p.x - 1.75, (p.y - ${(FOOT + 3.15).toFixed(2)}) * 0.72); }
+float wtTrunk(vec3 p) {
+  float up = p.y - ${FOOT.toFixed(2)};
+  return (1.0 - smoothstep(1.45, 2.35, length(wtCoreAt(p)) - 0.8 * smoothstep(2.2, 0.6, up))) * smoothstep(-0.1, 0.5, up) * (1.0 - smoothstep(4.6, 5.6, up));
+}
+#define WT_AROUND 7.8539816
+float wtLineAt(vec3 p) {
+  vec2 core = wtCoreAt(p);
+  float knot = length(wtKnotAt(p));
+  return mix(atan(core.x, core.y) * WT_AROUND / 6.2831853 + 0.16 * (p.y - ${FOOT.toFixed(2)}), knot * 0.95, exp(-knot * knot * 2.6) * step(0.0, core.y));
+}
+vec3 wtAcross(vec3 p, float here) {
+  vec3 d = vec3(wtLineAt(p + vec3(0.03, 0.0, 0.0)), wtLineAt(p + vec3(0.0, 0.03, 0.0)), wtLineAt(p + vec3(0.0, 0.0, 0.03))) - here;
+  return d - WT_AROUND * floor(d / WT_AROUND + 0.5); // un tour complet n'est pas une pente
+}
+/** Les deux bouts du tour se fondent derrière l'arbre : sans cela, une couture y descend. */
+float wtVeins(float line, float up) {
+  float far = line - 0.16 * up, other = line - sign(far) * WT_AROUND, back = smoothstep(0.6, 1.0, abs(far) / (0.5 * WT_AROUND));
+  float veins = wtFbm(vec2(line * 7.5, up * 0.10));
+  return back > 0.0 ? mix(veins, wtFbm(vec2(other * 7.5, up * 0.10)), 0.5 * back) : veins;
+}
+`;
+
+/**
+ * Écorce, mousse, veines d'or.
  * `fine` : les brindilles. Plus minces qu'un pixel vues de loin, lisses de près : ni relief, ni fibres, seulement leur teinte moyenne.
  */
 function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUniforms & BoneUniforms, fine: boolean): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life, SHALLOWS_UNIFORMS, { uNoise: NOISE, uCalm: CALM, uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
-    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow; attribute vec4 grow; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${shader.vertexShader}`
+    // Le sens des fibres voyage par ses produits deux à deux : une racine qui descend et un tronc qui monte ont alors le même, sans demi-tour entre eux.
+    const shared = 'varying vec3 vAt, vUp, vTwin, vCross; varying vec4 vGrow; varying float vThick, vGirth;\n';
+    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow, grain; attribute vec4 grow; ${shared}${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
 vec3 wtNow = wtBone(wtAxis, flow, vThick);
-vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vSpread = spread * ${scale.toFixed(1)}; vGrow = grow; vFlow = flow; vUp = normal;`);
-    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; varying vec3 vAt, vSpread, vFlow, vUp; varying vec4 vGrow; varying float vThick;\n${READ_NOISE_GLSL}${SHALLOWS_GLSL}\n${shader.fragmentShader}`
+vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vGirth = length(spread) * ${scale.toFixed(1)}; vGrow = grow; vTwin = grain * grain; vCross = grain * grain.yzx; vUp = normal;`);
+    shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; ${shared}${READ_NOISE_GLSL}${SHALLOWS_GLSL}${fine ? '' : (look.grain ? TWIST_GLSL : '') + LAY_GLSL(look.grain ? 0.28 : 1, look.grain
+      ? 'wtBand += w * (0.25 + 0.5 * wtNoise(vec2(at.x * 6.0, at.y * 0.8)));'
+      : `if (wtFoot > 0.01) wtSoft += w * textureLod(uBark, at, 4.5).a;${look.deadwood ? ' if (wtBare > 0.0) wtBand += w * wtFbm(vec2(at.x * 6.0, at.y * 0.8));' : ''}`)}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', fine ? `
 vec3 wtN = normalize(vUp);
 float wtShut = mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z)), wtFine = wtNoise((vAt.xz + vAt.y * vec2(0.7, -0.6)) * 4.2);
 vec3 wtWood = ${look.grain ? 'vec3(0.074, 0.057, 0.045)' : 'vec3(0.064, 0.050, 0.040)'} * (0.7 + 0.6 * wtFine);
 ${look.deadwood ? 'wtWood = mix(wtWood, vec3(0.39, 0.36, 0.36) / max(uTint, vec3(0.2)), step(0.67, vGrow.y));' : ''}
 diffuseColor.rgb = mix(wtWood * uTint * mix(0.35, 1.0, wtShut), vec3(0.050, 0.115, 0.040) * (0.7 + 0.6 * wtFine), 1.0 - smoothstep(0.04, 0.42, uGrowth));` : `
-vec3 wtN = normalize(vUp), wtT = normalize(vFlow - wtN * dot(vFlow, wtN) + 1e-5), wtB = cross(wtT, wtN);
-float wtLong = vGrow.y * 40.0 * ${TILE.toFixed(4)};
-vec3 wtS = vSpread * ${TILE.toFixed(4)};
-vec3 wtW = pow(abs(wtB), vec3(5.0)); wtW /= wtW.x + wtW.y + wtW.z;
-vec3 wtSign = sign(wtB);
-vec4 wtX = texture2D(uBark, vec2(wtS.x, wtLong)), wtY = texture2D(uBark, vec2(wtS.y + 0.37, wtLong + 0.21)), wtZ = texture2D(uBark, vec2(wtS.z + 0.71, wtLong + 0.53));
-vec2 wtSlopeBark = vec2(dot(wtW * wtSign, vec3(wtX.r, wtY.r, wtZ.r) - 0.5), dot(wtW, vec3(wtX.g, wtY.g, wtZ.g) - 0.5));
-float wtCave = dot(wtW, vec3(wtX.b, wtY.b, wtZ.b)), wtHigh = dot(wtW, vec3(wtX.a, wtY.a, wtZ.a));
-float wtThin = smoothstep(0.03, 0.16, length(vSpread)); // un rameau est lisse
+vec3 wtN = normalize(vUp), wtW = pow(abs(wtN), vec3(6.0)), wtDx = dFdx(vAt), wtDy = dFdy(vAt);
+wtW /= wtW.x + wtW.y + wtW.z;
+float wtUp = max(vAt.y - ${FOOT.toFixed(2)}, 0.0);
+wtFoot = exp(-wtUp * 1.15 - max(length(vAt.xz) - 0.9, 0.0) * 0.55);
+${look.deadwood ? `// Bois mort : les branches nues (longueur au-delà de 27 m), et une bande qui tourne autour de l'axe du tronc.
+vec2 wtCore = vAt.xz - vec2(2.1 * smoothstep(2.3, 5.0, vAt.y) - 1.1 * smoothstep(6.0, 7.8, vAt.y), 0.2);
+float wtRing = cos(atan(wtCore.y, wtCore.x) - wtUp * 0.68 + 0.25 + 0.5 * wtNoise(vec2(wtUp * 1.5, 3.0)));
+wtBare = max(step(0.5, vGrow.y), step(0.2, wtRing) * step(abs(wtUp - 3.0), 2.4));` : ''}
+vec3 wtTwin = vTwin, wtCross = vCross;
+${look.grain ? `// Le tronc est fait de plusieurs cordes, mais ses fibres suivent une seule torsion : elles longent les veines.
+float wtInner = wtTrunk(vAt), wtVeinAt = wtLineAt(vAt);
+if (wtInner > 0.0) {
+  vec3 wtRun = cross(wtN, wtAcross(vAt, wtVeinAt));
+  wtRun /= max(length(wtRun), 1e-4);
+  wtTwin = mix(wtTwin, wtRun * wtRun, wtInner); wtCross = mix(wtCross, wtRun * wtRun.yzx, wtInner);
+}` : ''}
+if (wtW.x > 0.02) wtLay(vAt.zy, wtDx.zy, wtDy.zy, vec2(wtTwin.z - wtTwin.y, 2.0 * wtCross.y), wtW.x, vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), 0.0);
+if (wtW.y > 0.02) wtLay(vAt.xz, wtDx.xz, wtDy.xz, vec2(wtTwin.x - wtTwin.z, 2.0 * wtCross.z), wtW.y, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), 0.37);
+if (wtW.z > 0.02) wtLay(vAt.xy, wtDx.xy, wtDy.xy, vec2(wtTwin.x - wtTwin.y, 2.0 * wtCross.x), wtW.z, vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), 0.71);
+wtBark /= wtAll; wtHill /= wtAll; wtSoft /= wtAll; wtBand /= wtAll;
+float wtCave = wtBark.b, wtHigh = wtBark.a;
+float wtThin = smoothstep(0.03, 0.16, vGirth); // un rameau est lisse
 wtCave = mix(1.0, wtCave, wtThin);
 vec2 wtP = vAt.xz + vAt.y * vec2(0.7, -0.6);
 float wtLarge = wtFbm(wtP * 0.7), wtFine = wtFbm(wtP * 4.2 + 9.0);
@@ -121,54 +194,33 @@ vec3 wtMoss = mix(vec3(0.012, 0.034, 0.015), vec3(0.026, 0.070, 0.028), wtFine *
 float wtWet = 1.0 - smoothstep(0.02, 0.42, vAt.y - uLake);
 float wtShut = min(wtCave, 1.0) * mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z));
 float wtDead = 0.0;
-${look.deadwood ? `// Bois mort : les branches nues (longueur au-delà de 27 m), et une bande qui tourne autour du tronc. Fibres longues, gris d'argent.
-float wtFibre = wtFbm(vec2(atan(vSpread.z, vSpread.x) * 9.0 - vGrow.y * 40.0 * 5.6, vGrow.y * 40.0 * 0.9));
-float wtTurn = cos(atan(vSpread.z, vSpread.x) - vGrow.y * 40.0 * 0.62 + 0.6 + 0.5 * wtNoise(vec2(vGrow.y * 60.0, 3.0)));
-// Le bord suit les fibres : l'écorce s'effiloche au lieu d'être coupée net.
-float wtFray = 0.55 * (wtFibre - 0.5);
-wtDead = max(step(0.67, vGrow.y), smoothstep(0.50, 0.74, wtTurn + wtFray) * smoothstep(0.38, 0.72, length(vSpread) + wtFray * 0.6) * smoothstep(1.2, 3.0, vAt.y - ${FOOT.toFixed(2)} + wtFray * 3.0) * step(0.02, vGrow.y));
-wtWood = mix(wtWood, mix(vec3(0.16, 0.15, 0.17), vec3(0.62, 0.58, 0.55), smoothstep(0.25, 0.75, wtFibre)) / max(uTint, vec3(0.2)), wtDead);
+${look.deadwood ? `// Fibres longues, gris d'argent. Le bord suit les fibres : l'écorce s'effiloche au lieu d'être coupée net.
+float wtFibre = clamp(0.5 + 1.6 * (wtBand - 0.47), 0.0, 1.0), wtFray = 0.55 * (wtFibre - 0.5);
+wtDead = max(smoothstep(0.58, 0.70, vGrow.y + wtFray * 0.1), smoothstep(0.58, 0.84, wtRing + wtFray) * smoothstep(1.2, 3.0, wtUp + wtFray * 3.0) * smoothstep(4.3, 3.1, wtUp + wtFray * 3.0) * smoothstep(1.85, 1.50, length(wtCore) + wtFray));
+wtWood = mix(wtWood, mix(vec3(0.16, 0.15, 0.17), vec3(0.62, 0.58, 0.55), smoothstep(0.25, 0.75, wtFibre) * (0.40 + 0.60 * smoothstep(0.10, 0.55, wtHigh))) / max(uTint, vec3(0.2)), wtDead);
 wtMossy *= 1.0 - wtDead;` : ''}
-${look.grain ? `// Longues fibres qui suivent la pousse et se tordent avec elle, à deux échelles ; pas de mousse.
-float wtBend = 0.9 * wtNoise(wtP * 1.1) + 0.35 * wtNoise(wtP * 3.1); // la torsion vient du lieu, continue d'une corde à l'autre
-#define FIBRE(u) wtFbm(vec2((u) * 9.0 + 1.6 * wtBend, wtLong * 0.30))
-#define HAIR(u) wtNoise(vec2((u) * 46.0 + 9.0 * wtBend, wtLong * 0.45))
-float wtLine = dot(wtW, vec3(FIBRE(wtS.x), FIBRE(wtS.y + 3.7), FIBRE(wtS.z + 7.1))), wtHair = dot(wtW, vec3(HAIR(wtS.x), HAIR(wtS.y + 3.7), HAIR(wtS.z + 7.1)));
-// Le tronc est fait de plusieurs cordes : ses fibres suivent l'axe commun, sinon elles se brisent d'une corde à l'autre.
-float wtRise2 = vAt.y - ${FOOT.toFixed(2)};
-vec2 wtCore = vAt.xz - vec2(1.95 * smoothstep(0.0, 3.4, wtRise2) - 0.6 * smoothstep(3.4, 5.4, wtRise2), 0.1);
-float wtInner = (1.0 - smoothstep(1.45, 2.35, length(wtCore) - 0.8 * smoothstep(2.2, 0.6, wtRise2))) * smoothstep(-0.1, 0.5, wtRise2) * (1.0 - smoothstep(4.6, 5.6, wtRise2));
-float wtRound = atan(wtCore.x, wtCore.y) * 1.25 + 0.16 * wtRise2 + 0.26 * wtBend;
-// Un nœud creux sur le devant : les fibres s'enroulent autour.
-vec2 wtKnotAt = vec2(vAt.x - 1.75, (wtRise2 - 3.15) * 0.72);
-float wtKnotFar = length(wtKnotAt), wtKnot = exp(-wtKnotFar * wtKnotFar * 2.6) * step(0.0, wtCore.y);
-wtRound = mix(wtRound, wtKnotFar * 0.95 + 0.10 * wtBend, wtKnot);
-wtLine = mix(wtLine, wtFbm(vec2(wtRound * 7.5, wtRise2 * 0.10 * (1.0 - wtKnot))), wtInner);
-wtHair = mix(wtHair, wtNoise(vec2(wtRound * 34.0, wtRise2 * 0.16 * (1.0 - wtKnot))), wtInner);
-wtWood = mix(vec3(0.026, 0.017, 0.013), vec3(0.185, 0.150, 0.118), smoothstep(0.26, 0.76, wtLine) * (0.34 + 0.80 * wtHair));
-wtSlopeBark *= 1.0 - 0.85 * wtInner;
-wtShut = mix(wtShut, mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z)), wtInner);
-wtWood *= 1.0 - 0.92 * smoothstep(0.34, 0.10, wtKnotFar) * step(0.0, wtCore.y) * wtInner;
+${look.grain ? `// Longues fibres qui suivent la pousse : de grandes veines claires et sombres, puis le fil du bois. Pas de mousse.
+if (wtInner > 0.0) wtBand = mix(wtBand, wtVeins(wtVeinAt + 0.10 * wtNoise(wtP * 1.1), wtUp), wtInner);
+wtWood = mix(vec3(0.026, 0.017, 0.013), vec3(0.185, 0.150, 0.118), smoothstep(0.26, 0.76, wtBand) * (0.34 + 0.80 * smoothstep(0.15, 0.70, wtHigh)));
+wtWood *= 1.0 - 0.92 * smoothstep(0.34, 0.14, length(wtKnotAt(vAt))) * wtInner * step(0.0, wtN.z);
 wtMossy = 0.0;` : ''}
 diffuseColor.rgb = mix(wtWood * uTint, wtMoss, wtMossy) * mix(0.35, 1.0, wtShut) * (1.0 - 0.6 * wtWet);
 // Une jeune tige est verte ; elle brunit en épaississant.
-float wtGreen = (1.0 - smoothstep(0.04, 0.42, uGrowth)) * (1.0 - smoothstep(0.03, 0.13, length(vSpread) * vThick));
+float wtGreen = (1.0 - smoothstep(0.04, 0.42, uGrowth)) * (1.0 - smoothstep(0.03, 0.13, vGirth * vThick));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.050, 0.115, 0.040) * (0.7 + 0.6 * wtFine), wtGreen);`)
       .replace('#include <roughnessmap_fragment>', fine ? '#include <roughnessmap_fragment>' : '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.95, 0.80, wtHigh * wtFine), 0.38, wtWet);')
       .replace('#include <normal_fragment_maps>', fine ? 'normal = normalize((viewMatrix * vec4(wtN, 0.0)).xyz);' : `
-vec3 wtBent = wtN - (wtB * wtSlopeBark.x + wtT * wtSlopeBark.y) * 3.0 * wtThin * (1.0 - 0.45 * wtMossy) * (1.0 - 0.7 * wtWet);
+vec3 wtBent = wtN - (wtHill - wtN * dot(wtHill, wtN)) * ${look.grain ? '1.7' : '3.0'} * wtThin * (1.0 - 0.45 * wtMossy) * (1.0 - 0.7 * wtWet);
 normal = normalize((viewMatrix * vec4(normalize(wtBent), 0.0)).xyz);`)
       .replace('#include <aomap_fragment>', `
 reflectedLight.indirectDiffuse *= wtShut; reflectedLight.indirectSpecular *= wtShut * wtShut;`)
       // Ce que la graine a laissé : de l'or au fond des sillons, qui respire et monte à peine.
       .replace('#include <emissivemap_fragment>', `${fine ? '' : `
-float wtUp = max(vAt.y - ${FOOT.toFixed(2)}, 0.0), wtAway = length(vAt.xz);
-vec3 wtSoft = vec3(textureLod(uBark, vec2(wtS.x, wtLong), 4.5).a, textureLod(uBark, vec2(wtS.y + 0.37, wtLong + 0.21), 4.5).a, textureLod(uBark, vec2(wtS.z + 0.71, wtLong + 0.53), 4.5).a);
-float wtVein = (smoothstep(0.30, 0.10, wtHigh) + 0.28 * smoothstep(0.50, 0.22, dot(wtW, wtSoft))) * wtThin * (1.0 - 0.8 * wtMossy) * exp(-wtUp * 1.15 - max(wtAway - 0.9, 0.0) * 0.55)${look.grain ? ' * 0.0' : ''};
-wtVein *= smoothstep(0.25, 0.75, wtNoise(wtP * 0.9 + 3.0)) * (0.75 + 0.25 * sin(uTime * 1.25 - wtUp * 1.6 - wtAway * 0.8));
-totalEmissiveRadiance += vec3(1.0, 0.50, 0.12) * wtVein * 1.9;
+${look.grain ? '' : `float wtVein = (smoothstep(0.30, 0.10, wtHigh) + 0.28 * smoothstep(0.50, 0.22, wtSoft)) * step(0.01, wtFoot) * wtFoot * wtThin * (1.0 - 0.8 * wtMossy);
+wtVein *= smoothstep(0.25, 0.75, wtNoise(wtP * 0.9 + 3.0)) * (0.75 + 0.25 * sin(uTime * 1.25 - wtUp * 1.6 - length(vAt.xz) * 0.8));
+totalEmissiveRadiance += vec3(1.0, 0.50, 0.12) * wtVein * 1.9;`}
 ${look.deadwood ? `// La sève de lumière monte dans les fentes du bois mort.
-float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0), wtRise = 0.55 + 0.45 * sin(vGrow.y * 40.0 * 1.3 - uTime * 0.9);
+float wtSlit = pow(1.0 - abs(2.0 * wtFibre - 1.0), 16.0) * smoothstep(0.32, 0.58, wtLarge), wtRise = 0.55 + 0.45 * sin(vAt.y * 1.3 - uTime * 0.9);
 totalEmissiveRadiance += uDead * wtDead * (wtSlit * 1.5 * wtRise + 0.05) * step(vGrow.y, 0.67) + uDead * step(0.67, vGrow.y) * wtSlit * 0.5;` : ''}`}
 // Le dos du tronc : loin de la lumière du pied, seule la couronne l'éclaire.
 float wtRear = pow(max(dot(wtN, normalize(vec3(-0.35, 0.30, -0.9))), 0.0), 1.5);
