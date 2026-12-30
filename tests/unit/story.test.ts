@@ -171,6 +171,20 @@ describe('caméra', () => {
     for (const key of Object.keys(left) as (keyof Pose)[]) expect(rig.pose[key]).toBeCloseTo(left[key], 4);
   });
 
+  it('oublie ce que le visiteur a tourné ou ouvert quand le récit se rejoue', () => {
+    const rig = new CameraRig(HOME);
+    rig.orbit(2.5, 9, 0.6);
+    for (let i = 0; i < 30; i += 1) rig.update(1 / 60);
+    rig.flyTo(FLOWER);
+    rig.update(1 / 60);
+    rig.rest(HOME);
+    expect(rig.pose).toEqual(HOME);
+    rig.update(1 / 60);
+    rig.flyBack(); // plus aucune fleur à quitter
+    rig.update(1 / 60);
+    expect(rig.pose).toEqual(HOME);
+  });
+
   it('reste dans ses bornes, au-dessus de l’eau', () => {
     const rig = new CameraRig(HOME);
     for (let i = 0; i < 40; i += 1) rig.orbit(0.3, -5, 0.5);

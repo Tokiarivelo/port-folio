@@ -181,6 +181,13 @@ export class CameraRig {
     this.elapsed = 0;
   }
 
+  /** Oublie tout ce que le visiteur a tourné, monté ou ouvert : la caméra est ici, au repos. */
+  rest(pose: Readonly<Pose>): void {
+    for (const place of [this.target, this.kept]) Object.assign(place, pose);
+    this.focused = false;
+    this.settle();
+  }
+
   /** Sans mouvement : la pose d'arrivée tout de suite (mouvement réduit, arrivée directe, images de contrôle). */
   settle(): void {
     this.elapsed = this.lasts;
