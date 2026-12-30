@@ -1,6 +1,6 @@
 # Reprise
 
-**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D73) est dans `main` depuis le 30 décembre. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D74) et **l’arbre en plein écran** (D75) sont dans `main` depuis le 30 décembre. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
@@ -14,11 +14,13 @@
 - L'arbre existe en cinq versions (`?version=1..5`), « Lucioles » par défaut.
 - **Les fleurs appellent** (D64, D65) : une couleur par catégorie sur les cinq arbres, un scintillement à tour de rôle, et le nom d'une fleur visible. Survoler écrit la légende du film (`FlowerNames.vue`) ; la fleur la plus proche répond à 46 px (`REACH`, `host.ts`).
 - **La page ne défile jamais** (D70) : `.scroll` marque les cadres qui défilent. Peu de hauteur ou image debout : les catégories vont par deux, celle qu'on ouvre passe en tête et le texte monte (`--tree`) ; `?version=` et `?qualite=` partagent l'arbre et la qualité (D69).
+- **L'arbre en plein écran** (D75) : `wide` (`WorldStage.vue`) efface la page (`html.grand`), `WideView.vue` pose la légende et `JourneyLine.vue` la frise, partagée avec le film. Le moteur l'apprend par `widen()`. Les gestes sur le décor sont dans `SceneReach.vue`.
 - **La plongée vers une fleur** (D62) : recul selon l'écran (`standBack`, D67) ; une fois arrivée, la caméra ne repart plus. `tests/unit/plunge.test.ts` la suit sur les cinq arbres. « Izi-R » et « Safe Driving », version 5, se voient de face (D63).
 - **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
 
 ## Contrôles du 30 décembre
 
+- **L'arbre en plein écran (D75)**, en rendu logiciel : `pnpm check`, `pnpm visit large parcours survol`, `pnpm run access` (`large`, `accueil`, `film`, `fiche`, `clavier`), `pnpm look` (`grand`, `grand-fleur`, `-tel`, et les vues de l'accueil et d'une fiche sur téléphone). JavaScript initial 89,2 Ko, moteur 233,2 Ko. **Pas refait** : Firefox, WebKit, `pnpm mesure`, un vrai téléphone.
 - **La page qui ne défile plus (D70 à D73)**, en rendu logiciel : `pnpm check`, `pnpm visit` et `pnpm run access` en entier (avec un format « ordi. 980 » de plus), `pnpm look` (vues touchées), gestes au doigt simulés (tirer et baisser la fiche, toucher une fleur au-dessus), clavier, impression du parcours, retour au parcours à la même ligne. JavaScript initial 89,9 Ko, moteur 233,1 Ko sur 235. **Pas refait** : `pnpm firefox`, `pnpm webkit`, `pnpm mesure`, un vrai téléphone. En rendu logiciel, le défilement animé d’une touche cale parfois : à revoir sur une vraie carte. À regarder d’abord sur un iPhone : la fiche se tire dans un cadre en `pointer-events: none` dont la feuille reprend la main ; d'anciens Safari n'y défilaient pas.
 
 ## Contrôles du 29 décembre
@@ -36,7 +38,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 ## Outils
 
 - `pnpm access` est une commande de pnpm : écrire **`pnpm run access`**.
-- Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`, `partage`, `survol`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
+- Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `large`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`, `partage`, `survol`, `large`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
 - Le Chromium de contrôle joue dans une sortie simulée : avec celle de la machine, l'horloge du son reste figée.
 - Dans un script, `await __world.record(0)` avant toute capture. Téléphone par adb : fin de `.claude/skills/verify-scene/SKILL.md`.
 - Artefacts : « The World Tree » (`pnpm artefact`, public ; pas encore refait depuis D62), et, privés, « The World Tree, premiers retours », « The World Tree, sol du récit » (essai du sol seul, sans le film), « Écoute du son » (`pnpm son`, `build/ecoute`).
@@ -44,7 +46,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D74. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D75. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Gauge, Link, Move, RotateCcw, Settings, Trees, Volume2, Wind } from '@lucide/vue';
+import { Gauge, Link, Maximize, Minimize, Move, RotateCcw, Settings, Trees, Volume2, Wind } from '@lucide/vue';
 import type { Ui } from '~/data/ui';
 import { LOOK_IDS, type LookId } from '~/engine/choices';
 import type { Tier } from '~/engine/quality';
 
 /** Tous les réglages du décor derrière un seul bouton. Le volet est un `popover` : Échap et un appui à côté le ferment d'eux-mêmes. */
-defineProps<{ ui: Ui; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean; sound: boolean; volume: number }>();
-const emit = defineEmits<{ share: []; look: [id: string]; tier: [tier: string]; still: []; replay: []; sound: []; volume: [percent: number] }>();
+defineProps<{ ui: Ui; look: LookId; tier: Tier | null; still: boolean; changing: boolean; replayable: boolean; sound: boolean; volume: number; wide: boolean }>();
+const emit = defineEmits<{ wide: []; share: []; look: [id: string]; tier: [tier: string]; still: []; replay: []; sound: []; volume: [percent: number] }>();
 const panel = useTemplateRef('panel');
 
 const value = (event: Event): string => (event.target as HTMLInputElement).value;
@@ -26,6 +26,8 @@ function replay(): void {
 </script>
 
 <template>
+  <!-- Un seul bouton pour effacer les textes et les ramener : il garde sa place, et le clavier y reste. -->
+  <button type="button" :class="wide ? 'with-icon' : 'icon tip end'" :aria-label="wide ? undefined : ui.wide" @click="emit('wide')"><component :is="wide ? Minimize : Maximize" />{{ wide ? ui.details : '' }}</button>
   <button type="button" class="icon tip end" popovertarget="reglages" :aria-label="ui.settings"><Settings /></button>
   <section id="reglages" ref="panel" popover aria-labelledby="reglages-titre" class="paper">
     <!-- Le contenu défile, pas le cadre : son filet barrerait le texte. -->

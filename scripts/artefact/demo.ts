@@ -44,7 +44,7 @@ try {
     },
   }, 'page'); // une page publiée seule n'a pas le droit d'ouvrir un worker
   document.body.classList.add('on');
-  createApp({ render: () => (cue.value.stop >= 0 ? h(FilmCaption, { cue: cue.value, paused: false, words: french }) : h(FlowerNames, { spot: spot.value, roomy, words: french })) }).mount('#film');
+  createApp({ render: () => (cue.value.stop >= 0 ? h(FilmCaption, { cue: cue.value, paused: false, words: french, onGo: focus }) : h(FlowerNames, { spot: spot.value, roomy, words: french })) }).mount('#film');
   world.beckon(true);
 
   const mark = (id: LookId): void => { for (const button of versions.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.value === id)); };

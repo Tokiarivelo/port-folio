@@ -44,6 +44,10 @@ export interface Ui {
   readonly hint: string;
   readonly hintTouch: string;
   readonly open: string;
+  readonly wide: string;
+  readonly details: string;
+  readonly read: string;
+  readonly timeline: string;
   readonly loading: string;
   readonly loadingLabel: string;
   readonly settings: string;
@@ -95,6 +99,10 @@ export const ui: Ui = {
   hint: 'Survolez une fleur, cliquez pour l’ouvrir',
   hintTouch: 'Touchez une fleur pour l’ouvrir',
   open: 'Cliquer pour ouvrir',
+  wide: 'Voir l’arbre en plein écran',
+  details: 'Afficher les détails',
+  read: 'Lire la fiche',
+  timeline: 'Frise des années',
   loading: 'Un monde prend racine…',
   loadingLabel: 'Chargement du décor',
   settings: 'Réglages',

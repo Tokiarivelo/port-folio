@@ -232,6 +232,14 @@ describe('le sujet se place dans la partie sans texte', () => {
     expect(lift(980, (980 * 844) / 390)).toBeCloseTo(lift(390, 844), 2);
   });
 
+  it.each([[390, 844], [844, 390], [1920, 1080]])('sans texte en %i × %i : l’arbre est au milieu, et la fleur laisse la place de sa légende', (width, height) => {
+    const [x, y] = subjectShift(width, height, 0, 1);
+    expect(x).toBe(0);
+    expect(Math.abs(y)).toBeLessThan(0.05);
+    const [aside, up] = subjectShift(width, height, 1, 1);
+    expect(besideText(width, height) ? aside : up).toBeGreaterThan(0.1);
+  });
+
   it.each([[667, 375], [844, 390], [1280, 800], [1920, 1080]])('texte à gauche en %i × %i : la fleur est au milieu de ce qui reste', (width, height) => {
     expect(besideText(width, height)).toBe(true);
     const centre = 0.5 - subjectShift(width, height, 1)[0];

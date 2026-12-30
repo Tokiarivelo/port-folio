@@ -13,8 +13,8 @@ const vue = {
     it.onLoad({ filter: /\.vue$/ }, ({ path }) => {
       const id = path.replace(/\W/g, '').slice(-12);
       const file = readFileSync(path, 'utf8');
-      const used = ['CategoryGlyph', 'FlowerCaption'].filter((name) => file.includes(`<${name}`)).map((name) => `import ${name} from '~/components/${name}.vue';`).join('');
-      const source = file.replace('<script setup lang="ts">', `<script setup lang="ts">\nimport { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';${used}`);
+      const used = ['CategoryGlyph', 'FlowerCaption', 'JourneyLine'].filter((name) => file.includes(`<${name}`)).map((name) => `import ${name} from '~/components/${name}.vue';`).join('');
+      const source = file.replace('<script setup lang="ts">', `<script setup lang="ts">\nimport { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';${used}`);
       const { descriptor } = parse(source, { filename: path });
       const { content } = compileScript(descriptor, { id, inlineTemplate: true, genDefaultAs: 'component' });
       const css = descriptor.styles.map((style) => compileStyle({ id: `data-v-${id}`, filename: path, source: style.content, scoped: style.scoped }).code).join('\n');

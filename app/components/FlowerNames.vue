@@ -6,13 +6,13 @@ import type { Pointed } from '~/engine/host';
  * Les noms écrits sur l'arbre : la légende de la fleur que le visiteur montre, ou le nom seul de celle qui invite.
  * Décor (`aria-hidden`) : la liste de l'accueil et les fiches disent la même chose. `roomy` : un curseur, et la place d'une légende.
  */
-const props = defineProps<{ spot: Pointed | null; roomy: boolean; words: Pick<Words, 'flowers' | 'kinds' | 'ui'> }>();
+const props = defineProps<{ spot: Pointed | null; roomy: boolean; wide?: boolean; words: Pick<Words, 'flowers' | 'kinds' | 'ui'> }>();
 const flower = computed(() => props.words.flowers.find(({ id }) => id === props.spot?.id));
 const full = computed(() => props.roomy && props.spot?.asked);
 
 /** Du bord du texte de l'accueil au bord de la page : la légende se place du côté où elle tient, et ne couvre jamais la liste. */
 const free = ref<readonly [number, number]>([0, innerWidth]);
-const measure = (): void => { free.value = [document.querySelector('.home')?.getBoundingClientRect().right ?? 0, innerWidth]; };
+const measure = (): void => { free.value = [props.wide ? 0 : document.querySelector('.home')?.getBoundingClientRect().right ?? 0, innerWidth]; };
 /** Le trait et ses marges, puis la largeur d'une légende, en pixels. */
 const [ARM, PANEL] = [96, 340];
 const place = computed(() => {
@@ -21,6 +21,7 @@ const place = computed(() => {
   const side = right >= PANEL || right >= left ? 1 : -1;
   return { side, room: `${Math.round(Math.min(PANEL, Math.max(200, side > 0 ? right : left)))}px` };
 });
+watch(() => props.wide, measure);
 onMounted(() => {
   measure();
   addEventListener('resize', measure);

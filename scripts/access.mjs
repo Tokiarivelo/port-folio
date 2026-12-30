@@ -1,6 +1,6 @@
 // L'interface se lit et se manie partout : largeurs de téléphone, cibles au doigt, contraste sur les vraies images, clavier, zoom à 200 %.
 //   pnpm run access            tout (6 min en rendu logiciel)
-//   pnpm run access clavier    une partie : accueil, film, fiche, parcours, mesure, anglais, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
+//   pnpm run access clavier    une partie : accueil, film, large, fiche, parcours, mesure, anglais, sans3d, versions, clavier. Elles sont indépendantes : on peut les lancer ensemble.
 // Mouvement réduit : le décor est une image fixe, donc la mesure est la même à chaque passage.
 import { launch, withoutWebgl } from './browser.mjs';
 import { serve } from './serve.mjs';
@@ -53,6 +53,7 @@ async function open(screen, path, flat = false) {
 /** Ce qui dépasse de l'écran, et ce qu'un doigt manquerait. Un lien pris dans une phrase est toléré, comme dans WCAG 2.5.8. */
 const layout = (touch) => {
   const problems = [];
+  const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getClientRects().length > 0;
   const name = (el) => `${el.tagName.toLowerCase()} « ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)} »`;
   if (document.documentElement.scrollWidth > innerWidth) problems.push(`défilement horizontal : ${document.documentElement.scrollWidth} px pour ${innerWidth}`);
   // Aucune page ne défile, sur aucun écran (D70) : ce qui est long défile dans son cadre.
@@ -60,14 +61,17 @@ const layout = (touch) => {
   if (document.documentElement.scrollHeight > innerHeight || scrollX || scrollY) problems.push(`la page défile : ${document.documentElement.scrollHeight} px pour ${innerHeight}`);
   // Le cadre de l'accueil est un dernier recours, pour une fenêtre plus basse que tous les téléphones.
   const home = document.querySelector('.home');
-  if (home && innerHeight >= 360 && home.scrollHeight > home.clientHeight + 1) problems.push(`l'accueil ne tient pas dans l'écran : ${home.scrollHeight} px pour ${home.clientHeight}`);
+  if (home && seen(home) && innerHeight >= 360 && home.scrollHeight > home.clientHeight + 1) problems.push(`l'accueil ne tient pas dans l'écran : ${home.scrollHeight} px pour ${home.clientHeight}`);
+  const [hint, controls] = ['.hint', '.controls button'].map((one) => document.querySelector(one)?.getBoundingClientRect());
+  if (hint?.width && controls && hint.right > controls.left && hint.top < controls.bottom && hint.bottom > controls.top) problems.push(`la consigne passe sous les commandes : ${Math.round(hint.right)} px pour ${Math.round(controls.left)}`);
   const list = document.querySelector('.home nav');
-  if (list && innerHeight >= 560 && !list.querySelector('details[open]') && list.scrollHeight > list.clientHeight + 1) problems.push('des catégories de l’accueil sont hors de vue');
-  const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getClientRects().length > 0;
+  if (list && seen(list) && innerHeight >= 560 && !list.querySelector('details[open]') && list.scrollHeight > list.clientHeight + 1) problems.push('des catégories de l’accueil sont hors de vue');
   for (const el of document.querySelectorAll('h1, h2, h3, p, li, dt, dd, a, button, summary, label, legend')) {
     if (!seen(el) || el.closest('.stage')) continue;
     const box = el.getBoundingClientRect();
-    if (box.left < -1 || box.right > innerWidth + 1) problems.push(`coupé au bord : ${name(el)}`);
+    const strip = el.closest('.years'); // sous 352 px, la frise glisse dans son cadre
+    const slides = strip && strip.scrollWidth > strip.clientWidth;
+    if (!slides && (box.left < -1 || box.right > innerWidth + 1)) problems.push(`coupé au bord : ${name(el)}`);
     if (el.textContent.trim() && el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') problems.push(`texte qui déborde : ${name(el)}`);
   }
   if (touch) for (const el of document.querySelectorAll('a, button, summary, label')) {
@@ -198,6 +202,42 @@ async function film(one) {
   await page.context().close();
 }
 
+/** L'arbre en plein écran : la frise seule, puis devant deux fleurs, dont celle au titre le plus long. Rien ne se recouvre, et les textes reviennent. */
+async function large(one) {
+  const page = await open(one, '/');
+  const problems = [];
+  let low = { ratio: Infinity, text: '' };
+  await page.getByRole('button', { name: 'Voir l’arbre en plein écran' }).click();
+  for (const id of [null, 'hairun-fullstack', 'digidom']) {
+    if (id) {
+      await page.locator(`.years a[href="/fleur/${id}"]`).click();
+      await page.waitForURL(`**/fleur/${id}*`);
+      await page.locator('.wide .panel').waitFor();
+    }
+    await page.mouse.move(2, one.height / 2); // sans l'infobulle de l'étape touchée
+    await page.waitForTimeout(700);
+    problems.push(...await page.evaluate(layout, !!one.touch), ...await page.evaluate((at) => {
+      const box = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+      const [panel, years, controls] = ['.wide .panel', '.years', '.controls'].map(box);
+      const over = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return [
+        getComputedStyle(document.querySelector('main')).visibility !== 'hidden' && `le texte est encore là (${at})`,
+        panel && (panel.left < 0 || panel.right > innerWidth || panel.top < 0 || panel.bottom > innerHeight) && `légende hors de l'écran (${at})`,
+        over(panel, years) && `la légende couvre la frise (${at})`,
+        over(panel, controls) && `la légende couvre les commandes (${at})`,
+        over(years, controls) && `la frise couvre les commandes (${at})`,
+      ].filter(Boolean);
+    }, id ?? 'arbre'));
+    const { problems: pale, worst } = await measure(page, 1);
+    problems.push(...pale);
+    if (worst.ratio < low.ratio) low = worst;
+  }
+  await page.getByRole('button', { name: 'Afficher les détails' }).click();
+  if (!await page.getByRole('heading', { name: 'Digidom', level: 1 }).isVisible()) problems.push('les textes ne reviennent pas');
+  report(`${one.id.padEnd(14)} plein écran`, problems, `contraste le plus bas ${low.ratio.toFixed(1)} : ${low.text}`);
+  await page.context().close();
+}
+
 /** Le site sans souris, pas à pas. Chaque arrêt doit se voir, et dire ce qu'il est. */
 async function keyboard() {
   const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), '/');
@@ -222,6 +262,13 @@ async function keyboard() {
     return at.what;
   };
   const expect = (what, wanted) => { if (!what.includes(wanted)) problems.push(`attendu « ${wanted} », trouvé ${what}`); };
+  expect(await say('Tab'), 'plein écran');
+  expect(await say('Enter'), 'Afficher les détails');
+  expect(await say('Tab'), 'Réglages');
+  expect(await say('Tab'), '2013');
+  await say('Shift+Tab');
+  await say('Shift+Tab');
+  expect(await say('Escape'), 'plein écran');
   expect(await say('Tab'), 'Réglages');
   await say('Enter');
   expect(await say('Tab'), 'Légère');
@@ -259,6 +306,7 @@ async function keyboard() {
 const jobs = [];
 for (const [part, paths] of Object.entries(PAGES)) if (wants(part)) jobs.push(...paths.flatMap((path) => SCREENS.map((one) => () => screen(one, path))));
 if (wants('film')) jobs.push(...SCREENS.map((one) => () => film(one)));
+if (wants('large')) jobs.push(...SCREENS.map((one) => () => large(one)));
 if (wants('sans3d')) jobs.push(...SCREENS.map((one) => () => screen(one, '/', true)));
 if (wants('versions')) for (const version of [1, 2, 3, 4]) jobs.push(async () => {
   const page = await open(SCREENS.find(({ id }) => id.startsWith('bureau')), `/?version=${version}`);

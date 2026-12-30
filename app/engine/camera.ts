@@ -289,8 +289,15 @@ export function treeShare(width: number, height: number): number {
 /**
  * De combien décaler le sujet, en part de l'image, pour le centrer dans la partie sans texte (`near` : 0 vue d'ensemble, 1 devant une fleur).
  * Devant une fleur, la fiche couvre `--edge` + `--sheet` (main.css) : la fleur se place au milieu du reste.
+ * `bare` : 1 quand la page a effacé ses textes. L'arbre est au centre, et une fleur laisse seulement la place de sa légende.
  */
-export function subjectShift(width: number, height: number, near: number): readonly [x: number, y: number] {
+export function subjectShift(width: number, height: number, near: number, bare = 0): readonly [x: number, y: number] {
+  const [x, y] = textShift(width, height, near);
+  const [alone, up] = besideText(width, height) ? [0.15 * near, 0.02] : [0, 0.03 + 0.17 * near];
+  return [x + (alone - x) * bare, y + (up - y) * bare];
+}
+
+function textShift(width: number, height: number, near: number): readonly [x: number, y: number] {
   if (!besideText(width, height)) {
     const rest = clamp(0.16 + 0.7 * (0.42 - treeShare(width, height)), 0.06, 0.28); // l'île se pose juste au-dessus du nom
     return [0, rest + (0.34 - rest) * near];
