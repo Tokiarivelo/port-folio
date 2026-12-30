@@ -12,7 +12,7 @@ import { CALM, NOISE, READ_NOISE_GLSL } from '../air';
 import { combGrain } from '../bark';
 import { groundHeight } from '../island';
 import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
-import { BONE_GLSL, LIFE_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
+import { BONE_GLSL, LIFE_GLSL, SIGHT_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
 import { spread } from '../pace';
 import type { TierSettings } from '../quality';
 import type { Look } from '../looks';
@@ -146,15 +146,16 @@ function barkMaterial(maps: Texture, scale: number, look: Look, life: LifeUnifor
     Object.assign(shader.uniforms, life, SHALLOWS_UNIFORMS, { uNoise: NOISE, uCalm: CALM, uBark: { value: maps }, uTint: { value: new Vector3(...look.bark) }, uWarm: { value: look.embers }, uDead: { value: new Vector3(...(look.deadwood ?? [0, 0, 0])) } });
     // Le sens des fibres voyage par ses produits deux à deux : une racine qui descend et un tronc qui monte ont alors le même, sans demi-tour entre eux.
     const shared = 'varying vec3 vAt, vUp, vTwin, vCross; varying vec4 vGrow; varying float vThick, vGirth;\n';
-    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}attribute vec3 spread, flow, grain; attribute vec4 grow; ${shared}${shader.vertexShader}`
+    shader.vertexShader = `${LIFE_GLSL}${BONE_GLSL}${fine ? SIGHT_GLSL : ''}attribute vec3 spread, flow, grain; attribute vec4 grow; ${shared}${shader.vertexShader}`
       .replace('#include <begin_vertex>', `
 vec3 wtAxis = (position - spread) * ${scale.toFixed(1)};
-vec3 wtNow = wtBone(wtAxis, flow, vThick);
+vec3 wtNow = wtBone(wtAxis, flow, vThick);${fine ? '\nvThick *= wtSight(wtNow, 0.95, 1.30); // un rameau s\'efface avec ses feuilles' : ''}
 vec3 transformed = (wtNow + spread * ${scale.toFixed(1)} * vThick + wtWind(wtNow, grow.x)) / ${scale.toFixed(1)}; vAt = position * ${scale.toFixed(1)}; vGirth = length(spread) * ${scale.toFixed(1)}; vGrow = grow; vTwin = grain * grain; vCross = grain * grain.yzx; vUp = normal;`);
     shader.fragmentShader = `uniform sampler2D uBark; uniform vec3 uTint, uDead; uniform float uTime, uGrowth, uWarm; ${shared}${READ_NOISE_GLSL}${SHALLOWS_GLSL}${fine ? '' : (look.grain ? TWIST_GLSL : '') + LAY_GLSL(look.grain ? 0.28 : 1, look.grain
       ? 'wtBand += w * (0.25 + 0.5 * wtNoise(vec2(at.x * 6.0, at.y * 0.8)));'
       : `if (wtFoot > 0.01) wtSoft += w * textureLod(uBark, at, 4.5).a;${look.deadwood ? ' if (wtBare > 0.0) wtBand += w * wtFbm(vec2(at.x * 6.0, at.y * 0.8));' : ''}`)}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', fine ? `
+if (vThick < 0.02) discard; // aux fourches, un rameau d'épaisseur nulle garde des triangles tendus entre deux axes
 vec3 wtN = normalize(vUp);
 float wtShut = mix(0.25, 1.0, smoothstep(0.25, 0.95, vGrow.z)), wtFine = wtNoise((vAt.xz + vAt.y * vec2(0.7, -0.6)) * 4.2);
 vec3 wtWood = ${look.grain ? 'vec3(0.074, 0.057, 0.045)' : 'vec3(0.064, 0.050, 0.040)'} * (0.7 + 0.6 * wtFine);
@@ -256,7 +257,7 @@ export function createTree(model: TreeModel, barkMaps: Texture, tier: TierSettin
   const life: LifeUniforms & BoneUniforms = { uGrowth: { value: 1 }, uTime: { value: 0 }, ...bones.uniforms };
   const sight: SightUniforms = { uEye: { value: new Vector3() }, uSpot: { value: new Vector4() } };
   const bark = barkMaterial(barkMaps, model.scale, look, life, false);
-  const twig = barkMaterial(barkMaps, model.scale, look, life, true);
+  const twig = barkMaterial(barkMaps, model.scale, look, { ...life, ...sight }, true);
   const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
   depth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, life);

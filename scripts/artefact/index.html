@@ -13,7 +13,10 @@
 #film .title{margin-top:.35rem}
 #film .text{margin-top:.45rem}
 .film h1,.film #versions,.film #tier,.film #still{display:none}
-.film nav{left:auto;z-index:2}
+body.film>nav{left:auto;z-index:2}
+.large #story{display:none}
+#film .with-icon{display:inline-flex;gap:.5rem;align-items:center}
+#film .with-icon svg{width:1.15em;height:1.15em}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow:hidden}
 canvas{touch-action:none;-webkit-tap-highlight-color:transparent;cursor:grab;position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.2s}
@@ -22,7 +25,7 @@ canvas{touch-action:none;-webkit-tap-highlight-color:transparent;cursor:grab;pos
 h1{position:fixed;left:clamp(16px,4vw,56px);top:clamp(16px,4vh,44px);margin:0;font:500 clamp(28px,4vw,48px)/1.05 Alegreya,Georgia,serif;pointer-events:none;text-shadow:0 2px 18px #0b0a22}
 #state{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:34ch;text-align:center;color:var(--soft)}
 .on #state{display:none}
-nav{position:fixed;left:0;right:0;bottom:0;padding:16px clamp(16px,4vw,56px);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+body>nav{position:fixed;left:0;right:0;bottom:0;padding:16px clamp(16px,4vw,56px);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 button,select{min-height:44px;padding:0 16px;font:inherit;color:var(--ink);background:#171338d9;border:1px solid #6d5fae;border-radius:6px;cursor:pointer}
 button:hover,select:hover{background:#2a2160}
 :focus-visible{outline:2px solid #7fe6f5;outline-offset:2px}
@@ -36,8 +39,8 @@ button:hover,select:hover{background:#2a2160}
 #card h2{margin:0 0 6px;font:500 26px/1.15 Alegreya,Georgia,serif}
 #card p{margin:0 0 14px;color:var(--soft)}
 [hidden]{display:none!important}
-@media(max-aspect-ratio:23/20),(max-width:559px){.film nav{top:0;bottom:auto}}
-@media(max-width:560px){#versions{width:100%}#versions button{flex:1 0 auto;padding:0 6px;font-size:14px}nav{gap:8px}}
+@media(max-aspect-ratio:23/20),(max-width:559px){body.film>nav{top:0;bottom:auto}}
+@media(max-width:560px){#versions{width:100%}#versions button{flex:1 0 auto;padding:0 6px;font-size:14px}body>nav{gap:8px}}
 </style>
 </head>
 <body>
@@ -49,6 +52,7 @@ button:hover,select:hover{background:#2a2160}
 <nav>
   <div id="versions" role="group" aria-label="Version du décor"></div>
   <button id="story" type="button">Voir pousser l'arbre</button>
+  <button id="wide" type="button">Plein écran</button>
   <button id="still" type="button">Figer</button>
   <select id="tier" aria-label="Qualité du décor"><option value="performance">Qualité légère</option><option value="balanced">Qualité équilibrée</option><option value="high">Qualité haute</option></select>
 </nav>

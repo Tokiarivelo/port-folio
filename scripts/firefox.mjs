@@ -99,6 +99,7 @@ try {
   await photo('fleur');
   await click('English');
   check('la fiche passe en anglais', await until(() => location.pathname === '/en/fleur/melodiscape' && document.documentElement.lang === 'en' && document.body.textContent.includes('Back to the tree'), 5000));
+  await wait(2000); // les préchargements finissent : les couper en changeant de page ferait dire à Nuxt qu'ils ont échoué
   await size(500, 860); // Firefox ne descend pas sous 500 px de fenêtre ; à ce format, la page est celle d'un téléphone
   await ask('POST', `${at}/url`, { url: `${base}/fleur/digidom` });
   check('format téléphone : ni défilement horizontal, ni texte perdu', await until(() => document.querySelector('.page h1')?.textContent === 'Digidom' && document.documentElement.scrollWidth <= innerWidth));
