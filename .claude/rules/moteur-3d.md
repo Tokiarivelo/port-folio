@@ -61,3 +61,4 @@ paths:
 - Une valeur reçue du sommet sort de ses bornes au bord d'un triangle vu par la tranche (lissage de l'image HDR, `high`) : la borner avant `exp`, `pow` ou une division. Le rendu logiciel ne le montre pas : regarder `high` sur une vraie carte.
 - Une direction ou un axe « le plus proche » calculé par sommet saute d'un sommet à l'autre : le triangle entre les deux avale l'écart, et la texture s'y déchire. Poser la matière sur une position continue ; faire voyager un sens par ses produits deux à deux (un demi-tour ne compte plus).
 - Le scintillement se mesure : huit images décalées d'un quart de pixel, écart à la moyenne de l'image d'avant et de celle d'après, écorce seule. Une seule image ne le montre pas.
+- Réduire l'épaisseur d'un rameau à zéro ne l'efface pas : aux fourches, ses triangles sont tendus entre deux axes et restent en échardes. Ne pas le peindre (`discard`).

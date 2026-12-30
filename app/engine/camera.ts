@@ -18,7 +18,7 @@ export interface Pose {
 }
 
 export const LIMITS = { near: 15, far: 76, low: 1.3, high: 24 } as const;
-/** Durée d'une plongée tout droit ; elle s'allonge avec le demi-tour à faire, pour que le regard ne file jamais. */
+/** Durée d'une plongée tout droit ; elle s'allonge avec le demi-tour ou le survol à faire, pour que ni le regard ni l'œil ne filent. */
 export const FLIGHT_SECONDS = 1.4;
 const TURN_SECONDS = 0.45;
 /** L'axe autour duquel on tourne : sous la couronne penchée. */
@@ -177,7 +177,7 @@ export class CameraRig {
     Object.assign(this.from, this.pose);
     Object.assign(this.target, pose);
     this.route = routeBetween(this.from, this.target, solid);
-    this.lasts = FLIGHT_SECONDS + TURN_SECONDS * Math.max(0, Math.abs(this.route.turn) - 0.6);
+    this.lasts = FLIGHT_SECONDS + TURN_SECONDS * Math.max(0, Math.abs(this.route.turn) + this.route.rise - 0.6);
     this.elapsed = 0;
   }
 
@@ -213,7 +213,8 @@ export type Blocker = readonly [number, number, number, number];
 
 /**
  * Où se mettre pour voir une fleur : de face si possible, sinon la direction la plus dégagée parmi une trentaine.
- * `blockers` : grappes, bois, autres fleurs ; un rayon qui passe à moins de leur rayon est gêné.
+ * `blockers` : grappes, bois, autres fleurs ; un rayon qui passe à moins de leur rayon est gêné. Les grappes comptent peu : elles s'effacent
+ * devant la fleur choisie (`SIGHT_GLSL`).
  * `frontal` : ce que coûte de ne pas voir l'intérieur de la corolle ; une fleur tournée vers le ciel se regarde alors d'un peu plus haut.
  * `sway` : l'œil tournera un peu devant elle, de tant de radians de part et d'autre ; l'arc entier doit être libre.
  */
@@ -223,7 +224,7 @@ export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], 
   const near = blockers.filter(([a, b, c, radius]) => Math.hypot(a - x, b - y, c - z) < distance + radius);
   let best = { cost: Infinity, ex: 0, ey: 0, ez: 0 };
   for (const side of [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5, 3.1]) {
-    for (const rise of frontal ? [0.08, 0.32, -0.16, 0.5, 0.72] : [0.08, 0.32, -0.16, 0.62]) {
+    for (const rise of sway ? [0.08, 0.32, -0.16, 0.5, 0.72] : [0.08, 0.32, -0.16, 0.5, 0.72, 0.95, -0.4]) {
       const dx = Math.sin(base + side) * Math.cos(rise);
       const dy = Math.sin(rise);
       const dz = Math.cos(base + side) * Math.cos(rise);
@@ -236,9 +237,9 @@ export function viewOf(flower: Point, out: Point, blockers: readonly Blocker[], 
         const off = Math.hypot(a - x - dx * along, b - y - dy * along, c - z - dz * along);
         // Près de l'œil, un rameau barre l'image ; près de la fleur, il l'accompagne.
         const berth = radius + sway * along;
-        if (off < berth) blocked += (1 - smooth(off / berth) + 0.2) * (sway ? 0.4 + 2.4 * clamp(along / distance, 0, 1) ** 2 : 1);
+        if (off < berth) blocked += (1 - smooth(off / berth) + 0.2) * (sway ? 0.4 + 2.4 * clamp(along / distance, 0, 1) ** 2 : radius === LEAF_RADIUS ? 0.1 : 1);
       }
-      const cost = blocked * 1.4 + Math.abs(side) * 0.8 + Math.abs(rise - 0.08) * 0.5 + frontal * (1 - dx * out[0] - dy * out[1] - dz * out[2]);
+      const cost = blocked * 1.4 + Math.abs(side) * (sway ? 0.8 : 0.4) + Math.abs(rise - 0.08) * (sway ? 0.5 : 0.8) + frontal * Math.max(0, (sway ? 1 : FACED) - dx * out[0] - dy * out[1] - dz * out[2]);
       if (cost < best.cost) best = { cost, ex: x + dx * distance, ey, ez: z + dz * distance };
     }
   }
@@ -254,7 +255,9 @@ const SHARE = [0.36, 0.62] as const;
 /** Angle vertical de l'objectif : une image debout voit plus large. */
 export const fovOf = (aspect: number): number => (aspect < 0.9 ? 50 : 38);
 /** Ce que coûte de ne pas voir la corolle : sans lui, une fleur entourée de feuilles se présentait par la tranche. */
-const FACING = 0.9;
+const FACING = 5;
+/** Assez de face (32° de biais) : au-delà, mieux vaut garder l'horizon que plonger vers l'herbe. */
+const FACED = 0.85;
 /** Rayon qui cache, en mètres : une grappe de feuilles, un point du bois. */
 export const LEAF_RADIUS = 0.85;
 export const WOOD_RADIUS = 0.55;

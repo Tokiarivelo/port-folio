@@ -359,7 +359,8 @@ const PLACE_GLSL = /* glsl */ `
   float wtBough, wtOut = wtLeafOut(look.w / 6.2832); vec3 wtFoot = wtBone(instanceMatrix[3].xyz, vec3(0.0), wtBough);
   if (uGrowth < 1.0) wtOut *= smoothstep(0.30, 0.95, wtBough / uLeaf.z); // le bois d'abord, ses feuilles ensuite
 #ifndef WT_DISC
-  transformed *= wtSight(wtFoot, 1.05, 1.55); // les grappes entre l'œil et la fleur choisie se replient : rien ne la cache
+  // Les grappes entre l'œil et la fleur choisie se replient : rien ne la cache. Une grappe pendante se juge à mi-longueur, pas à son attache.
+  transformed *= wtSight(wtFoot - vec3(0.0, hang * 0.7 * length(instanceMatrix[0].xyz), 0.0), 1.05 + 0.3 * hang, 1.55 + 0.5 * hang);
 #endif
   vec4 wtAt = vec4(mat3(instanceMatrix) * (transformed * wtOut) + wtFoot, 1.0);
   // Une grappe pendante oublie le penchant de son nuage et se balance du bout.

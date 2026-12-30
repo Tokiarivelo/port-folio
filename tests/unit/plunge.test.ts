@@ -73,10 +73,7 @@ describe.each(LOOKS.flatMap((look) => SCREENS.map(([device, screen]) => ({ look,
     for (const [i, pose] of poses.entries()) if (i % 3 === 0) plunge(pose, { ...HOME, yaw: 6 });
   });
 
-  if (look.id === 'lucioles') it('présente « Izi-R » et « Safe Driving » de face, où elles se voyaient par la tranche', () => {
-    for (const id of ['izi-r', 'safe-driving']) {
-      const i = anchors.findIndex((one) => one.id === id);
-      expect(-gazeOf(poses[i]!).dot(anchors[i]!.out), id).toBeGreaterThan(0.75);
-    }
+  it('montre l’intérieur de chaque fleur, jamais son dos ni sa tranche', () => {
+    poses.forEach((pose, i) => expect(-gazeOf(pose).dot(anchors[i]!.out), anchors[i]!.id).toBeGreaterThan(0.6));
   });
 });
