@@ -1,6 +1,6 @@
 # Reprise
 
-**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D73) est sur `claude/bold-dirac-knanev`, partie de `main`, sans demande de fusion. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D73) est dans `main` depuis le 30 décembre. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
@@ -48,7 +48,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Suite
 
-1. **La page qui ne défile plus** (D70 à D73) : l'auteur la regarde sur son téléphone, en affichage normal et en « version pour ordinateur », puis demande de fusion. Et encore : fleurs au doigt, durée du film, son du film ralenti.
+1. **La page qui ne défile plus** (D70 à D73) : l'auteur la regarde sur son téléphone, en affichage normal et en « version pour ordinateur ». Et encore : fleurs au doigt, durée du film, son du film ralenti.
 2. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
 3. **Une machine récente** : la même mesure (phase 11, tâche 1).
 4. **Un appareil neuf** : ouvrir le site public, puis envoyer un lien de fleur dans une messagerie (phase 13).
@@ -68,7 +68,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 ```text
 /start
 
-[Fusionne la branche claude/bold-dirac-knanev (D70 à D73) | Elle est fusionnée | Avant de fusionner, change : ....]
+[La page qui ne défile plus (D70 à D73) est en ligne. Sur mon téléphone : ....]
 
 Ensuite, on ferme les phases 2, 5, 8, 11 et 13 avec de vrais appareils. J'ai : [iPhone, modèle et version d'iOS], [machine récente, système et carte graphique], [appareil neuf], [lecteur d'écran : VoiceOver | TalkBack | NVDA].
 
