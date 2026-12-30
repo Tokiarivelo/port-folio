@@ -670,7 +670,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (near !== toNear) near = Math.abs(toNear - near) < 0.002 ? toNear : near + (toNear - near) * (1 - Math.exp(-dt / 0.32));
     flowers?.ease(dt);
     if (lure.now !== lure.to) {
-      lure.now = Math.abs(lure.to - lure.now) < 0.004 ? lure.to : lure.now + (lure.to - lure.now) * (1 - Math.exp(-dt / 0.9));
+      lure.now = Math.abs(lure.to - lure.now) < 0.004 ? lure.to : lure.now + (lure.to - lure.now) * (1 - Math.exp(-dt / 0.5));
       fireflies?.lure(lure.at, lure.now);
       if (lure.now < 0.05 && !lure.to) attend();
     }

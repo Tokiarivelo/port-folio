@@ -41,9 +41,7 @@ const inviting = ref(false);
 const flowerId = computed(() => (typeof route.params.id === 'string' ? route.params.id : null));
 /** Où en est le film d'ouverture : la page lui laisse l'écran, puis reprend sa place. */
 const cue = ref<Cue>({ stop: -1, shown: false, side: 1 });
-/** Le visiteur fait défiler la page pendant le film : il veut la lire, elle revient. */
-const reading = ref(false);
-const filming = computed(() => cue.value.stop >= 0 && !reading.value && !flowerId.value);
+const filming = computed(() => cue.value.stop >= 0 && !flowerId.value);
 const telling = computed(() => phase.value === 'growing' || phase.value === 'paused' || phase.value === 'skipping');
 /** Les pages de lecture gardent toute leur surface ; ailleurs, la partie libre se prend en main. */
 const explorable = computed(() => state.value === 'on' && (home.value || flowerId.value !== null));
@@ -185,7 +183,7 @@ function drag(event: PointerEvent): void {
     const before = Math.hypot(finger.x - other.x, finger.y - other.y);
     const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
     if (before > 8 && after > 8) world?.orbit(0, 0, before / after);
-  } else if (travelled + Math.abs(dx) + Math.abs(dy) > 6) world?.orbit(-dx * TURN_PER_PIXEL, event.pointerType === 'mouse' ? dy * 0.03 : 0);
+  } else if (travelled + Math.abs(dx) + Math.abs(dy) > 6) world?.orbit(-dx * TURN_PER_PIXEL, dy * 0.03);
   travelled += Math.abs(dx) + Math.abs(dy);
   finger.x = event.clientX;
   finger.y = event.clientY;
@@ -231,8 +229,6 @@ function follow(event: Event): void {
 const openCategory = (): string | null => document.querySelector<HTMLElement>('details[open][data-category]')?.dataset.category ?? null;
 const unfold = (): void => { if (!named) world?.light(null, openCategory()); };
 
-const scrolled = (): void => { reading.value = scrollY > 40; };
-
 function press(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
   if (document.querySelector(':popover-open')) return; // le volet se ferme de lui-même
@@ -270,7 +266,6 @@ onMounted(() => {
   room.addEventListener('change', () => { roomy.value = room.matches; });
   addEventListener('pointermove', gaze, { passive: true });
   addEventListener('keydown', press);
-  addEventListener('scroll', scrolled, { passive: true });
   document.addEventListener('pointerover', follow, { passive: true });
   document.addEventListener('focusin', follow);
   document.addEventListener('toggle', unfold, true); // `toggle` ne remonte pas
@@ -286,7 +281,6 @@ onBeforeUnmount(() => {
   document.documentElement.classList.remove('film');
   removeEventListener('pointermove', gaze);
   removeEventListener('keydown', press);
-  removeEventListener('scroll', scrolled);
   document.removeEventListener('pointerover', follow);
   document.removeEventListener('focusin', follow);
   document.removeEventListener('toggle', unfold, true);
@@ -367,7 +361,11 @@ canvas {
   inset: 0 0 0 calc(clamp(0rem, 4vw, 4.5rem) + min(29rem, 52vw));
   z-index: 1;
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none; /* rien ne défile dessous : le doigt tourne autour de l'arbre dans tous les sens */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; /* sinon Android peint toute la zone en bleu à chaque appui : c'est la fleur qui répond */
 }
 
 .reach.open {
@@ -448,7 +446,6 @@ canvas {
   }
 
   .controls {
-    position: absolute;
     top: max(0.75rem, env(safe-area-inset-top));
     bottom: auto;
     left: max(1rem, env(safe-area-inset-left));
@@ -460,30 +457,37 @@ canvas {
     bottom: auto;
   }
 
-  /* Sur une fiche, la page défile pour tirer la feuille : le bouton reste à sa place, au bout de sa barre. */
+  /* Sur une fiche, le bouton passe au-dessus de la feuille, au bout de sa barre. */
   .controls.pinned {
-    position: fixed;
     left: auto;
     z-index: 4;
   }
 
   .hint {
-    position: absolute;
-    top: calc(46svh - 3.4rem); /* juste au-dessus du nom, qui commence à 46svh */
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 0.35rem); /* dans le ciel, sur la ligne des commandes */
     bottom: auto;
-    left: 50%;
+    left: max(1rem, env(safe-area-inset-left));
+    padding-inline: 0.6rem;
+    font-size: min(1em, 4.4vw); /* à 320 px, elle laisse sa place à l'engrenage */
     white-space: nowrap;
+    translate: none;
+  }
+
+  /* Écran très court : dans ce peu de ciel, elle couvrirait le nom des fleurs. */
+  @media (max-height: 30rem) {
+    .hint {
+      display: none;
+    }
   }
 
   .reach {
-    position: absolute;
     inset: 0 0 auto;
-    height: 44svh;
+    height: calc(var(--tree) - 0.5rem);
   }
 
   .reach.open {
     left: 0;
-    height: calc(100svh - var(--low));
+    height: calc(100dvh - var(--low));
   }
 }
 </style>

@@ -224,6 +224,14 @@ describe('le sujet se place dans la partie sans texte', () => {
     expect(y).toBeGreaterThan(0.25);
   });
 
+  it('l’arbre monte sur un écran court, et prend sa place sur une tablette', () => {
+    const lift = (width: number, height: number): number => subjectShift(width, height, 0)[1];
+    expect(lift(320, 568)).toBeGreaterThan(lift(390, 844));
+    expect(lift(390, 844)).toBeGreaterThan(lift(1024, 1366));
+    // Le même téléphone en « version pour ordinateur » : 980 px de large, même image.
+    expect(lift(980, (980 * 844) / 390)).toBeCloseTo(lift(390, 844), 2);
+  });
+
   it.each([[667, 375], [844, 390], [1280, 800], [1920, 1080]])('texte à gauche en %i × %i : la fleur est au milieu de ce qui reste', (width, height) => {
     expect(besideText(width, height)).toBe(true);
     const centre = 0.5 - subjectShift(width, height, 1)[0];

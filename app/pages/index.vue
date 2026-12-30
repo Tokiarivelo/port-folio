@@ -15,14 +15,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="home">
+  <main class="home scroll">
     <header>
-      <h1><span v-for="part in person.name.split(' ')" :key="part">{{ part }} </span></h1>
+      <h1><span v-for="part in person.name.split(' ')" :key="part">{{ `${part} ` }}</span></h1>
       <p class="role">{{ person.role }}</p>
       <p>{{ person.intro }}</p>
     </header>
 
-    <nav :aria-label="ui.nav">
+    <nav class="scroll" :aria-label="ui.nav">
       <details v-for="group in groups" :key="group.id" name="almanach" :data-category="group.id" :open="group.id === reopened">
         <summary>
           <CategoryGlyph :category="group.id" />
@@ -51,13 +51,14 @@ onMounted(() => {
 .home {
   display: flex;
   flex-direction: column;
-  gap: clamp(1.25rem, 3vh, 2.25rem);
-  justify-content: center;
+  gap: clamp(0.5rem, 2.8svh, 2.25rem);
+  justify-content: safe center;
   width: min(29rem, 52vw);
-  min-height: 100svh;
+  height: 100dvh;
   margin-left: clamp(0rem, 4vw, 4.5rem);
   view-transition-name: accueil;
-  padding: 2rem var(--gutter);
+  padding: clamp(0.6rem, 3svh, 2rem) var(--gutter);
+  container-type: size; /* `rem` y vaut la vraie taille du texte, pas celle du navigateur comme dans `@media` */
 }
 
 /* Pendant le film, la page s'efface. Elle reste en place pour le clavier et le lecteur d'écran : y entrer la fait revenir. */
@@ -110,6 +111,10 @@ summary::-webkit-details-marker {
 summary:hover,
 details[open] summary {
   color: var(--warm);
+}
+
+summary svg {
+  flex: none;
 }
 
 .count {
@@ -168,39 +173,36 @@ footer {
 }
 
 /*
- * À côté du décor, l'accueil tient dans l'écran d'un ordinateur portable : il se resserre avec la hauteur, puis c'est la liste qui défile, jamais la page.
- * Sous 34rem de haut (téléphone couché, zoom à 200 %), tout ne tient plus : la page défile.
+ * L'accueil tient dans tous les écrans (D70). Il se resserre avec la hauteur, puis c'est la liste qui défile.
+ * Dernier recours, sur une fenêtre minuscule ou un texte très grossi : `.home` défile dans son cadre. Jamais la page, et rien n'est coupé.
  */
-@media (min-aspect-ratio: 23/20) and (min-width: 35rem) and (min-height: 34rem) {
-  .home {
-    gap: clamp(0.8rem, 2.8svh, 2.25rem);
-    height: 100svh;
-    min-height: 0;
-    padding-block: clamp(0.9rem, 3svh, 2rem);
-  }
+header,
+footer {
+  flex: none;
+}
 
-  h1 {
-    font-size: clamp(2.1rem, min(4.6vw, 6.9svh), 4rem);
-  }
-
-  header,
-  footer {
-    flex: none;
-  }
-
-  /* La marge négative laisse la place au contour du clavier, que le défilement couperait. */
-  nav {
-    min-height: 6rem;
-    margin-inline: -0.4rem;
-    padding: 0.3rem 0.4rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-color: var(--line) transparent;
-    scrollbar-width: thin;
+/* Une liste ouverte prend la place de la présentation : on vient de la lire. */
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem), (max-height: 60rem) {
+  .home:has(details[open]) header p + p {
+    display: none;
   }
 }
 
-@media (min-aspect-ratio: 23/20) and (min-width: 35rem) and (min-height: 34rem) and (max-height: 60rem) {
+/* La marge négative laisse la place au contour du clavier, que le défilement couperait. */
+nav {
+  flex: 0 1 auto;
+  min-height: 5.4rem;
+  margin-inline: -0.4rem;
+  padding: 0.3rem 0.4rem;
+}
+
+@media (min-aspect-ratio: 23/20) and (min-width: 35rem) {
+  h1 {
+    font-size: clamp(1.7rem, min(4.6vw, 6.9svh), 4rem);
+  }
+}
+
+@media (min-aspect-ratio: 23/20) and (min-width: 35rem) and (max-height: 60rem) {
   .role {
     margin-top: 0.4rem;
     font-size: 1.125rem;
@@ -226,10 +228,6 @@ footer {
     }
   }
 
-  /* Une liste ouverte prend la place de la présentation : on vient de la lire. */
-  .home:has(details[open]) header p + p {
-    display: none;
-  }
 }
 
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem), (pointer: coarse) {
@@ -240,14 +238,154 @@ footer {
   }
 }
 
+/* Peu de hauteur : les catégories vont par deux, et celle qu'on ouvre passe en tête avec sa liste. */
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem), (max-height: 33.99rem) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+    align-content: start;
+  }
+
+  summary {
+    gap: 0.6rem;
+  }
+
+  details:last-child {
+    border-bottom: 0;
+  }
+
+  /* Cinq catégories : la première prend toute la ligne, il ne reste pas de trou. */
+  details[open],
+  nav:not(:has([open])) details:first-child {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  /* La dernière ligne s'efface au bord du cadre : on voit que la liste continue. */
+  nav:has([open]) {
+    padding-bottom: 1.25rem;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
+  }
+
+  h1 span:not(:first-child) {
+    display: inline;
+  }
+
+  .role {
+    margin-top: 0.3rem;
+    font-size: clamp(0.96rem, 4.2vw, 1.125rem); /* une seule ligne dès 360 px */
+  }
+
+  /* Les logos seuls : leur nom reste lu par un lecteur d'écran. */
+  .brands .icon {
+    width: 2.75rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .brands span {
+    display: none;
+  }
+
+  footer {
+    gap: 0.25rem 0.45rem;
+    font-size: 0.96875rem;
+  }
+
+  .button {
+    margin-right: 0.2rem;
+    padding-inline: 0.8rem;
+  }
+
+  /* Téléphone étroit : les liens du bas perdent leur pictogramme, et tiennent sur une ligne. */
+  @container (max-width: 20rem) {
+    footer .tap :deep(.lucide),
+    footer .tap .lucide {
+      display: none;
+    }
+
+    footer .tap {
+      margin-right: 0.5rem;
+    }
+
+    .button {
+      padding-inline: 0.6rem;
+    }
+  }
+
+  /* Écran très court : même quand rien n'est ouvert, la liste peut continuer sous le bord. */
+  @container (max-height: 21.2rem) {
+    nav {
+      padding-bottom: 1.25rem;
+      -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
+      mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
+    }
+  }
+
+  @container (max-width: 19.8rem) {
+    .count {
+      display: none;
+    }
+  }
+
+  @container (max-width: 18rem) {
+    footer {
+      font-size: 0.9rem;
+    }
+
+    .button,
+    footer .tap {
+      margin-right: 0;
+    }
+
+    .brands {
+      margin-right: -0.6rem;
+    }
+
+    summary {
+      gap: 0.4rem;
+      font-size: 1.0625rem;
+    }
+  }
+}
+
+@media (min-aspect-ratio: 23/20) and (min-width: 35rem) and (max-height: 33.99rem) {
+  .home {
+    padding-inline: 0.75rem 0.25rem;
+  }
+
+  .role {
+    font-size: 1rem;
+  }
+
+  header p + p {
+    display: none;
+  }
+}
+
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   .home {
+    gap: 0.9rem;
     justify-content: flex-start;
-    width: min(34rem, 100%);
-    margin-inline: auto;
-    padding-top: 46svh;
-    /* Le papier monte avec le texte : en défilant, la liste ne passe jamais à nu sur les feuilles. */
-    background: linear-gradient(transparent 38svh, rgb(7 17 31 / 0.55) 46svh, rgb(7 17 31 / 0.93) 58svh);
+    width: 100%;
+    margin: 0;
+    padding-inline: max(var(--gutter), (100vw - 31.5rem) / 2); /* le voile va d'un bord à l'autre, le texte garde sa mesure */
+    padding-top: var(--tree);
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent calc(var(--tree) - 4rem), rgb(7 17 31 / 0.55) var(--tree), rgb(7 17 31 / 0.93) calc(var(--tree) + 6rem));
+  }
+
+  /* Le bas de page reste en bas, sous le pouce. */
+  footer {
+    margin-top: auto;
+  }
+
+  @container (max-height: 27.4rem) {
+    header p + p {
+      display: none;
+    }
   }
 }
 </style>

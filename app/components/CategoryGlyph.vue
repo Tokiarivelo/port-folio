@@ -15,7 +15,7 @@ const shape = computed(() => SHAPES[props.category]);
 </script>
 
 <template>
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" :style="{ color: categories[category].color }">
+  <svg viewBox="0 0 24 24" width="1.294rem" height="1.294rem" aria-hidden="true" :style="{ color: categories[category].color }">
     <path v-for="n in shape.petals" :key="n" :d="shape.path" :transform="`rotate(${((n - 1) * 360) / shape.petals} 12 12)`" fill="currentColor" fill-opacity="0.85" />
     <circle cx="12" cy="12" r="1.9" fill="#fff3d6" />
   </svg>

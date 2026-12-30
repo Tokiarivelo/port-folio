@@ -280,12 +280,21 @@ export function portrait(flower: Bloom, flowers: readonly Bloom[], blockers: rea
 /** Texte à gauche du décor, ou dessous ? Le même critère que la mise en page : `(max-aspect-ratio: 23/20), (max-width: 34.99rem)`. */
 export const besideText = (width: number, height: number): boolean => width / height > 1.15 && width >= 560;
 
+/** Image debout : part de la hauteur que le texte de l'accueil laisse à l'arbre. Le même calcul que `--tree` (main.css) : les deux changent ensemble. */
+export function treeShare(width: number, height: number): number {
+  const rem = (width >= 640 && width / height <= 0.65 ? width * 0.0436 : clamp(width * 0.022, 17, 24)) / height;
+  return Math.max(0.2, Math.min(0.4, 1 - 23.75 * rem), 1 - 29 * rem);
+}
+
 /**
  * De combien décaler le sujet, en part de l'image, pour le centrer dans la partie sans texte (`near` : 0 vue d'ensemble, 1 devant une fleur).
  * Devant une fleur, la fiche couvre `--edge` + `--sheet` (main.css) : la fleur se place au milieu du reste.
  */
 export function subjectShift(width: number, height: number, near: number): readonly [x: number, y: number] {
-  if (!besideText(width, height)) return [0, 0.16 + 0.18 * near];
+  if (!besideText(width, height)) {
+    const rest = clamp(0.16 + 0.7 * (0.42 - treeShare(width, height)), 0.06, 0.28); // l'île se pose juste au-dessus du nom
+    return [0, rest + (0.34 - rest) * near];
+  }
   return [-0.17 + (0.17 - sheetOf(width) / width / 2) * near, 0.02 - 0.02 * near];
 }
 

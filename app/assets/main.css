@@ -1,3 +1,10 @@
+/* Image debout : la hauteur laissée à l'arbre sur l'accueil. Le texte commence là (index.vue), le décor se touche jusque-là (WorldStage.vue). Déclarée, pour que l'arbre et le texte glissent ensemble quand une liste s'ouvre. */
+@property --tree {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 :root {
   --night: #07111f;
   --deep: #101d31;
@@ -35,8 +42,31 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * La page ne défile jamais (D70) : elle tient dans l'écran, et ce qui est long défile dans son propre cadre (`.scroll`).
+ * `dvh` suit la barre du navigateur ; comme rien ne défile ici, elle ne bouge pas pendant la lecture.
+ */
+html,
 body {
-  overflow-x: clip; /* `hidden` ferait de la page un cadre à part : plus d'arrêts de défilement */
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.scroll {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+
+@media print {
+  html,
+  body,
+  .scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
 }
 
 h1,
@@ -201,15 +231,39 @@ button,
   }
 }
 
-/* Téléphone : les trois hauteurs d'une fiche. `proximity` ne retient que si l'on s'arrête tout près ; la lecture reste libre. */
+/* Image debout : le texte grandit avec la largeur, d'une tablette à l'autre. */
+@media (max-aspect-ratio: 23/20) {
+  html {
+    font-size: clamp(1.0625rem, 2.2vw, 1.5rem);
+  }
+}
+
+/*
+ * Un écran tactile aussi haut et pourtant « large » de 980 px : un téléphone en « version pour ordinateur ».
+ * Le navigateur y ignore `width=device-width` et réduit tout ; sans ce réglage, on agrandit la page pour la lire, et deux barres de défilement apparaissent.
+ * 4.36vw = 17 px pour 390 : la même mise en page que sur ce téléphone en temps normal.
+ */
+@media (max-aspect-ratio: 13/20) and (min-width: 40rem) and (pointer: coarse) {
+  html {
+    font-size: 4.36vw;
+  }
+}
+
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   h1 {
-    font-size: min(10.4vw, 2.75rem); /* le plus long mot du nom tient à 320 px */
+    font-size: min(8.4vw, 2.25rem); /* le nom tient sur deux lignes à 320 px */
   }
 
-  html:has(.flower) {
-    scroll-snap-type: y proximity;
-    overscroll-behavior-y: none;
+  /* L'arbre prend ce que le texte laisse : 29rem avec la présentation, 23.75rem sans elle (écran court), et jamais moins de 20 % de l'écran. */
+  html {
+    --tree: max(20svh, min(40svh, 100svh - 23.75rem), 100svh - 29rem);
+
+    transition: --tree 0.35s var(--ease-out);
+  }
+
+  /* Une liste ouverte prend sa place ; il reste celle des commandes. */
+  html:has(.home details[open]) {
+    --tree: max(4.25rem, min(20svh, 100svh - 34rem), 100svh - 43rem);
   }
 }
 

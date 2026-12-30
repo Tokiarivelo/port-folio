@@ -7,10 +7,17 @@ import type { Category } from '~/data/portfolio';
 const order: readonly Category[] = ['experience', 'projet', 'competence', 'creation', 'parcours'];
 const { flowersOf, labels, lang, person, to, ui } = useWords();
 useHead({ title: ui.fullPage });
+
+const sheet = useTemplateRef('sheet');
+onMounted(() => {
+  // La page ne défile pas, cette feuille si : elle prend le clavier, et au retour d'une fleur elle se rouvre à la même ligne.
+  sheet.value?.focus({ preventScroll: true });
+  sheet.value?.querySelector(`a[href="${history.state?.forward}"]`)?.scrollIntoView({ block: 'center' });
+});
 </script>
 
 <template>
-  <main class="sheet">
+  <main ref="sheet" class="sheet scroll" tabindex="-1">
     <p class="top"><NuxtLink :to="to('/')" class="tap with-icon"><ArrowLeft />{{ ui.back }}</NuxtLink> <LangLink /></p>
     <h1>{{ person.name }}</h1>
     <p>{{ person.role }}, {{ person.place }}</p>
@@ -40,15 +47,37 @@ useHead({ title: ui.fullPage });
 
 <style scoped>
 .sheet {
-  min-height: 100svh;
+  height: 100dvh;
   padding: clamp(1.5rem, 5vh, 4rem) max(var(--gutter), (100% - 46rem) / 2) 6rem;
   background: rgb(7 17 31 / 0.88);
+}
+
+.sheet:focus {
+  outline: none;
 }
 
 .top {
   display: flex;
   gap: 1.25rem;
   justify-content: space-between;
+}
+
+/* Image debout : la barre reste en haut pendant la lecture, et laisse sa place à l'engrenage des réglages. */
+@media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
+  .sheet {
+    padding-top: 0;
+  }
+
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    align-items: center;
+    min-height: 4.25rem;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: max(0.25rem, env(safe-area-inset-top)) 5rem 0.25rem var(--gutter);
+    background: linear-gradient(var(--night) 78%, transparent);
+  }
 }
 
 .cv .button {
