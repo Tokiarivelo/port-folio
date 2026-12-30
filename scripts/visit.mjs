@@ -379,7 +379,9 @@ async function survol() {
   await page.getByRole('link', { name: 'Melodiscape', exact: true }).hover();
   check('survoler son nom dans la liste la montre dans l’arbre', await appears(page.locator('.caption .title', { hasText: 'Melodiscape' })));
   const { x, y } = await page.locator('.ring').boundingBox();
-  await page.mouse.move(x + 8, y + 60);
+  // De la liste à la fleur, la légende se referme puis se rouvre : on attend la seconde, sinon Échap répondrait à la première.
+  await page.mouse.move(1090, 300);
+  await page.locator('.caption .title', { hasText: 'Melodiscape' }).waitFor({ state: 'detached', timeout: 8000 });
   await page.mouse.move(x + 32, y + 28);
   check('survoler la fleur, même à côté, change le curseur et écrit sa légende', await appears(page.locator('.reach.pointing')) && await appears(page.locator('.caption .title', { hasText: 'Melodiscape' })));
   await page.keyboard.press('Escape');
@@ -414,6 +416,15 @@ async function large() {
   check('« Retour à l’arbre » garde le plein écran', !(await main.isVisible()) && await page.locator('.wide .years').isVisible());
   await page.locator('.wide .years a[href="/fleur/melodiscape"]').hover();
   check('survoler une étape allume sa fleur dans l’arbre', await appears(page.locator('.names .title', { hasText: 'Melodiscape' })));
+  await page.evaluate(() => {
+    window.__opened = 0;
+    new MutationObserver((all) => { for (const { addedNodes } of all) for (const node of addedNodes) if (node.classList?.contains('caption')) window.__opened += 1; }).observe(document.querySelector('.wide:has(.years)'), { childList: true });
+  });
+  await page.locator('.wide .years a[href="/fleur/melodiscape"]').click();
+  await panel('Melodiscape');
+  check('depuis l’arbre, la légende ne s’ouvre qu’à l’arrivée', await page.evaluate(() => window.__opened) === 1);
+  await page.getByRole('button', { name: 'Retour à l’arbre' }).click();
+  await page.waitForFunction(() => location.pathname === '/');
   await page.getByRole('button', { name: 'Afficher les détails' }).click();
   check('« Afficher les détails » rend l’accueil', await main.isVisible() && await page.locator('.wide').count() === 0);
   check('aucune erreur dans la console du plein écran', errors.length === 0, errors.join(' | ').slice(0, 300));

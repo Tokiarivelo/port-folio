@@ -81,8 +81,8 @@ export interface WorldOptions {
   readonly onFrame?: () => void;
 }
 
-/** Une fleur à l'écran, en pixels depuis le coin du décor. `asked` : le visiteur la montre ; sinon, c'est elle qui invite. */
-export interface Pointed { readonly id: string; readonly x: number; readonly y: number; readonly asked: boolean }
+/** Une fleur à l'écran, en pixels depuis le coin du décor. `asked` : le visiteur la montre ; sinon, c'est elle qui invite. `reached` : la caméra est arrivée devant elle. */
+export interface Pointed { readonly id: string; readonly x: number; readonly y: number; readonly asked: boolean; readonly reached: boolean }
 
 export interface WorldStats {
   readonly tier: Tier;
@@ -579,8 +579,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     const x = (marker.x * 0.5 + 0.5) * page.width;
     const y = (0.5 - marker.y * 0.5) * page.height;
     const asked = !focused && lit.id !== null;
-    if (shownSpot && shownSpot.id === flower.id && shownSpot.asked === asked && Math.abs(shownSpot.x - x) + Math.abs(shownSpot.y - y) < 0.5) return;
-    options.onSpot(shownSpot = { id: flower.id, x, y, asked });
+    if (shownSpot && shownSpot.id === flower.id && shownSpot.asked === asked && shownSpot.reached === !!focused && Math.abs(shownSpot.x - x) + Math.abs(shownSpot.y - y) < 0.5) return;
+    options.onSpot(shownSpot = { id: flower.id, x, y, asked, reached: !!focused });
   }
 
   function attend(): void {
