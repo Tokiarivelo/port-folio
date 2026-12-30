@@ -10,6 +10,8 @@ const SCREENS = [
   { id: 'petit 320', width: 320, height: 568, touch: true },
   { id: 'couché 844', width: 844, height: 390, touch: true },
   { id: 'couché 667', width: 667, height: 375, touch: true },
+  // Un téléphone en « version pour ordinateur » : 980 px de large, quoi que dise la page.
+  { id: 'ordi. 980', width: 980, height: 1982, touch: true },
   { id: 'tablette 768', width: 768, height: 1024, touch: true },
   { id: 'bureau 1280', width: 1280, height: 800 },
   // Un petit portable, barres du navigateur déduites : la hauteur utile la plus basse qu'on rencontre couramment.
@@ -53,10 +55,14 @@ const layout = (touch) => {
   const problems = [];
   const name = (el) => `${el.tagName.toLowerCase()} « ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)} »`;
   if (document.documentElement.scrollWidth > innerWidth) problems.push(`défilement horizontal : ${document.documentElement.scrollWidth} px pour ${innerWidth}`);
-  // À côté du décor, l'accueil tient dans l'écran : c'est la liste qui défile, jamais la page.
-  if (document.querySelector('.home') && innerWidth / innerHeight > 1.15 && innerHeight >= 544 && document.documentElement.scrollHeight > innerHeight) problems.push(`l'accueil défile : ${document.documentElement.scrollHeight} px pour ${innerHeight}`);
+  // Aucune page ne défile, sur aucun écran (D70) : ce qui est long défile dans son cadre.
+  scrollTo(80, 400);
+  if (document.documentElement.scrollHeight > innerHeight || scrollX || scrollY) problems.push(`la page défile : ${document.documentElement.scrollHeight} px pour ${innerHeight}`);
+  // Le cadre de l'accueil est un dernier recours, pour une fenêtre plus basse que tous les téléphones.
+  const home = document.querySelector('.home');
+  if (home && innerHeight >= 360 && home.scrollHeight > home.clientHeight + 1) problems.push(`l'accueil ne tient pas dans l'écran : ${home.scrollHeight} px pour ${home.clientHeight}`);
   const list = document.querySelector('.home nav');
-  if (list && innerHeight >= 600 && !list.querySelector('details[open]') && list.scrollHeight > list.clientHeight + 1) problems.push('des catégories de l’accueil sont hors de vue');
+  if (list && innerHeight >= 560 && !list.querySelector('details[open]') && list.scrollHeight > list.clientHeight + 1) problems.push('des catégories de l’accueil sont hors de vue');
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getClientRects().length > 0;
   for (const el of document.querySelectorAll('h1, h2, h3, p, li, dt, dd, a, button, summary, label, legend')) {
     if (!seen(el) || el.closest('.stage')) continue;
@@ -113,15 +119,22 @@ const contrasts = (png, texts) => lab.evaluate(async ([data, list]) => {
   });
 }, [png.toString('base64'), texts]);
 
+/** Le cadre qui défile dans la page ouverte : la feuille du parcours, la fiche, ou la liste de l'accueil. */
+const roll = (top) => {
+  const frames = [...document.querySelectorAll('.sheet, .flower, .flower .body, .home nav')].filter((el) => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY === 'auto');
+  if (top !== null) frames[0]?.scrollTo({ top, behavior: 'instant' });
+  return frames[0]?.scrollHeight ?? innerHeight;
+};
+
 async function measure(page, screens = 6) {
   let worst = { ratio: Infinity, text: '' };
   // Rien ne doit bouger entre le relevé et la photo : ni la fiche vers son arrêt, ni une couleur en transition après le retour des textes.
-  await page.addStyleTag({ content: 'html { scroll-snap-type: none !important } *, *::before, *::after { transition: none !important }' });
+  await page.addStyleTag({ content: '.flower { scroll-snap-type: none !important } *, *::before, *::after { transition: none !important }' });
   const problems = [];
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  const height = await page.evaluate(roll, null);
   const step = page.viewportSize().height * 0.8;
   for (let y = 0; y < height && y < step * screens; y += step) {
-    await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
+    await page.evaluate(roll, y);
     await page.waitForTimeout(60);
     const texts = await page.evaluate(collect);
     const hide = await page.addStyleTag({ content: '* { color: transparent !important; text-decoration-color: transparent !important }' });
@@ -148,7 +161,7 @@ async function screen(one, path, flat = false) {
   const { problems: pale, worst } = await measure(page);
   problems.push(...pale);
   if (isHome(path) && !flat) {
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.evaluate(roll, 0);
     await page.getByRole('button', { name: /^(Réglages|Settings)$/ }).click();
     await page.waitForTimeout(350);
     problems.push(...await page.evaluate(layout, !!one.touch));

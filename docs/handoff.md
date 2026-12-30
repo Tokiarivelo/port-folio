@@ -1,6 +1,6 @@
 # Reprise
 
-**29 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont sur la branche `claude/zealous-cray-80yyax`, sans demande de fusion. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites. **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Le film d'ouverture** (phase 6, D58 à D60) le sol sans taches (D61) et les plongées (D62, D63) sont dans `main`. **Les premiers retours** (D64 à D69) sont dans `main`. **La page qui ne défile plus** (D70 à D73) est dans `main` depuis le 30 décembre. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
@@ -13,9 +13,13 @@
 - **Le moteur tourne dans un worker** (D40), dans la page là où le navigateur ne sait pas faire (`?fil=page` force ce cas).
 - L'arbre existe en cinq versions (`?version=1..5`), « Lucioles » par défaut.
 - **Les fleurs appellent** (D64, D65) : une couleur par catégorie sur les cinq arbres, un scintillement à tour de rôle, et le nom d'une fleur visible. Survoler écrit la légende du film (`FlowerNames.vue`) ; la fleur la plus proche répond à 46 px (`REACH`, `host.ts`).
-- **L'accueil tient dans l'écran** à côté du décor (D68) ; `?version=` et `?qualite=` partagent l'arbre et la qualité (D69).
+- **La page ne défile jamais** (D70) : `.scroll` marque les cadres qui défilent. Peu de hauteur ou image debout : les catégories vont par deux, celle qu'on ouvre passe en tête et le texte monte (`--tree`) ; `?version=` et `?qualite=` partagent l'arbre et la qualité (D69).
 - **La plongée vers une fleur** (D62) : recul selon l'écran (`standBack`, D67) ; une fois arrivée, la caméra ne repart plus. `tests/unit/plunge.test.ts` la suit sur les cinq arbres. « Izi-R » et « Safe Driving », version 5, se voient de face (D63).
 - **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
+
+## Contrôles du 30 décembre
+
+- **La page qui ne défile plus (D70 à D73)**, en rendu logiciel : `pnpm check`, `pnpm visit` et `pnpm run access` en entier (avec un format « ordi. 980 » de plus), `pnpm look` (vues touchées), gestes au doigt simulés (tirer et baisser la fiche, toucher une fleur au-dessus), clavier, impression du parcours, retour au parcours à la même ligne. JavaScript initial 89,9 Ko, moteur 233,1 Ko sur 235. **Pas refait** : `pnpm firefox`, `pnpm webkit`, `pnpm mesure`, un vrai téléphone. En rendu logiciel, le défilement animé d’une touche cale parfois : à revoir sur une vraie carte. À regarder d’abord sur un iPhone : la fiche se tire dans un cadre en `pointer-events: none` dont la feuille reprend la main ; d'anciens Safari n'y défilaient pas.
 
 ## Contrôles du 29 décembre
 
@@ -27,7 +31,7 @@
 
 ## Téléphone d'abord
 
-Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **format** de l'écran, par la même condition dans le CSS et dans le moteur (`besideText`, `camera.ts`) ; `--sheet` et `--edge` (`main.css`) donnent la place de la fiche ; la feuille est portée par le défilement de la page.
+Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **format** de l'écran, par la même condition dans le CSS et dans le moteur (`besideText`, `camera.ts`) ; `--sheet` et `--edge` (`main.css`) donnent la place de la fiche ; la feuille est portée par le défilement de son cadre (`.flower`), jamais par celui de la page.
 
 ## Outils
 
@@ -40,11 +44,11 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Choix à connaître
 
-`docs/decisions.md`, D14 à D69. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+`docs/decisions.md`, D14 à D73. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 
 ## Suite
 
-1. **Les premiers retours** : l'auteur les regarde, puis demande de fusion. Sur un vrai téléphone : fleurs au doigt, durée du film, son du film ralenti.
+1. **La page qui ne défile plus** (D70 à D73) : l'auteur la regarde sur son téléphone, en affichage normal et en « version pour ordinateur ». Et encore : fleurs au doigt, durée du film, son du film ralenti.
 2. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
 3. **Une machine récente** : la même mesure (phase 11, tâche 1).
 4. **Un appareil neuf** : ouvrir le site public, puis envoyer un lien de fleur dans une messagerie (phase 13).
@@ -64,7 +68,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 ```text
 /start
 
-[Fusionne la branche des premiers retours (D64 à D69) | Elle est fusionnée | Avant de fusionner, change : ....]
+[La page qui ne défile plus (D70 à D73) est en ligne. Sur mon téléphone : ....]
 
 Ensuite, on ferme les phases 2, 5, 8, 11 et 13 avec de vrais appareils. J'ai : [iPhone, modèle et version d'iOS], [machine récente, système et carte graphique], [appareil neuf], [lecteur d'écran : VoiceOver | TalkBack | NVDA].
 

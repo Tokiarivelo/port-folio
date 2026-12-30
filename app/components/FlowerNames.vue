@@ -39,7 +39,7 @@ onBeforeUnmount(() => removeEventListener('resize', measure));
       </FlowerCaption>
     </Transition>
     <Transition name="tag">
-      <p v-if="spot && flower && !full" :key="flower.id" class="tag" :style="{ left: `clamp(8.5rem, ${spot.x}px, 100% - 8.5rem)`, top: `${spot.y}px` }"><CategoryGlyph :category="flower.category" />{{ flower.title }}</p>
+      <p v-if="spot && flower && !full" :key="flower.id" class="tag" :style="{ left: `clamp(8.5rem, ${spot.x}px, 100% - 8.5rem)`, '--y': `${spot.y}px` }"><CategoryGlyph :category="flower.category" />{{ flower.title }}</p>
     </Transition>
   </div>
 </template>
@@ -66,6 +66,7 @@ onBeforeUnmount(() => removeEventListener('resize', measure));
 /* Le nom de la fleur qui invite, ou de celle que tient le doigt, juste sous elle. */
 .tag {
   position: absolute;
+  top: var(--y);
   display: flex;
   gap: 0.4rem;
   align-items: center;
@@ -83,6 +84,7 @@ onBeforeUnmount(() => removeEventListener('resize', measure));
 /* Image debout : la consigne est sous l'arbre, le nom passe donc au-dessus de la fleur. */
 @media (max-aspect-ratio: 23/20), (max-width: 34.99rem) {
   .tag {
+    top: min(var(--y), var(--tree)); /* jamais sur le texte */
     margin-top: -1.5rem;
     translate: -50% -100%;
   }

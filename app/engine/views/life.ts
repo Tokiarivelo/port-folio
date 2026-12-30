@@ -164,7 +164,7 @@ export interface FirefliesView extends View {
 }
 
 /** Lucioles que chaque fleur survolée attire, quel que soit le palier. */
-const SWARM = 16;
+const SWARM = 26;
 
 /** Points animés par le GPU ; aucune vraie lumière par luciole. */
 /** `calm` : une seule couleur, et l'essaim monte jusqu'à la couronne. */
@@ -192,7 +192,9 @@ void main() {
   vec3 at = position + vec3(sin(t * 1.3) + 0.5 * sin(t * 2.9), 0.45 * sin(t * 1.9 + 1.0), cos(t * 1.1) + 0.5 * cos(t * 2.3)) * 1.1;
   at.y = max(at.y, uLake + 0.2);
   // Quelques-unes quittent leur ronde et viennent tourner autour de la fleur, chacune à son heure ; les autres n'ont rien vu.
-  float a = uTime * (0.5 + 0.5 * look.z) + look.x * 7.0, r = 0.85 + 0.75 * fract(look.x * 3.7);
+  // De loin, la ronde s'élargit et chaque lueur grossit : sinon l'essaim tient dans le halo de la fleur, et personne ne le voit.
+  float far = smoothstep(13.0, 26.0, distance(cameraPosition, uLure.xyz));
+  float a = uTime * (0.5 + 0.5 * look.z) + look.x * 7.0, r = (0.85 + 0.75 * fract(look.x * 3.7)) * (1.0 + 0.6 * far);
   vec3 round = uLure.xyz + r * vec3(cos(a) * 0.95, 0.55 * sin(a * 1.3 + look.x) + 0.1, sin(a));
   float drawn = step(fract(look.x * 13.7), uShare) * smoothstep(0.6 * fract(look.x * 1.9), 1.0, uLure.w);
   at = mix(at, round, drawn);
@@ -201,7 +203,7 @@ void main() {
   vColor = mix(vec3(1.0, 0.62, 0.20), vec3(0.45, 0.95, 0.90), step(0.82, look.z) * uCool) * pulse;
   vec4 view = modelViewMatrix * vec4(at, 1.0);
   gl_Position = projectionMatrix * view;
-  gl_PointSize = clamp(uScale * 0.30 * look.y * (1.0 + 0.7 * drawn) / -view.z, 2.0, 46.0);
+  gl_PointSize = clamp(uScale * 0.30 * look.y * (1.0 + drawn * mix(0.7, 2.2, far)) / -view.z, 2.0, 46.0);
 }`,
     fragmentShader: `varying vec3 vColor;
 void main() {

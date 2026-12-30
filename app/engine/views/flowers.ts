@@ -347,9 +347,9 @@ void main() {
   float open = smoothstep(0.0, ${OPENING.toFixed(1)}, uBloom - tone.w);
   vec4 view = viewMatrix * vec4(instanceMatrix[3].xyz + wtWind(instanceMatrix[3].xyz, 0.999) * 1.15, 1.0);
   float far = smoothstep(13.0, 26.0, -view.z); // devant une fleur, un halo de vue d'ensemble noierait ses pétales
-  vColor = tone.rgb * open * mix(0.06, 1.0, state.y) * mix(0.22 + 0.10 * state.x, 0.50 + 0.45 * wtCall(instanceMatrix[3].xyz) + 0.50 * state.x, far);
+  vColor = tone.rgb * open * mix(0.06, 1.0, state.y) * mix(0.22 + 0.10 * state.x, 0.50 + 0.45 * wtCall(instanceMatrix[3].xyz) + 0.95 * state.x, far);
   view.z += 0.9; // devant ses pétales, et sur les feuilles voisines : la fleur les éclaire
-  view.xy += position.xy * length(instanceMatrix[0].xyz) * (2.9 + 0.5 * wtCall(instanceMatrix[3].xyz) + 1.1 * state.x);
+  view.xy += position.xy * length(instanceMatrix[0].xyz) * (2.9 + 0.5 * wtCall(instanceMatrix[3].xyz) + (1.1 + 1.3 * far) * state.x);
   gl_Position = projectionMatrix * view;
 }`,
     fragmentShader: `varying vec2 vUv2; varying vec3 vColor;

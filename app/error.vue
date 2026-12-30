@@ -18,7 +18,8 @@ defineProps<{ error: NuxtError }>();
   gap: 1rem;
   align-content: center;
   justify-items: start;
-  min-height: 100svh;
+  height: 100dvh;
+  overflow: auto;
   padding: var(--gutter);
 }
 </style>
