@@ -1,10 +1,10 @@
-import { Vector3 } from 'three';
+import { Vector3, type Triangle } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { flowers, journey } from '../../app/data/portfolio';
 import { AXIS, CameraRig, portrait, standBack, type Blocker, type Pose } from '../../app/engine/camera';
 import { LOOKS } from '../../app/engine/looks';
 import { createFlowers, type FlowersView } from '../../app/engine/views/flowers';
-import { loadTree, obstacles } from './orchard';
+import { hiddenShare, loadTree, obstacles, timberOf } from './orchard';
 
 const HOME: Pose = { yaw: 0, reach: 39, height: 2.7, lookX: 1.3, lookY: 6.6, lookZ: 0 };
 const FPS = 60;
@@ -18,12 +18,14 @@ describe.each(LOOKS.flatMap((look) => SCREENS.map(([device, screen]) => ({ look,
   let anchors: FlowersView['anchors'];
   let poses: Pose[];
   let solid: Blocker[];
+  let wood: Triangle[];
 
   beforeAll(async () => {
     const tree = await loadTree(look.tree);
     const { timber, blockers } = obstacles(tree);
     ({ anchors } = createFlowers(seeds, tree.sockets, look.lift));
     poses = anchors.map((flower) => portrait(flower, anchors, blockers, standBack(...screen, flower.size)));
+    wood = timberOf(tree);
     solid = [...timber, ...anchors.map(({ at, size }): Blocker => [at.x, at.y, at.z, size])];
   }, 60000);
 
@@ -75,5 +77,9 @@ describe.each(LOOKS.flatMap((look) => SCREENS.map(([device, screen]) => ({ look,
 
   it('montre l’intérieur de chaque fleur, jamais son dos ni sa tranche', () => {
     poses.forEach((pose, i) => expect(-gazeOf(pose).dot(anchors[i]!.out), anchors[i]!.id).toBeGreaterThan(0.6));
+  });
+
+  it('ne laisse aucune branche passer devant une fleur ouverte', () => {
+    poses.forEach((pose, i) => expect(hiddenShare(wood, anchors[i]!, eyeOf(pose)), anchors[i]!.id).toBeLessThan(0.05));
   });
 });

@@ -30,7 +30,8 @@ La machine est modeste (GTX 960M 2 Go, disque presque plein) : cuire en 1024 px,
 - **Découper pour la croissance** : tronc, racines, cinq branches maîtresses et leurs feuilles sont des objets séparés, origine au point de départ.
 - **Donner la croissance au shader** : écrire dans un attribut de sommet l'instant de pousse (0 à la base, 1 au bout du rameau). Une seule variable `uGrowth` anime tout, sans clip.
 - Feuillage : grappes de feuilles en cartes découpées, normales orientées depuis le centre de la grappe, teinte et épaisseur en couleur de sommet.
-- **Ancrages** : objets vides `WT_Tree_FlowerSocket_NN`, un par fleur du portfolio, orientés vers l'extérieur.
+- **Ancrages** : objets vides `WT_Tree_FlowerSocket_NN`, un par fleur du portfolio, orientés vers l'extérieur. Le script leur fait de la place (`clear`, `part`, D81) : ni bois ni autre fleur devant, feuilles écartées. `place` garde la position d'avant, celle qui attribue les fleurs. Après un changement de forme, `film.test.ts` et `plunge.test.ts` tranchent : essayer un autre tirage (`DRAW`), ou laisser l'ancrage en place (`KEPT`).
+- **Reproduire à l'octet près** : `bpy` 5.x sous Python 3.13. La version 4.5 donne un autre arbre.
 
 ## Budget
 

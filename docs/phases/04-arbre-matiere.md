@@ -14,7 +14,7 @@
 **Accepté quand**
 - [x] Plan à 6 m du tronc : ni flou, ni répétition visible, ni scintillement en bougeant → mesuré sur une vraie carte (GTX 960M), cinq arbres, quatre côtés (D76). Plages floues de face, version 5 : 32,4 → 0,2 % ; 4,4 % au pire ailleurs. Plus fort écho du motif avec lui-même : 0,16 (1 = copie). Tremblement moyen pour un glissement d'un quart de pixel : 1,3 à 3,1 sur 255 selon l'arbre et le côté, 3,9 au pire (version 2, de face). Pas encore regardé sur un vrai téléphone
 - [x] La couronne se détache du ciel sur les trois paliers
-- [ ] Moins de 70 appels de dessin et 350 000 triangles, reflet compris → **pas tenu tel quel** : 49 appels et 416 000 triangles en `balanced`, 66 et 451 000 en `high` (version 5, 30 décembre). Le budget général (100 et 500 000) est tenu, croissance comprise : 92 et 497 000 au pire. **Proposition, à trancher par l'auteur** : remplacer ce critère par le budget général, déjà vérifié à chaque livraison ; en échange, rien n'entre plus dans la scène sans en sortir autant (il reste 3 000 triangles)
+- [x] Budget général tenu, reflet et croissance compris : 100 appels de dessin et 500 000 triangles (D80 ; remplace « 70 appels et 350 000 triangles ») → 30 décembre, cinq arbres : 92 appels et 497 000 triangles au pire, pendant la croissance (`pnpm mesure croissance`) ; 83 et 466 000 une fois l'arbre grand (`pnpm look`). Il reste 3 000 triangles : ce qui entre dans la scène doit en faire sortir autant
 - [x] Bois et feuillage sous 3 Mo, textures comprises
 
 **Risques** : trop de transparence empilée dans le feuillage (découpe nette `alphaTest`, pas de fondu) ; feuilles qui scintillent (`alphaToCoverage`, marges dans la texture).
