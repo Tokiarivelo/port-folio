@@ -19,8 +19,7 @@
 - **Chaque fleur a son espace libre** (D81) : `build_tree.py` écarte du bois les ancrages gênés (`clear`) et les feuilles devant les fleurs (`part`) ; `place` garde chaque fleur sur sa branche. Le même test échoue si une branche repasse devant une fleur ouverte.
 - **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
 
-- **La qualité de départ** (D82, `tierForDevice`) : `high` pour une carte connue sur un bon ordinateur, `balanced` au doigt, `performance` pour une carte inconnue ou plus lente que celles mesurées.
-- **Le chargement** (D83) : `early.ts` demande les fichiers avec le moteur ; `arriving` (`host.ts`) laisse le décor se compiler pendant que l'arbre arrive.
+- **La qualité de départ** (D82, `tierForDevice`) : `high` pour une carte connue sur un bon ordinateur, `balanced` au doigt, `performance` pour une carte inconnue ou plus lente que celles mesurées. **Le chargement** (D83) : `early.ts` demande les fichiers avec le moteur ; `arriving` (`host.ts`) laisse le décor se compiler pendant que l'arbre arrive.
 
 ## Contrôles de D82 à D84, 30 décembre, sans carte graphique (rendu logiciel)
 
