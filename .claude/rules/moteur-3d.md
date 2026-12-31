@@ -65,3 +65,6 @@ paths:
 - Une direction ou un axe « le plus proche » calculé par sommet saute d'un sommet à l'autre : le triangle entre les deux avale l'écart, et la texture s'y déchire. Poser la matière sur une position continue ; faire voyager un sens par ses produits deux à deux (un demi-tour ne compte plus).
 - Le scintillement se mesure : huit images décalées d'un quart de pixel, écart à la moyenne de l'image d'avant et de celle d'après, écorce seule. Une seule image ne le montre pas.
 - Réduire l'épaisseur d'un rameau à zéro ne l'efface pas : aux fourches, ses triangles sont tendus entre deux axes et restent en échardes. Ne pas le peindre (`discard`).
+- Masquer la lumière du pied pour mesurer son coût fait échouer les shaders des feuilles : zéro lampe, donc un tableau de taille nulle.
+- Peindre la terre après l'arbre paraît malin et coûte plus : elle cache des racines, dont chaque pixel est bien plus cher (D83).
+- Safari annonce deux cœurs sur iPhone, et « Apple GPU » sur tous les appareils : ne juger ni la puissance ni le modèle là-dessus.

@@ -11,13 +11,18 @@ const PAGES = ['/', '/parcours', ...flowers.map(({ id }) => `/fleur/${id}`)];
 const BEFORE_BIRTH = `try{if(/^\\/(en\\/?)?$/.test(location.pathname)&&!/[?&](t|oeil|recit|mesure)\\b/.test(location.search)&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!localStorage.getItem('world-tree.croissance'))document.documentElement.classList.add('a-naitre')}catch(e){}`;
 
 /**
- * Un commentaire écrit dans un shader est dans une chaîne : le minificateur l'y laisse, et il partait chez chaque visiteur.
- * Une ligne qui ferme sa chaîne après `//` est laissée telle quelle.
+ * Les commentaires et l'indentation d'un shader sont dans une chaîne : le minificateur les y laisse, et ils partaient chez chaque visiteur.
+ * Dans le moteur, une ligne qui ferme sa chaîne après `//` est laissée telle quelle. Three écrit ses fins de ligne `\n` en toutes lettres.
  */
 const bareShaders = () => ({
-  name: 'shaders-sans-commentaires',
+  name: 'shaders-sans-superflu',
   enforce: 'pre' as const,
-  transform: (code: string, id: string) => (/\/app\/engine\/[^?]+\.ts/.test(id) ? { code: code.replace(/(^|\s)\/\/(?![^\n]*[`']\s*[:+,;)}])[^`\n]*$/gm, '').replace(/^\/\*\*(?:(?!\*\/)[^`])*\*\/$/gm, ''), map: null } : undefined),
+  transform: (code: string, id: string) => {
+    const mine = /\/app\/engine\/[^?]+\.ts/.test(id);
+    if (!mine && !/\/node_modules\/three\/[^?]+\.js/.test(id)) return undefined;
+    const bare = mine ? code.replace(/(^|\s)\/\/(?![^\n]*[`']\s*[:+,;)}])[^`\n]*$/gm, '').replace(/^\/\*\*(?:(?!\*\/)[^`])*\*\/$/gm, '') : code.replace(/(\\n)(?:\\n|\\t| )+/g, '$1');
+    return { code: bare.replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n'), map: null };
+  },
 });
 
 // Site 100 % statique (docs/decisions.md, D1) : `nuxt generate` écrit du HTML complet, sans serveur ni API.

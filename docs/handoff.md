@@ -1,6 +1,6 @@
 # Reprise
 
-**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites, phase 4 comprise : le critère des triangles est remplacé par le budget général (D80). **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. **Les fleurs dégagées** (D81) sont sur la branche `claude/adoring-rubin-aib11f`, pas encore dans `main`. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
+**30 décembre 2026.** Phases 0 à 10 et **12 (le son)** faites, phase 4 comprise : le critère des triangles est remplacé par le budget général (D80). **Phase 13** : en ligne sur https://port-folio-three-opal.vercel.app, contrôles automatiques compris. **Phase 11** : restent un iPhone et une machine récente. Tout ce qui se fait sans un autre appareil est fait. Les fleurs dégagées (D81) sont en ligne. **Qualité de départ, chargement et textes** (D82 à D84) sont sur la branche `claude/adoring-rubin-aib11f`, pas encore dans `main`. **Rien n'est fusionné dans `main` sans accord explicite** : tout envoi y met le site en ligne par Vercel.
 
 ## État
 
@@ -10,25 +10,23 @@
 - **28 fleurs.** Un projet de client a été retiré faute d'accord ; son ancrage reste vide (D55).
 - **Le CV et les images de partage sont produits à partir des textes** : `pnpm cv`, puis `pnpm build && pnpm partage`. Un test échoue s'ils sont périmés. « Hairun » (l'entreprise) et « SIRH HaiRun » (le projet) sont deux écritures voulues.
 - **Publication** (`modules/publication.ts`, `vercel.json`) : politique de sécurité dans chaque page, plan du site, licences. L'adresse est dans `app/data/site.ts`.
-- **Le moteur tourne dans un worker** (D40), dans la page là où le navigateur ne sait pas faire (`?fil=page` force ce cas).
-- L'arbre existe en cinq versions (`?version=1..5`), « Lucioles » par défaut.
+- L'arbre a cinq versions (`?version=1..5`), « Lucioles » par défaut. **Le moteur tourne dans un worker** (D40), dans la page là où le navigateur ne sait pas faire (`?fil=page` force ce cas).
 - **Les fleurs appellent** (D64, D65) : une couleur par catégorie sur les cinq arbres, un scintillement à tour de rôle, et le nom d'une fleur visible. Survoler écrit la légende du film (`FlowerNames.vue`) ; la fleur la plus proche répond à 46 px (`REACH`, `host.ts`).
 - **La page ne défile jamais** (D70) : `.scroll` marque les cadres qui défilent. Peu de hauteur ou image debout : les catégories vont par deux, celle qu'on ouvre passe en tête et le texte monte (`--tree`) ; `?version=` et `?qualite=` partagent l'arbre et la qualité (D69).
 - **L'arbre en plein écran** (D75) : `wide` (`WorldStage.vue`) efface la page (`html.grand`), `WideView.vue` pose la légende et `JourneyLine.vue` la frise, partagée avec le film ; `lively` y ajoute les lumières et le cristal, en CSS (D79). Le moteur l'apprend par `widen()`, et dit quand la caméra est arrivée (`reached`) : la légende n'attend que cela. Les gestes sur le décor sont dans `SceneReach.vue`.
 - **L'écorce** (D76, `barkMaterial`, `views/tree.ts`) : posée à plat dans le repère du modèle, tournée dans le sens des fibres, lissé au chargement par `combGrain` (`bark.ts`). La version 5 garde ses veines (`TWIST_GLSL`), la 4 son bois mort, calé sur l'axe du tronc.
-- **Rejouer le film** remet la caméra du visiteur au repos sur la dernière image du récit (`CameraRig.rest`, D77).
 - **La plongée vers une fleur** (D62) : recul selon l'écran (`standBack`, D67) ; une fois arrivée, la caméra ne repart plus. `tests/unit/plunge.test.ts` la suit sur les cinq arbres. Les 28 fleurs se présentent de face sur les cinq arbres (D78).
 - **Chaque fleur a son espace libre** (D81) : `build_tree.py` écarte du bois les ancrages gênés (`clear`) et les feuilles devant les fleurs (`part`) ; `place` garde chaque fleur sur sa branche. Le même test échoue si une branche repasse devant une fleur ouverte.
 - **Le sol du début du récit** n'a plus de taches noires (D61) : ombre adoucie (`softAt`, `land.ts`), éteinte à mi-croissance, et grain de 6 cm au premier plan.
 
-## Contrôles de D81, 30 décembre, sans carte graphique (rendu logiciel, machine distante)
+- **La qualité de départ** (D82, `tierForDevice`) : `high` pour une carte connue sur un bon ordinateur, `balanced` au doigt, `performance` pour une carte inconnue ou plus lente que celles mesurées. **Le chargement** (D83) : `early.ts` demande les fichiers avec le moteur ; `arriving` (`host.ts`) laisse le décor se compiler pendant que l'arbre arrive.
 
-- `pnpm check` ; `pnpm look`, 32 vues ; `pnpm look --fleurs`, 28 sur 28 pour chacun des cinq arbres, planches regardées, téléphone compris ; `pnpm visit`, toutes les parties ; `pnpm run access`, toutes les parties. `clavier` n'y passe qu'avec une attente plus longue entre deux touches (1,6 s au lieu de 0,25), et échoue de la même façon sur le site d'avant.
-- `pnpm mesure croissance video poids` : 497 000 triangles et 92 appels au pire, 195 Mo, première visite 1,70 Mo. Moteur 234,5 Ko sur 235.
-- Refaits : les cinq arbres, `nuit.webp`, les 58 images de partage, l'artefact privé.
-- **Pas fait** : la fluidité sur une vraie carte, `pnpm firefox` et `pnpm webkit` (absents de cette machine), un vrai téléphone.
+## Contrôles de D82 à D84, 30 décembre, sans carte graphique (rendu logiciel)
 
-Avant D81, sur une vraie carte (GTX 960M) : D76 à D79 passés en entier, `firefox` et `webkit` compris ; écorce à 6 m, 32,1 ms par image. L'oreille sur le film ralenti reste à faire.
+- `pnpm check` ; `pnpm look`, 32 vues, images regardées ; `pnpm visit` et `pnpm run access`, toutes les parties. Deux contrôles demandent ici plus d'attente que la leur, sur l'ancien site comme sur le nouveau : `access clavier` (1,6 s entre deux touches) et `visit large` (caméra d'une fleur à l'autre, 19 s).
+- `pnpm mesure` : 497 000 triangles et 92 appels au pire, 195 Mo, première visite 1,69 Mo, texte à 0,44 s. Moteur 233,8 Ko sur 235, JavaScript initial 89,3 sur 90.
+- Refaits : le CV, les 20 images de partage dont le texte a changé.
+- **Pas fait** : la fluidité sur une vraie carte, `pnpm firefox` et `pnpm webkit` (absents d'ici), un vrai téléphone. L'iPhone passe de légère à équilibrée sans avoir été essayé.
 
 ## Téléphone d'abord
 
@@ -36,7 +34,7 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Outils
 
-- Choix : `docs/decisions.md`, D14 à D81. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
+- Choix : `docs/decisions.md`, D14 à D84. Pièges de rendu : fin de `.claude/rules/moteur-3d.md`.
 - `pnpm access` est une commande de pnpm : écrire **`pnpm run access`**.
 - Tout se découpe en parties, deux à la fois sur ce portable : au-delà il chauffe et se bride. `pnpm run access` (`accueil`, `film`, `large`, `fiche`, `parcours`, `mesure`, `anglais`, `sans3d`, `versions`, `clavier`), `pnpm visit` (`parcours`, `qualite`, `versions`, `retard`, `langue`, `son`, `partage`, `survol`, `large`), `pnpm mesure` (`croissance`, `video`, `poids`, `veille`, `chargement`).
 - Le Chromium de contrôle joue dans une sortie simulée : avec celle de la machine, l'horloge du son reste figée.
@@ -46,9 +44,9 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 
 ## Suite
 
-1. **Les fleurs dégagées** (D81) : l'auteur les regarde, puis `pnpm firefox`, `pnpm webkit` et une mesure de fluidité sur sa machine, avant la fusion.
+1. **Qualité, chargement, textes** (D82 à D84) : l'auteur relit les textes, puis `pnpm firefox`, `pnpm webkit` et `?mesure` sur sa machine, avant la fusion.
 2. **La page qui ne défile plus** (D70 à D73) : l'auteur la regarde sur son téléphone, en affichage normal et en « version pour ordinateur ». Et encore : fleurs au doigt, durée du film, son du film ralenti.
-3. **Un vrai iPhone** (phases 2, 11, 13) : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
+3. **Un vrai iPhone** (phases 2, 11, 13), qui commence désormais en « Équilibrée » : ouvrir le site avec `?mesure`, « Mesurer les trois qualités », copier le résultat. Regarder aussi si le moteur y est dans un worker, et si le son part au premier appui.
 4. **Une machine récente** : la même mesure (phase 11, tâche 1).
 5. **Un appareil neuf** : ouvrir le site public, puis envoyer un lien de fleur dans une messagerie (phase 13).
 6. **Un vrai lecteur d'écran** (`docs/accessibilite.md`, phase 8) et l'essai des fleurs avec un vrai doigt (phase 5).
@@ -60,13 +58,12 @@ Règle permanente, `.claude/rules/mobile.md`. La mise en page dépend du **forma
 - Une machine chaude ou chargée fausse tout : `pnpm mesure chargement` a donné 278 puis 865 ms de réaction sous une charge de 25, et 24 ms au calme. Regarder `uptime` avant de croire un échec.
 - Une image fixe sans réglages sur le portable de travail = Chrome sans WebGL (forcé en Vulkan). La page le dit.
 - Toute première visite : la carte compile les shaders, 11 à 17 s sur ce portable, puis 5 à 8 s.
-- Le coût du nouveau sol n'est pas mesuré sur téléphone. Ici, aucun écart, mais la carte bute sur la cadence de l'écran.
 
 ## Prompt suivant
 ```text
 /start
 
-[Les fleurs dégagées des branches et des feuilles (D81), sur mon écran et sur mon téléphone : ....] [Fusionne-les | corrige d'abord : ....]
+[Les textes, la qualité choisie d'office et le chargement (D82 à D84), sur mon écran et sur mon téléphone : ....] [Fusionne | corrige d'abord : ....]
 [La page qui ne défile plus (D70 à D73), sur mon téléphone : ....]
 
 Ensuite, on ferme les phases 2, 5, 8, 11 et 13 avec de vrais appareils. J'ai : [iPhone, modèle et version d'iOS], [machine récente, système et carte graphique], [appareil neuf], [lecteur d'écran : VoiceOver | TalkBack | NVDA].

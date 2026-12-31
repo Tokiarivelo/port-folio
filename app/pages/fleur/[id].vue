@@ -82,7 +82,7 @@ onMounted(() => {
   padding-block: clamp(0.6rem, 4svh, 2.5rem);
 }
 
-/* À côté du décor, la feuille de papier ne bouge pas : le texte défile dedans, sous « Retour à l'arbre » qui reste là. */
+/* À côté du décor, la feuille de papier ne bouge pas : le texte défile dedans, sous « Retour à l'accueil » qui reste là. */
 .page {
   display: flex;
   flex-direction: column;

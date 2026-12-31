@@ -18,7 +18,7 @@ import { lookOf } from './looks';
 import { atOnce, breathe, spread } from './pace';
 import { blankCanvas } from './pixels';
 import type { Post } from './post';
-import { FrameGovernor, lighter, pixelRatioFor, TIER_SETTINGS, tierForDevice, type Load, type Tier, type TierSettings } from './quality';
+import { allowsHigh, FrameGovernor, lighter, pixelRatioFor, TIER_SETTINGS, tierForDevice, type Load, type Tier, type TierSettings } from './quality';
 import { captioned, easePace, leapAt, nextPhase, paceAt, raysAt, sceneAt, smooth, sprigsAt, stopAt, STOP_SECONDS, STOPS, STORY_END, type Phase, type PhaseEvent, type StoryFrame } from './timeline';
 import { createFlowers, type FlowerSeed, type FlowersView } from './views/flowers';
 import { INK_AND_GOLD, loadFilm } from './film';
@@ -190,7 +190,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   const device = { coarsePointer: page.coarsePointer, cores: navigator.hardwareConcurrency || 4, memory: (navigator as { deviceMemory?: number }).deviceMemory };
   // Le palier `high` lisse ses bords dans sa propre image : un écran à quatre échantillons serait payé pour rien. Le nom de la carte ne se lit
   // que si le reste de la machine permet ce palier.
-  const first = options.tier ?? tierForDevice({ ...device, renderer: tierForDevice({ ...device, renderer: '' }) === 'high' ? cardName() : '' });
+  const first = options.tier ?? (allowsHigh(device) ? tierForDevice({ ...device, renderer: cardName() }) : null);
   const sharpScreen = first !== 'high';
   // Toile opaque : le décor couvre tout. Transparente, elle laissait l'image d'attente percer au bord des feuilles, et le navigateur mélangeait les deux.
   const wanted = { alpha: false, antialias: sharpScreen, powerPreference: 'high-performance', stencil: false } as const;
@@ -219,10 +219,11 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   /** L'arbre est en route et le récit a commencé sans lui : la graine tombe pendant que le modèle se télécharge. */
   let awaited = options.story === 'play';
   if (awaited) report('tree', 1);
-  const [clouds, relief, firstTree] = await Promise.all([
+  /** Hors du film, l'arbre se télécharge pendant que tout le reste se monte et se compile ; rien ne se montre sans lui. */
+  let arriving = awaited ? null : treeFile.finally(() => report('tree', 1));
+  const [clouds, relief] = await Promise.all([
     loadClouds(options.cloudsUrl).finally(() => report('sky', 1)),
     loadBark(options.barkUrl).finally(() => report('bark', 1)),
-    awaited ? null : treeFile.finally(() => report('tree', 1)),
   ]);
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.3, 2000);
@@ -250,7 +251,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   let environment: WebGLRenderTarget | null = null;
   let releaseSky = (): void => {};
   let post: Post | null = null;
-  let tree: TreeModel | null = firstTree;
+  let tree: TreeModel | null = null;
   let flowers: FlowersView | null = null;
   let sprigs: SprigsView | null = null;
   /** Ce qui suit le récit : reconstruit avec les vues, commandé par `tellStory`. */
@@ -481,7 +482,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   function tellStory(): void {
     frame = sceneAt(storyTime);
     if (!grown) return;
-    const growth = tree ? frame.growth : 0;
+    const coming = tree ?? arriving;
+    const growth = coming ? frame.growth : 0;
     grown.land.grow(growth);
     const told = storyTime < STORY_END && grown.tree !== null && flowers !== null;
     if (told && !director.ready) atOnce(scout(grown.tree!, flowers!));
@@ -493,8 +495,8 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     grown.undergrowth.grow(growth);
     grown.rays?.grow(growth);
     grown.mist?.grow(growth);
-    const shown = tree || awaited ? frame : sceneAt(WAITING);
-    grown.glow.follow(tree || awaited ? frame.seedLift : 0, growth, shown === frame ? frame.seed : 1);
+    const shown = coming || awaited ? frame : sceneAt(WAITING);
+    grown.glow.follow(coming || awaited ? frame.seedLift : 0, growth, shown === frame ? frame.seed : 1);
     grown.seed.tell(shown);
     grown.sprout.tell(shown, growth > 0 && growth < 1 ? grown.tree?.spine() ?? null : null);
     flowers?.bloom(storyTime, growth, grown.tree?.socket);
@@ -743,11 +745,10 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
   }
 
   /**
-   * Compile les shaders d'avance, pour les sorties où ils serviront : un même matériau donne un autre programme à l'écran, dans le reflet
-   * et dans l'image HDR du palier `high`. Sans cela, la première image les attend tous, et la page se fige.
-   * `all` : aussi ce qui est caché pour l'instant (la noix, la plantule), quand le récit va le montrer.
+   * Demande les shaders d'avance, sans les attendre, pour les sorties où ils serviront : un même matériau donne un autre programme à l'écran,
+   * dans le reflet et dans l'image HDR du palier `high`. `all` : aussi ce qui est caché pour l'instant (la noix, la plantule), quand le récit va le montrer.
    */
-  async function warm(root: Object3D, all: boolean): Promise<void> {
+  async function compile(root: Object3D, all: boolean): Promise<void> {
     const seenBy = (layers: Layers): Object3D => Object.assign(new Object3D(), { traverse: (each: (object: Object3D) => void) => root[all ? 'traverse' : 'traverseVisible']((object) => { if (object.layers.test(layers)) each(object); }) });
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(post?.drawn ?? null);
@@ -761,6 +762,11 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       renderer.setRenderTarget(before);
       await breathe();
     }
+  }
+
+  /** Les demande, et les attend : sans cela, la première image les attendrait tous, et la page se figerait. */
+  async function warm(root: Object3D, all: boolean): Promise<void> {
+    await compile(root, all);
     // Le premier usage d'un programme attend sa compilation. Un par un, avec une pause entre deux : d'un bloc, la page se figeait deux secondes
     // là où le navigateur ne sait pas compiler en parallèle (`isReady` y répond toujours oui).
     for (const program of [...renderer.info.programs!] as unknown as { isReady(): boolean; getUniforms(): unknown; usedTimes: number }[]) {
@@ -875,7 +881,7 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
         fireflies = put(createFireflies(settings.fireflies, calm, lake));
         if (settings.mist) made.mist = put(createMist(settings.mist, lake));
       },
-      () => { made.wonders = put(createWonders(tree !== null, calm)); },
+      () => { made.wonders = put(createWonders(tree !== null || arriving !== null, calm)); },
       () => { made.seed = put(createSeed()); },
       () => { made.sprout = put(createSprout()); },
       () => { if (settings.ruins) put(createRuins(look)); },
@@ -886,6 +892,16 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
       step();
     }
     grown = made as NonNullable<typeof grown>;
+    for (const view of views) scene.add(view.object);
+    if (effects) post = effects.createComposer(renderer, scene, camera, settings.bloom);
+    if (arriving) {
+      tellStory();
+      await compile(scene, false);
+      tree = await arriving;
+      arriving = null;
+      if (stale()) return;
+      survey();
+    }
     if (tree) {
       if (storyTime < STORY_END) await prepareBones(tree);
       const grove = stale() ? null : await raise(tree, settings, stale);
@@ -897,8 +913,6 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     if (stale()) return;
     shadowAt = -1;
     tellStory();
-    for (const view of views) scene.add(view.object);
-    if (effects) post = effects.createComposer(renderer, scene, camera, settings.bloom);
     resize();
     attend();
     flowers?.ease(9);
@@ -979,7 +993,6 @@ export async function createWorld(canvas: HTMLCanvasElement | OffscreenCanvas, o
     blockers = [...leafCentres(tree).map(({ x, y, z }): Blocker => [x, y, z, LEAF_RADIUS]), ...timber.filter(([, y]) => y > 4)];
   }
 
-  survey();
   await apply(load);
   if (options.focus) {
     focused = options.focus;

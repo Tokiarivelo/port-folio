@@ -41,12 +41,36 @@ describe('île', () => {
 describe('qualité', () => {
   const device = { renderer: 'ANGLE (NVIDIA GeForce RTX 3060)', coarsePointer: false, cores: 12, memory: 8 };
 
+  const card = (renderer: string, more = {}): Tier => tierForDevice({ ...device, renderer, ...more });
+  const phone = { coarsePointer: true, memory: undefined };
+
   it('choisit un palier de départ d’après la machine', () => {
     expect(tierForDevice(device)).toBe('high');
-    expect(tierForDevice({ ...device, renderer: 'ANGLE (Intel, Iris Pro)' })).toBe('balanced');
-    expect(tierForDevice({ ...device, coarsePointer: true })).toBe('balanced');
-    expect(tierForDevice({ ...device, renderer: 'Google SwiftShader' })).toBe('performance');
-    expect(tierForDevice({ ...device, memory: 2 })).toBe('performance');
+    expect(card('ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('high');
+    expect(card('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)')).toBe('high');
+    expect(card('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x9A49) Direct3D11)')).toBe('balanced');
+    expect(card('NVIDIA GeForce GTX 960M', { cores: 4 })).toBe('balanced');
+    expect(card('Adreno (TM) 740', { coarsePointer: true })).toBe('balanced');
+    expect(card('Mali-G57 MC2', { coarsePointer: true, memory: 4 })).toBe('balanced');
+    expect(card('NVIDIA GeForce RTX 3060', { memory: 2 })).toBe('performance');
+  });
+
+  it('commence en version légère quand la carte est inconnue, cachée ou imitée', () => {
+    for (const name of ['', 'Mozilla', 'Generic Renderer', 'WebKit WebGL', 'Google SwiftShader', 'ANGLE (VMware, SVGA3D; build: RELEASE)', 'virgl (AMD Radeon RX 6600)', 'Microsoft Basic Render Driver']) {
+      expect([name, card(name), card(name, phone)]).toEqual([name, 'performance', 'performance']);
+    }
+  });
+
+  it('commence en version légère sur les puces plus lentes que la plus lente mesurée', () => {
+    for (const name of ['Mesa Intel(R) UHD Graphics 620 (KBL GT2)', 'ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11)', 'Mesa Intel(R) Iris(R) Pro Graphics P5200 (HSW GT3)', 'Mali-T860', 'Mali-G52 MC2', 'Adreno (TM) 506', 'PowerVR Rogue GE8320']) {
+      expect([name, card(name)]).toEqual([name, 'performance']);
+    }
+  });
+
+  it('ne juge pas un iPhone sur les deux cœurs que Safari annonce', () => {
+    expect(card('Apple GPU', { ...phone, cores: 2 })).toBe('balanced');
+    expect(card('Apple GPU', { memory: undefined, cores: 4 })).toBe('balanced'); // un Mac Intel porte le même nom
+    expect(card('Adreno (TM) 740', { ...phone, cores: 2 })).toBe('performance');
   });
 
   it('refuse un palier inconnu', () => {

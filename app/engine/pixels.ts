@@ -1,4 +1,5 @@
 import { Texture, TextureLoader } from 'three';
+import { take } from './early';
 
 /** Images et toiles, dans la page comme dans un worker, où ni `<img>` ni `<canvas>` n'existent. */
 const inPage = typeof document !== 'undefined';
@@ -12,8 +13,7 @@ export function blankCanvas(size: number): HTMLCanvasElement | OffscreenCanvas {
 
 export async function loadTexture(url: string): Promise<Texture> {
   if (inPage) return new TextureLoader().loadAsync(url);
-  const answer = await fetch(url);
-  if (!answer.ok) throw new Error(`${url} : ${answer.status}`);
+  const answer = await take(url);
   // WebGL ne retourne pas une `ImageBitmap` à l'envoi, contrairement à une `<img>` : elle se décode déjà retournée.
   const texture = new Texture(await createImageBitmap(await answer.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   texture.flipY = false;

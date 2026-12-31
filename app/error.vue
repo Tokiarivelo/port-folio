@@ -6,9 +6,9 @@ defineProps<{ error: NuxtError }>();
 
 <template>
   <main class="error">
-    <h1>{{ error.status === 404 ? 'Rien ne pousse ici' : 'La page n’a pas pu s’afficher' }}</h1>
-    <p>{{ error.status === 404 ? 'Cette adresse ne mène à aucune fleur de l’arbre.' : 'Rechargez la page ; si l’erreur revient, écrivez-moi.' }}</p>
-    <a href="/" class="button">Retour à l’arbre</a>
+    <h1>{{ error.status === 404 ? 'Page introuvable' : 'La page n’a pas pu s’afficher' }}</h1>
+    <p>{{ error.status === 404 ? 'Cette adresse n’existe pas ou a changé.' : 'Rechargez la page ; si l’erreur revient, contactez-moi.' }}</p>
+    <a href="/" class="button">Retour à l’accueil</a>
   </main>
 </template>
 

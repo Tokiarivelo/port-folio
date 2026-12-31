@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CALM, NOISE, READ_NOISE_GLSL } from '../air';
 import { combGrain } from '../bark';
+import { take } from '../early';
 import { groundHeight } from '../island';
 import { SHALLOWS_GLSL, SHALLOWS_UNIFORMS } from '../shallows';
 import { BONE_GLSL, LIFE_GLSL, SIGHT_GLSL, type BoneUniforms, type LifeUniforms, type SightUniforms } from '../life.glsl';
@@ -51,9 +52,17 @@ export function leafCentres({ leaves, scale }: TreeModel): Vector3[] {
 
 /** `onShare` : part reçue, de 0 à 1. Sans taille annoncée par le serveur, elle ne bouge qu'à la fin. */
 export async function loadTree(url: string, onShare?: (share: number) => void): Promise<TreeModel> {
-  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url, ({ loaded, total }) => {
-    if (total > 0) onShare?.(Math.min(1, loaded / total));
-  });
+  const answer = await take(url);
+  const total = Number(answer.headers.get('content-length')) || Infinity;
+  let loaded = 0;
+  // Relu à travers un compteur : le fichier peut avoir commencé d'arriver avant le moteur (early.ts).
+  const counted = answer.body!.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform: (part, out) => {
+      onShare?.(Math.min(1, (loaded += part.length) / total));
+      out.enqueue(part);
+    },
+  }));
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await new Response(counted).arrayBuffer(), '');
   const named = (name: string): Object3D => {
     const found = scene.getObjectByName(name);
     if (!found) throw new Error(`${url} : « ${name} » manque`);

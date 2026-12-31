@@ -48,10 +48,8 @@ const MAX_PIXELS = 1920 * 1080;
 export const pixelRatioFor = ({ tier, scale }: Load, width: number, height: number, screen: number): number =>
   Math.min(screen, TIER_SETTINGS[tier].pixelRatio, Math.sqrt(MAX_PIXELS / (width * height))) * scale;
 
-
-export const isSoftwareRenderer = (name: string): boolean => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
-
 export interface Device {
+  /** Le nom que le navigateur donne à la carte graphique ; vide ou vague quand il le cache. */
   readonly renderer: string;
   readonly coarsePointer: boolean;
   readonly cores: number;
@@ -59,11 +57,25 @@ export interface Device {
   readonly memory?: number;
 }
 
-/** Palier de départ d'après la machine ; le gouverneur corrige ensuite d'après les images réellement mesurées. */
-export function tierForDevice({ renderer, coarsePointer, cores, memory = 8 }: Device): Tier {
-  if (isSoftwareRenderer(renderer) || cores <= 2 || memory <= 2) return 'performance';
-  if (coarsePointer || cores < 8 || memory < 8 || /intel/i.test(renderer)) return 'balanced';
-  return 'high';
+/** Les familles de cartes qui se reconnaissent à leur nom. */
+const KNOWN = /nvidia|geforce|quadro|[rg]tx|\bamd\b|radeon|apple|intel|adreno|mali|immortalis|xclipse|powervr|maleoon/i;
+/** Un rendu par le processeur, ou une carte imitée par une machine virtuelle : le nom qui suit ne dit rien de la vitesse. */
+const EMULATED = /swiftshader|llvmpipe|softpipe|software|basic render|virgl|svga3d/i;
+/** Moins rapides que les deux plus lentes mesurées en `balanced` : Iris Pro P5200 (6 images par seconde) et Mali-G57 (37 à 40). */
+const WEAK = /\bu?hd graphics|iris\S* pro|mali-(t|g31|g5[12])|adreno\D*([34]\d\d|5[01]\d|610)\b|rogue ge/i;
+
+/** Un ordinateur assez puissant pour `high`, si sa carte suit. */
+export const allowsHigh = ({ coarsePointer, cores, memory = 8 }: Omit<Device, 'renderer'>): boolean => !coarsePointer && cores >= 8 && memory >= 8;
+
+/**
+ * Palier de départ d'après la machine ; le gouverneur corrige ensuite d'après les images réellement mesurées, mais il ne sait que baisser.
+ * Une carte inconnue commence donc en version légère. L'iPhone annonce deux cœurs quel que soit le modèle : ce chiffre n'y compte pas.
+ */
+export function tierForDevice(device: Device): Tier {
+  const { renderer, coarsePointer, cores, memory = 8 } = device;
+  const iPhone = coarsePointer && /apple/i.test(renderer);
+  if (!KNOWN.test(renderer) || EMULATED.test(renderer) || WEAK.test(renderer) || (cores <= 2 && !iPhone) || memory <= 2) return 'performance';
+  return allowsHigh(device) && !/intel/i.test(renderer) ? 'high' : 'balanced';
 }
 
 export type Verdict = 'measuring' | 'keep' | 'lower';

@@ -273,7 +273,7 @@ async function keyboard() {
   await say('Enter');
   expect(await say('Tab'), 'Légère');
   expect(await say('Tab'), 'Décor animé');
-  expect(await say('Tab'), 'Entendre le lieu');
+  expect(await say('Tab'), 'Ambiance sonore');
   expect(await say('Tab'), 'Lucioles');
   expect(await say('Escape'), 'Réglages');
   expect(await say('Tab'), 'Projets');
@@ -298,7 +298,7 @@ async function keyboard() {
   // Ce qu'un lecteur d'écran reçoit : l'arbre d'accessibilité calculé par le navigateur.
   await page.goto(`${base}/fleur/mitsinjo-grid`);
   const tree = await page.locator('main').ariaSnapshot();
-  report('structure lue d’une fiche', ['heading "Mitsinjo Grid" [level=1]', 'link "Retour à l’arbre"', 'navigation "Fleurs voisines"', 'term', 'img "'].filter((part) => !tree.includes(part)).map((part) => `manque ${part}`));
+  report('structure lue d’une fiche', ['heading "Mitsinjo Grid" [level=1]', 'link "Retour à l’accueil"', 'navigation "Fiches voisines"', 'term', 'img "'].filter((part) => !tree.includes(part)).map((part) => `manque ${part}`));
   if (parts.includes('clavier')) console.log(tree);
   await page.context().close();
 }

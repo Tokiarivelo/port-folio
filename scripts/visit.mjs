@@ -117,7 +117,7 @@ async function parcours() {
   // En dernier : le navigateur note lui-même la réponse 404 dans la console.
   if (!base.includes('localhost')) {
     const missing = await page.goto(`${base}/fleur/nexiste-pas`);
-    const told = await appears(page.getByRole('heading', { name: 'Rien ne pousse ici' }));
+    const told = await appears(page.getByRole('heading', { name: 'Page introuvable' }));
     check('une adresse inconnue répond 404 et le dit', missing.status() === 404 && told, `statut ${missing.status()}`);
   }
   await page.context().close();
@@ -201,7 +201,7 @@ async function langue() {
   const english = () => page.evaluate(async () => {
     const scripts = performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => /\/_nuxt\/.*\.js/.test(name));
     const texts = await Promise.all([...new Set(scripts)].map(async (name) => (await fetch(name, { cache: 'force-cache' })).text()));
-    return texts.filter((text) => text.includes('Read it all on one page')).length;
+    return texts.filter((text) => text.includes('View the full profile')).length;
   });
   const before = await english();
   await page.evaluate(() => { window.__same = window.__world; });
@@ -216,11 +216,11 @@ async function langue() {
   check('l’adresse de référence suit la page', await page.evaluate(() => document.querySelector('link[rel=canonical]').href.endsWith('/en/fleur/digidom')));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => location.pathname === '/en');
-  check('Échap revient à l’arbre, en anglais', await appears(page.getByRole('link', { name: 'Read it all on one page' })));
+  check('Échap revient à l’arbre, en anglais', await appears(page.getByRole('link', { name: 'View the full profile' })));
   await page.getByRole('link', { name: 'Français' }).click();
-  check('l’accueil repasse en français', await appears(page.getByRole('link', { name: 'M’écrire' })) && new URL(page.url()).pathname === '/');
+  check('l’accueil repasse en français', await appears(page.getByRole('link', { name: 'Contact', exact: true })) && new URL(page.url()).pathname === '/');
   await page.getByRole('link', { name: 'English' }).click();
-  check('et de nouveau en anglais', await appears(page.getByRole('link', { name: 'Email me' })) && new URL(page.url()).pathname === '/en');
+  check('et de nouveau en anglais', await appears(page.getByRole('link', { name: 'Contact me' })) && new URL(page.url()).pathname === '/en');
 
   // Le CV se télécharge vraiment, et l'engrenage dit son nom au survol comme au clavier.
   const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download the CV' }).click()]);
@@ -305,7 +305,7 @@ async function son() {
 
   await page.getByRole('button', { name: 'Passer' }).click();
   await page.getByRole('button', { name: 'Réglages' }).click({ timeout: 15000 });
-  const box = page.getByLabel('Entendre le lieu');
+  const box = page.getByLabel('Ambiance sonore');
   check('l’engrenage sait que le son est mis', await box.isChecked() && await page.getByLabel('Volume').inputValue() === '60');
   await page.getByLabel('Volume').fill('20');
   await page.waitForTimeout(500);
@@ -411,9 +411,9 @@ async function large() {
   check('« Lire la fiche » ramène les textes, le clavier sur le titre', await main.isVisible() && await page.evaluate(() => document.activeElement?.tagName === 'H1'));
   await page.getByRole('button', { name: 'Voir l’arbre en plein écran' }).click();
   await panel('Développeur .NET');
-  await page.getByRole('button', { name: 'Retour à l’arbre' }).click();
+  await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
   await page.waitForFunction(() => location.pathname === '/');
-  check('« Retour à l’arbre » garde le plein écran', !(await main.isVisible()) && await page.locator('.wide .years').isVisible());
+  check('« Vue d’ensemble » garde le plein écran', !(await main.isVisible()) && await page.locator('.wide .years').isVisible());
   await page.locator('.wide .years a[href="/fleur/melodiscape"]').hover();
   check('survoler une étape allume sa fleur dans l’arbre', await appears(page.locator('.names .title', { hasText: 'Melodiscape' })));
   await page.evaluate(() => {
@@ -423,7 +423,7 @@ async function large() {
   await page.locator('.wide .years a[href="/fleur/melodiscape"]').click();
   await panel('Melodiscape');
   check('depuis l’arbre, la légende ne s’ouvre qu’à l’arrivée', await page.evaluate(() => window.__opened) === 1);
-  await page.getByRole('button', { name: 'Retour à l’arbre' }).click();
+  await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
   await page.waitForFunction(() => location.pathname === '/');
   await page.getByRole('button', { name: 'Afficher les détails' }).click();
   check('« Afficher les détails » rend l’accueil', await main.isVisible() && await page.locator('.wide').count() === 0);
